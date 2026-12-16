@@ -69,9 +69,7 @@ export default function AdminSongsPage() {
                   </Td>
                   <Td className="text-xs text-zam-muted align-top">
                     <div>{[s.artistName, s.genre].filter(Boolean).join(" · ") || "—"}</div>
-                    {s.featuredArtists ? <div>Featuring {s.featuredArtists}</div> : null}
-                    {s.producer ? <div>Producer: {s.producer}</div> : null}
-                    {s.isrc ? <div>ISRC {s.isrc}</div> : null}
+                                        {s.isrc ? <div>ISRC {s.isrc}</div> : null}
                     {s.releaseDate ? <div>Released {formatDate(s.releaseDate)}</div> : null}
                     {s.ownershipSplits.length > 0 && (
                       <div className="mt-1">
@@ -91,13 +89,13 @@ export default function AdminSongsPage() {
                       <FileLine
                         label="Audio"
                         fileName={s.audioFile}
-                        upload={findUpload(s, uploads, "Audio", s.audioFile, s.title)}
+                        upload={findUpload(s, uploads, "Audio", s.audioFile, s.title, { type: "single", id: s.id, slot: "audio" })}
                         audio
                       />
                       <FileLine
                         label="Lyrics"
                         fileName={s.lyricsFile}
-                        upload={findUpload(s, uploads, "Lyrics", s.lyricsFile, `${s.title} — lyrics`)}
+                        upload={findUpload(s, uploads, "Lyrics", s.lyricsFile, `${s.title} — lyrics`, { type: "single", id: s.id, slot: "lyrics" })}
                       />
                       {!s.audioFile && !s.lyricsFile && <span className="text-xs text-zam-muted">—</span>}
                     </div>

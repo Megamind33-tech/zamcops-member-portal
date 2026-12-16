@@ -53,6 +53,9 @@ export default function RegisterWorkScreen() {
     },
   ]);
   const [audioFile, setAudioFile] = useState("");
+  // Ids of the stored uploads, so staff are taken to exactly these files.
+  const [uploadIds, setUploadIds] = useState({ audio: "", studioReceipt: "", lyrics: "" });
+  const setUploadId = (k: keyof typeof uploadIds) => (id: string) => setUploadIds((u) => ({ ...u, [k]: id }));
   const [coverArt, setCoverArt] = useState("");
   const [studioReceipt, setStudioReceipt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,6 +98,9 @@ export default function RegisterWorkScreen() {
       coverArt,
       studioReceipt,
       lyricsFile: form.lyricsFile,
+      audioUploadId: uploadIds.audio,
+      studioReceiptUploadId: uploadIds.studioReceipt,
+      lyricsUploadId: uploadIds.lyrics,
       dateCreated: form.dateCreated,
     });
     setBusy(false);
@@ -187,6 +193,7 @@ export default function RegisterWorkScreen() {
                 hint="WAV or MP3 of the work"
                 value={audioFile}
                 onChange={setAudioFile}
+                onUploaded={setUploadId("audio")}
                 linkedTo={form.title}
               />
               <CoverUpload
@@ -200,6 +207,7 @@ export default function RegisterWorkScreen() {
                 hint="Required for a single — letter or payment receipt from the studio"
                 value={studioReceipt}
                 onChange={setStudioReceipt}
+                onUploaded={setUploadId("studioReceipt")}
                 linkedTo={`${form.title || "Work"} — studio receipt`}
               />
               <DocumentUpload
@@ -208,6 +216,7 @@ export default function RegisterWorkScreen() {
                 fileType="Lyrics"
                 value={form.lyricsFile}
                 onChange={(name) => setForm((f) => ({ ...f, lyricsFile: name }))}
+                onUploaded={setUploadId("lyrics")}
                 linkedTo={`${form.title || "Work"} — lyrics`}
               />
               <div className="grid sm:grid-cols-2 gap-4">

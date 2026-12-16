@@ -11,6 +11,7 @@ export function DocumentUpload({
   hint,
   value,
   onChange,
+  onUploaded,
   linkedTo,
   // What the upload is filed as. Staff screens look a document up by its type,
   // so a lyric sheet filed as a generic "Document" is stored but not found.
@@ -20,6 +21,8 @@ export function DocumentUpload({
   hint?: string;
   value?: string;
   onChange: (fileName: string) => void;
+  /** The stored upload's id ("" when removed), so the form can link it to the submission. */
+  onUploaded?: (uploadId: string) => void;
   linkedTo?: string;
   fileType?: "Document" | "Lyrics";
 }) {
@@ -40,6 +43,7 @@ export function DocumentUpload({
       const id = await uploadMemberFile(file, { fileType, linkedTo, onProgress: setProgress });
       setUploadId(id);
       onChange(file.name);
+      onUploaded?.(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed. Please try again.");
     } finally {
@@ -57,6 +61,7 @@ export function DocumentUpload({
     }
     setUploadId("");
     onChange("");
+    onUploaded?.("");
   };
 
   if (value) {

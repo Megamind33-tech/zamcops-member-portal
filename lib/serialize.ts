@@ -184,6 +184,9 @@ export function uploadDTO(u: any): UploadFile {
     hasFile: !!(u.data || u.url || u.hasData),
     fileSize: u.fileSize ?? 0,
     mimeType: u.mimeType || undefined,
+    subjectType: u.subjectType || undefined,
+    subjectId: u.subjectId || undefined,
+    slot: u.slot || undefined,
   };
 }
 

@@ -297,8 +297,16 @@ model UploadFile {
   data            String   @default("") @db.Text // base64 of the file (small files only — inline fallback)
   url             String   @default("") // Vercel Blob URL (large files)
   uploadedAt      DateTime @default(now())
+  // What this file belongs to, by id. "linkedTo" is the title the member had
+  // typed when the file went up and goes stale if the title is edited, so
+  // staff screens prefer this. Set when the submission is made; empty on files
+  // that pre-date it (those fall back to matching by name and title).
+  subjectType     String   @default("") // "work" | "album" | "single"
+  subjectId       String   @default("")
+  slot            String   @default("") // "audio" | "lyrics" | "studioReceipt" | "affirmation:<splitId>" | "track:<trackId>"
 
   @@index([ownerId])
+  @@index([subjectType, subjectId])
 }
 
 model Notification {

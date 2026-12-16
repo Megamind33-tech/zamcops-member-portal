@@ -4,6 +4,7 @@ import { json, bad } from "@/lib/server";
 import { singleDTO } from "@/lib/serialize";
 import { notifyMember } from "@/lib/notify";
 import { splitsTotalOk } from "@/lib/works";
+import { linkUploads } from "@/lib/uploadLinks";
 import type { OwnershipSplit } from "@/types";
 
 export const runtime = "nodejs";
@@ -24,8 +25,8 @@ export async function POST(req: Request) {
       ownerId: session.sub,
       title: b.title,
       artistName: b.artistName ?? "",
-      featuredArtists: b.featuredArtists ?? "",
-      producer: b.producer ?? "",
+      // Featured artists and producers are performers/producers — related
+      // rights, which ZAMCOPS does not administer — so they are not collected.
       genre: b.genre ?? "",
       releaseDate: b.releaseDate ?? "",
       audioFile: b.audioFile ?? "",
@@ -36,12 +37,17 @@ export async function POST(req: Request) {
     },
   });
 
+  const linked = await linkUploads(session.sub, "single", song.id, [
+    { id: b.audioUploadId, slot: "audio" },
+    { id: b.lyricsUploadId, slot: "lyrics" },
+  ]);
+
   // Record cover / lyrics metadata (the audio file is uploaded separately with
   // its bytes via /api/member/upload). Avoids duplicating the audio row.
   const uploads = [];
   if (song.coverArt)
     uploads.push({ ownerId: session.sub, fileName: song.coverArt, fileType: "Cover Art", linkedTo: song.title, status: "Pending" });
-  if (song.lyricsFile)
+  if (song.lyricsFile && !linked.has(String(b.lyricsUploadId)))
     uploads.push({ ownerId: session.sub, fileName: song.lyricsFile, fileType: "Lyrics", linkedTo: song.title, status: "Pending" });
   if (uploads.length) await prisma.uploadFile.createMany({ data: uploads }).catch(() => {});
 

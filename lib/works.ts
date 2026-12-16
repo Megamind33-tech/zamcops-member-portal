@@ -171,23 +171,39 @@ export function uploadFor(
   return tag ? mine.find((u) => (u.linkedTo || "").trim() === tag) : undefined;
 }
 
+/**
+ * The upload tied to a submission BY ID — exact, and unaffected by a renamed file
+ * or an edited title. Present on everything submitted since links were recorded;
+ * older uploads have none and are found by name and title instead (uploadFor).
+ */
+export function linkedUpload(
+  uploads: UploadFile[],
+  subjectType: "work" | "album" | "single",
+  subjectId: string | undefined,
+  slot: string,
+): UploadFile | undefined {
+  if (!subjectId) return undefined;
+  return uploads.find((u) => u.hasFile && u.subjectType === subjectType && u.subjectId === subjectId && u.slot === slot);
+}
+
 /** The recording, so a reviewer can hear a work before accepting it. */
 export function audioUploadFor(
-  work: { ownerId: string; title: string; audioFile?: string },
+  work: { id?: string; ownerId: string; title: string; audioFile?: string },
   uploads: UploadFile[],
 ): UploadFile | undefined {
-  return uploadFor(work, uploads, "Audio", work.audioFile);
+  return linkedUpload(uploads, "work", work.id, "audio") ?? uploadFor(work, uploads, "Audio", work.audioFile);
 }
 
 /** Every document lodged with a work: the studio letter, the lyric sheet, then
  *  each party's affirmation letter, named by the party who is vouched for. */
 export function workDocumentsFor(
   work: {
+    id?: string;
     ownerId: string;
     title: string;
     studioReceipt?: string;
     lyricsFile?: string;
-    ownershipSplits?: { party?: string; affirmationLetter?: string }[];
+    ownershipSplits?: { id?: string; party?: string; affirmationLetter?: string }[];
   },
   uploads: UploadFile[],
 ): { label: string; fileName: string; upload?: UploadFile }[] {
@@ -198,7 +214,9 @@ export function workDocumentsFor(
     out.push({
       label: "Studio letter",
       fileName: receipt,
-      upload: uploadFor(work, uploads, "Document", receipt, `${work.title} — studio receipt`),
+      upload:
+        linkedUpload(uploads, "work", work.id, "studioReceipt") ??
+        uploadFor(work, uploads, "Document", receipt, `${work.title} — studio receipt`),
     });
   }
 
@@ -207,7 +225,9 @@ export function workDocumentsFor(
     out.push({
       label: "Lyrics",
       fileName: lyrics,
-      upload: uploadFor(work, uploads, "Lyrics", lyrics, `${work.title} — lyrics`),
+      upload:
+        linkedUpload(uploads, "work", work.id, "lyrics") ??
+        uploadFor(work, uploads, "Lyrics", lyrics, `${work.title} — lyrics`),
     });
   }
 
@@ -217,7 +237,8 @@ export function workDocumentsFor(
     out.push({
       label: `Affirmation — ${(s.party || "party").trim()}`,
       fileName: letter,
-      upload: uploadFor(work, uploads, "Document", letter),
+      upload:
+        linkedUpload(uploads, "work", work.id, `affirmation:${s.id}`) ?? uploadFor(work, uploads, "Document", letter),
     });
   }
 

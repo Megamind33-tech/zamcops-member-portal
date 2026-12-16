@@ -8,11 +8,11 @@ import { useAdminData } from "@/lib/adminClient";
 import { CoverArt } from "@/components/media/CoverArt";
 import { Illustration } from "@/components/media/Illustration";
 import { formatDate } from "@/lib/format";
-import { uploadFor } from "@/lib/works";
+import { linkedUpload, uploadFor } from "@/lib/works";
 import { FileLine, findUpload } from "@/components/admin/SubmissionFiles";
 
 export default function AdminAlbumsPage() {
-  const { albums, uploads, setReviewStatus, deleteSubmission } = useAdminData();
+  const { albums, works, uploads, setReviewStatus, deleteSubmission } = useAdminData();
 
   const del = async (id: string, title: string) => {
     if (!window.confirm(`Permanently delete the album “${title}”? This can't be undone.`)) return;
@@ -28,7 +28,7 @@ export default function AdminAlbumsPage() {
             <thead className="bg-zam-canvas">
               <tr>
                 <Th>Album</Th>
-                <Th>Performed by</Th>
+                <Th>Recording credit</Th>
                 <Th>Tracks</Th>
                 <Th>Studio</Th>
                 <Th>Release</Th>
@@ -40,7 +40,8 @@ export default function AdminAlbumsPage() {
             <tbody className="divide-y divide-zam-line">
               {albums.map((a) => {
                 const receipt = a.studioReceipt
-                  ? uploadFor({ ownerId: a.ownerId, title: a.title }, uploads, "Document", a.studioReceipt)
+                  ? linkedUpload(uploads, "album", a.id, "studioReceipt") ??
+                    uploadFor({ ownerId: a.ownerId, title: a.title }, uploads, "Document", a.studioReceipt)
                   : undefined;
                 return (
                 <tr key={a.id} className="align-top hover:bg-zam-canvas">
@@ -74,7 +75,12 @@ export default function AdminAlbumsPage() {
                           key={t.id}
                           label={`${i + 1}. ${t.title}`}
                           fileName={t.audioFile}
-                          upload={findUpload(a, uploads, "Audio", t.audioFile, `${a.title} · ${t.title || `Track ${i + 1}`}`)}
+                          upload={findUpload(a, uploads, "Audio", t.audioFile, `${a.title} · ${t.title || `Track ${i + 1}`}`, {
+                            type: "work",
+                            // the track's own declaration, found by its place in the batch
+                            id: works.find((w) => w.batchId === a.id && w.workNo === String(i + 1))?.id,
+                            slot: "audio",
+                          })}
                           audio
                         />
                       ))}

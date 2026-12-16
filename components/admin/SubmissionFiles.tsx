@@ -3,7 +3,7 @@
 import React from "react";
 import { Download } from "lucide-react";
 import type { UploadFile } from "@/types";
-import { uploadFor } from "@/lib/works";
+import { linkedUpload, uploadFor } from "@/lib/works";
 
 // One attachment of a submission as staff need it: open it, hear it, download
 // it — or be told plainly that the member named a file that never arrived.
@@ -55,13 +55,17 @@ export function FileLine({
   );
 }
 
-/** Finds the stored upload behind a file name the member lodged. */
+/** Finds the stored upload behind a file a member lodged: by id when it was
+ *  linked at submission, else by the file name and title they typed. */
 export function findUpload(
   owner: { ownerId: string; title: string },
   uploads: UploadFile[],
   fileType: UploadFile["fileType"],
   fileName?: string,
   linkedTo?: string,
+  link?: { type: "work" | "album" | "single"; id?: string; slot: string },
 ): UploadFile | undefined {
+  const exact = link ? linkedUpload(uploads, link.type, link.id, link.slot) : undefined;
+  if (exact) return exact;
   return fileName ? uploadFor(owner, uploads, fileType, fileName, linkedTo) : undefined;
 }

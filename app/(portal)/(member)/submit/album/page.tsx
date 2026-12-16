@@ -57,6 +57,7 @@ export default function AlbumSubmissionScreen() {
   const [coverArt, setCoverArt] = useState("");
   const [backCover, setBackCover] = useState("");
   const [studioReceipt, setStudioReceipt] = useState("");
+  const [studioReceiptUploadId, setStudioReceiptUploadId] = useState("");
   const [tracks, setTracks] = useState<Track[]>([newTrack(ownerName, ownerMemberNumber, currentMember?.id)]);
   const [open, setOpen] = useState<string | null>(tracks[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +95,7 @@ export default function AlbumSubmissionScreen() {
       if (gaps.length) return setError(`On “${t.title || "a track"}”: ${gaps[0]}`);
     }
     setBusy(true);
-    const res = await addAlbum({ title, artistName, releaseDate, coverArt, backCover, studioReceipt, tracks });
+    const res = await addAlbum({ title, artistName, releaseDate, coverArt, backCover, studioReceipt, studioReceiptUploadId, tracks });
     setBusy(false);
     if (res.ok && res.item) {
       toast.success("Album submitted");
@@ -146,6 +147,7 @@ export default function AlbumSubmissionScreen() {
               hint="Required for an album — letter or payment receipt from the studio"
               value={studioReceipt}
               onChange={setStudioReceipt}
+              onUploaded={setStudioReceiptUploadId}
               linkedTo={`${title || "Album"} — studio receipt`}
             />
           </div>
@@ -234,6 +236,7 @@ export default function AlbumSubmissionScreen() {
                         hint="WAV or MP3 — required"
                         value={t.audioFile}
                         onChange={(name) => updateTrack(t.id, { audioFile: name })}
+                        onUploaded={(id) => updateTrack(t.id, { audioUploadId: id })}
                         linkedTo={`${title || "Album"} · ${t.title || `Track ${idx + 1}`}`}
                       />
                       <div>

@@ -12,12 +12,15 @@ export function AudioUpload({
   hint,
   value,
   onChange,
+  onUploaded,
   linkedTo,
 }: {
   label: string;
   hint?: string;
   value?: string; // file name once uploaded
   onChange: (fileName: string) => void;
+  /** The stored upload's id ("" when removed), so the form can link it to the submission. */
+  onUploaded?: (uploadId: string) => void;
   linkedTo?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -41,6 +44,7 @@ export function AudioUpload({
       setPreviewUrl(URL.createObjectURL(file));
       setUploadId(id);
       onChange(file.name);
+      onUploaded?.(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed. Please try again.");
     } finally {
@@ -60,6 +64,7 @@ export function AudioUpload({
     setPreviewUrl("");
     setUploadId("");
     onChange("");
+    onUploaded?.("");
   };
 
   if (value) {

@@ -6,7 +6,8 @@ import { notifyMember } from "@/lib/notify";
 import { applyKnownMembers, contributorGaps, splitColumnErrors } from "@/lib/works";
 import { normalizeContributorRole } from "@/lib/roles";
 import { fetchRegisterHits } from "@/lib/registerHits";
-import type { Track } from "@/types";
+import { linkUploads } from "@/lib/uploadLinks";
+import type { OwnershipSplit, Track } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -75,6 +76,9 @@ export async function POST(req: Request) {
     }
   }
 
+  // The studio letter belongs to the album as a whole.
+  await linkUploads(session.sub, "album", album.id, [{ id: b.studioReceiptUploadId, slot: "studioReceipt" }]);
+
   // An album is a batch of works, and every work is declared — the society's
   // WORK DECLARATION is filled per song, not per release. Without this an album
   // of ten tracks produced no declarations at all and ten registrable works
@@ -107,6 +111,25 @@ export async function POST(req: Request) {
         dateCreated: b.releaseDate ?? "",
       })),
     });
+
+    // Each track's recording (and any affirmation letters) belongs to that
+    // track's own declaration, which is what staff review. createMany returns no
+    // ids, so the declarations are read back by their place in the batch.
+    const declared = await prisma.workDeclaration.findMany({
+      where: { batchId: album.id },
+      select: { id: true, workNo: true },
+    });
+    for (const d of declared) {
+      const t = tracks[Number(d.workNo) - 1];
+      if (!t) continue;
+      await linkUploads(session.sub, "work", d.id, [
+        { id: t.audioUploadId, slot: "audio" },
+        ...(t.ownershipSplits ?? []).map((sp) => ({
+          id: (sp as OwnershipSplit).affirmationUploadId,
+          slot: `affirmation:${sp.id}`,
+        })),
+      ]);
+    }
   } catch (err) {
     // The album is already saved and the member told. Losing the per-track
     // declarations is worth shouting about, but not worth discarding the

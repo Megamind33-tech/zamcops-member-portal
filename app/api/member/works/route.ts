@@ -12,6 +12,7 @@ import {
   splitColumnErrors,
 } from "@/lib/works";
 import { fetchRegisterHits } from "@/lib/registerHits";
+import { linkUploads } from "@/lib/uploadLinks";
 import type { OwnershipSplit } from "@/types";
 
 export const runtime = "nodejs";
@@ -150,7 +151,20 @@ export async function POST(req: Request) {
     url?: string;
     data?: string;
     mimeType?: string;
+    subjectType?: string;
+    subjectId?: string;
+    slot?: string;
   }[] = [];
+
+  // Tie the files the member already uploaded to this work by id. What the
+  // widgets uploaded IS the file staff need, so no placeholder row is made for
+  // those below — the empty twin was what made a reviewer's link "download nothing".
+  const linked = await linkUploads(session.sub, "work", work.id, [
+    { id: b.audioUploadId, slot: "audio" },
+    { id: b.studioReceiptUploadId, slot: "studioReceipt" },
+    { id: b.lyricsUploadId, slot: "lyrics" },
+    ...splits.map((s) => ({ id: (s as OwnershipSplit).affirmationUploadId, slot: `affirmation:${s.id}` })),
+  ]);
 
   const isInlineCover = coverArt.startsWith("data:");
   const isUrlCover = coverArt.startsWith("http");
@@ -163,6 +177,9 @@ export async function POST(req: Request) {
       status: "Pending",
       url: coverArt,
       mimeType: "image/jpeg",
+      subjectType: "work",
+      subjectId: work.id,
+      slot: "cover",
     });
   } else if (isInlineCover && coverArt.length < 400_000) {
     uploads.push({
@@ -173,10 +190,13 @@ export async function POST(req: Request) {
       status: "Pending",
       data: coverArt.replace(/^data:[^;]+;base64,/, ""),
       mimeType: "image/jpeg",
+      subjectType: "work",
+      subjectId: work.id,
+      slot: "cover",
     });
   }
 
-  if (studioReceipt) {
+  if (studioReceipt && !linked.has(String(b.studioReceiptUploadId))) {
     uploads.push({
       ownerId: session.sub,
       fileName: studioReceipt,
@@ -186,7 +206,7 @@ export async function POST(req: Request) {
     });
   }
   for (const s of splits) {
-    if (s.affirmationLetter) {
+    if (s.affirmationLetter && !linked.has(String((s as OwnershipSplit).affirmationUploadId))) {
       uploads.push({
         ownerId: session.sub,
         fileName: s.affirmationLetter,

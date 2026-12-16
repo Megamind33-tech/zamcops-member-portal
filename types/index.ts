@@ -53,6 +53,7 @@ export interface OwnershipSplit {
   knownMember?: boolean;
   nrc?: string; // required when the creator is not a ZAMCOPS member
   affirmationLetter?: string; // letter that they took part in creating the work
+  affirmationUploadId?: string; // the stored upload behind that letter
 }
 
 export interface Member {
@@ -195,6 +196,7 @@ export interface Track {
   ownershipSplits: OwnershipSplit[];
   isrc?: string;
   audioFile?: string;
+  audioUploadId?: string; // the stored upload behind audioFile
 }
 
 export interface AlbumSubmission {
@@ -224,6 +226,9 @@ export interface UploadFile {
   hasFile?: boolean; // a downloadable/playable binary is stored (served via the staff proxy)
   fileSize?: number; // bytes
   mimeType?: string;
+  subjectType?: string; // "work" | "album" | "single" — set once the submission exists
+  subjectId?: string;
+  slot?: string; // "audio" | "lyrics" | "studioReceipt" | "affirmation:<splitId>" | "track:<trackId>"
 }
 
 export interface RoyaltyUsageLog {

@@ -233,6 +233,7 @@ export function SplitsEditor({
                     hint="Letter that they composed, wrote, arranged or took part in creating this work"
                     value={s.affirmationLetter || ""}
                     onChange={(name) => update(i, { affirmationLetter: name })}
+                    onUploaded={(id) => update(i, { affirmationUploadId: id })}
                     linkedTo={`${workTitle || "Work"} — affirmation · ${s.party || "creator"}`}
                   />
                 </div>
