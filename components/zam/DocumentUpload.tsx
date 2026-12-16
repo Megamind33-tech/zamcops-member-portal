@@ -1,26 +1,9 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { upload } from "@vercel/blob/client";
+import { uploadMemberFile } from "@/lib/uploadClient";
+import { DOCUMENT_ACCEPT, isDocumentFile } from "@/lib/uploadTypes";
 import { FileText, UploadCloud, Trash2, Loader2, CheckCircle2 } from "lucide-react";
-
-const INLINE_MAX = 4 * 1024 * 1024;
-
-function prettySize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-const ACCEPT =
-  "application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*";
-
-function isAllowed(file: File) {
-  if (file.type.startsWith("image/")) return true;
-  if (file.type === "application/pdf" || file.type === "application/msword") return true;
-  if (file.type.startsWith("application/vnd.")) return true;
-  return /\.(pdf|doc|docx|jpe?g|png|webp)$/i.test(file.name);
-}
 
 /** Uploads a letter, receipt or other document so staff can open the actual file. */
 export function DocumentUpload({
@@ -42,86 +25,19 @@ export function DocumentUpload({
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [uploadId, setUploadId] = useState("");
-
-  const recordRemote = async (file: File, storedUrl: string): Promise<string> => {
-    const res = await fetch("/api/member/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: storedUrl,
-        fileName: file.name,
-        fileType,
-        fileSize: file.size,
-        mimeType: file.type,
-        linkedTo: linkedTo || "",
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Could not save the upload.");
-    return data.id as string;
-  };
-
-  const r2Upload = async (file: File): Promise<string | null> => {
-    const pres = await fetch("/api/storage/presign", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fileName: file.name,
-        contentType: file.type || "application/octet-stream",
-        fileSize: file.size,
-      }),
-    });
-    if (pres.status === 501) return null;
-    const data = await pres.json().catch(() => ({}));
-    if (!pres.ok) throw new Error(data.error || "Could not start the upload.");
-    const put = await fetch(data.uploadUrl, {
-      method: "PUT",
-      body: file,
-      headers: { "Content-Type": file.type || "application/octet-stream" },
-    });
-    if (!put.ok) throw new Error("Uploading to storage failed — please try again.");
-    return data.url as string;
-  };
-
-  const inlineUpload = async (file: File): Promise<string> => {
-    if (file.size > INLINE_MAX)
-      throw new Error(`File is too large (${prettySize(file.size)}). Storage isn't connected — max 4MB without it.`);
-    const qs = new URLSearchParams({ type: fileType, name: file.name, linkedTo: linkedTo || "" });
-    const res = await fetch(`/api/member/upload?${qs.toString()}`, {
-      method: "POST",
-      headers: { "Content-Type": file.type || "application/octet-stream" },
-      body: file,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Upload failed.");
-    return data.id as string;
-  };
 
   const pick = async (file: File | undefined | null) => {
     if (!file) return;
     setError("");
-    if (!isAllowed(file)) return setError("Please choose a PDF, Word document or image.");
+    if (!isDocumentFile(file.name, file.type)) return setError("Please choose a PDF, Word document or image.");
 
     setBusy(true);
+    setProgress(0);
     try {
-      let id: string;
-      const r2Url = await r2Upload(file).catch(() => null);
-      if (r2Url) {
-        id = await recordRemote(file, r2Url);
-      } else {
-        try {
-          const blob = await upload(file.name, file, {
-            access: "public",
-            handleUploadUrl: "/api/blob/upload",
-            contentType: file.type,
-          });
-          id = await recordRemote(file, blob.url);
-        } catch {
-          id = await inlineUpload(file);
-        }
-      }
+      const id = await uploadMemberFile(file, { fileType, linkedTo, onProgress: setProgress });
       setUploadId(id);
       onChange(file.name);
     } catch (e) {
@@ -176,7 +92,7 @@ export function DocumentUpload({
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
         </span>
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-zam-ink">{busy ? "Uploading…" : label}</span>
+          <span className="block text-sm font-semibold text-zam-ink">{busy ? (progress > 0 && progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : "Uploading…") : label}</span>
           <span className="block text-xs text-zam-muted">{hint || "PDF, Word or image"}</span>
         </span>
       </button>
@@ -184,7 +100,7 @@ export function DocumentUpload({
       <input
         ref={ref}
         type="file"
-        accept={ACCEPT}
+        accept={DOCUMENT_ACCEPT}
         className="hidden"
         onChange={(e) => {
           pick(e.target.files?.[0]);

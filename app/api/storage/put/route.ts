@@ -18,7 +18,7 @@ export async function PUT(req: Request) {
 
   const session = await requireMember();
   if (!session) return bad("Not authenticated.", 401);
-  if (!rateLimit(`put-ip:${clientIp(req)}`, 60, 10 * 60_000)) {
+  if (!rateLimit(`put-ip:${clientIp(req)}`, 1500, 10 * 60_000)) {
     return bad("Too many uploads — please wait a few minutes and try again.", 429);
   }
 

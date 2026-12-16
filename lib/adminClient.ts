@@ -169,6 +169,15 @@ function useAdminDataState() {
     [load]
   );
 
+  // Confirms a member's email on their behalf (code never arrived).
+  const verifyMemberEmail = useCallback(
+    async (id: string) => {
+      await mutate("/api/admin/members", { id, verifyEmail: true }, "PATCH", "Could not confirm this email.");
+      await load();
+    },
+    [load]
+  );
+
   // Attach an official document (clearance letter, deed of assignment, etc.).
   const attachDocument = useCallback(
     async (payload: { ownerId: string; docType: string; fileName: string; reference?: string; note?: string }) => {
@@ -298,6 +307,7 @@ function useAdminDataState() {
     saveDistributionEntry,
     setLicenseRequestStatus,
     resetMemberPassword,
+    verifyMemberEmail,
     setTicketStatus,
     sendNotice,
     logLicenseEnquiry,

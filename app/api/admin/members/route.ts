@@ -42,6 +42,23 @@ export async function PATCH(req: Request) {
   const b = await req.json().catch(() => null);
   if (!b) return bad("Invalid request body.");
   const { id, status } = b;
+
+  // Staff vouch for a member's email when the code never reached them (an
+  // inbox that doesn't receive it, no email provider set up yet). Without this a
+  // member whose code is lost can never submit their application.
+  if (id && b.verifyEmail === true) {
+    const member = await prisma.member.update({
+      where: { id },
+      data: { emailVerifiedAt: new Date(), otpHash: "", otpExpiresAt: null, otpAttempts: 0 },
+    });
+    await logAudit(session.sub, "member.verify-email", {
+      targetType: "Member",
+      targetId: id,
+      summary: `Email confirmed by staff for ${member.fullName} (${member.memberNumber})`,
+    });
+    return json({ member: memberDTO(member) });
+  }
+
   if (!id || !STATUSES.includes(status)) return bad("Invalid member status payload.");
 
   const member = await prisma.member.update({

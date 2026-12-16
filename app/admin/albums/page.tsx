@@ -9,6 +9,7 @@ import { CoverArt } from "@/components/media/CoverArt";
 import { Illustration } from "@/components/media/Illustration";
 import { formatDate } from "@/lib/format";
 import { uploadFor } from "@/lib/works";
+import { FileLine, findUpload } from "@/components/admin/SubmissionFiles";
 
 export default function AdminAlbumsPage() {
   const { albums, uploads, setReviewStatus, deleteSubmission } = useAdminData();
@@ -65,7 +66,20 @@ export default function AdminAlbumsPage() {
                     </div>
                   </Td>
                   <Td>{a.artistName}</Td>
-                  <Td>{a.tracks.length}</Td>
+                  <Td className="align-top">
+                    <div className="text-xs font-semibold text-zam-ink">{a.tracks.length} tracks</div>
+                    <div className="mt-1.5 space-y-1.5">
+                      {a.tracks.map((t, i) => (
+                        <FileLine
+                          key={t.id}
+                          label={`${i + 1}. ${t.title}`}
+                          fileName={t.audioFile}
+                          upload={findUpload(a, uploads, "Audio", t.audioFile, `${a.title} · ${t.title || `Track ${i + 1}`}`)}
+                          audio
+                        />
+                      ))}
+                    </div>
+                  </Td>
                   <Td className="text-xs">
                     {!a.studioReceipt ? (
                       <span className="font-semibold text-zam-red">No studio receipt</span>

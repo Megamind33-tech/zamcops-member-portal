@@ -33,7 +33,7 @@ export default function AdminMemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const {
     members, singles, works, albums, uploads, memberDocuments,
-    setMemberStatus, attachDocument, removeDocument, resetMemberPassword, sendNotice, loading, reload,
+    setMemberStatus, attachDocument, removeDocument, resetMemberPassword, verifyMemberEmail, sendNotice, loading, reload,
   } = useAdminData();
 
   const member = members.find((m) => m.id === id);
@@ -122,6 +122,19 @@ export default function AdminMemberDetailPage() {
           {s === "Pending" && <Btn tone="reject" busy={busy} onClick={() => act("Rejected")} icon={<X size={15} />} label="Reject" />}
           {s === "Active" && <Btn tone="reject" busy={busy} onClick={() => act("Suspended")} icon={<Ban size={15} />} label="Suspend" />}
           {(s === "Suspended" || s === "Lapsed") && <Btn tone="approve" busy={busy} onClick={() => act("Active")} icon={<RotateCcw size={15} />} label="Reactivate" />}
+          {!member.emailVerified && (
+            <button
+              onClick={async () => {
+                setBusy(true);
+                try { await verifyMemberEmail(member.id); } finally { setBusy(false); }
+              }}
+              disabled={busy}
+              title="Use when the member's code never arrived"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-zam-canvas px-4 py-2 text-sm font-semibold text-zam-muted transition hover:bg-zam-canvas disabled:opacity-40"
+            >
+              <Check size={15} /> Confirm email
+            </button>
+          )}
           <button
             onClick={doReset}
             disabled={busy}

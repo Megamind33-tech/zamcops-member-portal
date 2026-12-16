@@ -28,8 +28,8 @@ export function RegisterForm() {
     role: "Composer" as MemberRole,
     membershipType: "Individual" as ApplicationFormType,
     password: "",
-    confirm: "",
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -62,10 +62,6 @@ export function RegisterForm() {
       setError("Password must be at least 6 characters.");
       return;
     }
-    if (form.password !== form.confirm) {
-      setError("Passwords do not match.");
-      return;
-    }
     setBusy(true);
     try {
       const res = await register({
@@ -79,7 +75,7 @@ export function RegisterForm() {
         password: form.password,
         ...(invite?.valid ? { invite: inviteToken } : {}),
       });
-      if (res.ok) router.replace("/verify-email");
+      if (res.ok) router.replace("/dashboard");
       else setError(res.error || "Registration failed.");
     } catch {
       setError("Could not reach the server — check your connection and try again.");
@@ -147,16 +143,23 @@ export function RegisterForm() {
             </Select>
           </Field>
           <Field label="Phone number" required>
-            <Input type="tel" placeholder="+260…" value={form.phone} onChange={set("phone")} />
+            <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="+260…" value={form.phone} onChange={set("phone")} />
           </Field>
           <Field label="Email" required>
             <Input type="email" placeholder="you@email.com" value={form.email} onChange={set("email")} />
           </Field>
           <Field label="Password" required>
-            <Input type="password" placeholder="Min. 6 characters" value={form.password} onChange={set("password")} />
-          </Field>
-          <Field label="Confirm password" required>
-            <Input type="password" placeholder="Re-enter password" value={form.confirm} onChange={set("confirm")} />
+            <Input
+              type={showPassword ? "text" : "password"}
+              placeholder="Min. 6 characters"
+              autoComplete="new-password"
+              value={form.password}
+              onChange={set("password")}
+            />
+            <label className="mt-1.5 flex items-center gap-2 text-xs text-zam-muted">
+              <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+              Show password
+            </label>
           </Field>
         </div>
 

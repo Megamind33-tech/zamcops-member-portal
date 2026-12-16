@@ -95,7 +95,10 @@ export async function POST(req: Request) {
 
   const member = await prisma.member.findUnique({ where: { id: session.sub } });
   if (!member) return bad("Not authenticated.", 401);
-  if (!member.emailVerifiedAt) {
+  // The code can only have been sent if an email provider is configured; without
+  // one, demanding it would lock every member out of applying. Staff still see
+  // (and can confirm) the unverified address on the member's page.
+  if (!member.emailVerifiedAt && process.env.RESEND_API_KEY) {
     return bad("Please verify your email address before submitting — check your inbox for the code.");
   }
   if (!member.signature) return bad("Please add your signature before submitting.");
