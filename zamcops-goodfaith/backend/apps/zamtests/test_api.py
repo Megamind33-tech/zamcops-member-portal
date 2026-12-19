@@ -497,6 +497,11 @@ class CoverAndBehalfTests(TestCase):
         self.assertEqual((r.status_code, "front and back" in r.data["detail"]), (409, True))
         d = self.up("back").data
         self.assertEqual((d["has_artwork"], d["has_artwork_back"]), (True, True))
+        r = self.c.post(f"{self.u}/submit/")  # covers and receipt are in, but no shares declared yet
+        self.assertEqual((r.status_code, "100%" in r.data["detail"]), (409, True))
+        self.c.post(f"{self.u}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "60"}, format="json")
+        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 409)  # 60% is still not enough
+        self.c.post(f"{self.u}/claims/", {"holder": "Mutale Lyric", "kind": "COPYRIGHT_OWNERSHIP", "percentage": "40"}, format="json")
         self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 200)
 
     def test_back_cover_can_be_fetched_and_removed_separately(self):
@@ -558,12 +563,17 @@ class AlbumTests(TestCase):
         self.assertEqual(self.c.post(f"{API}/works/{t['id']}/submit/").status_code, 409)
         self.assertEqual(self.c.post(f"{API}/works/{t['id']}/artwork/", {"file": SimpleUploadedFile("c.png", png())}, format="multipart").status_code, 409)
         d = self.provide().data
-        self.assertEqual((d["has_artwork"], d["has_artwork_back"], d["has_receipt"], d["can_submit"]), (True, True, True, True))
+        self.assertEqual((d["has_artwork"], d["has_artwork_back"], d["has_receipt"], d["can_submit"]), (True, True, True, False))  # shares still missing
         # the track now shows the album's covers and receipt without any upload of its own
         w = self.c.get(f"{API}/works/{t['id']}/").data
         self.assertEqual((w["has_artwork"], w["has_artwork_back"], w["studio_receipt"], w["needs_receipt"]), (True, True, True, False))
         self.assertEqual(self.c.get(f"{API}/works/{t['id']}/artwork/").status_code, 200)
-        self.track("Closer")
+        d = self.track("Closer").data
+        r = self.c.post(f"{self.u}/submit/")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("shares totalling 100%", r.data["detail"])
+        for x in d["tracks"]:
+            self.c.post(f"{API}/works/{x['id']}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "100"}, format="json")
         r = self.c.post(f"{self.u}/submit/")
         self.assertEqual((r.status_code, r.data["status"]), (200, "SUBMITTED"))
         self.assertEqual({x["status"] for x in r.data["tracks"]}, {"SUBMITTED"})

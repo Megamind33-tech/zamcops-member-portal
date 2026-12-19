@@ -300,7 +300,7 @@ function Body({ id }: { id: string }) {
   const go = (n: number) => router.replace(`/works/${id}?step=${n}`, { scroll: true });
   const sum = total(w);
   const shares = Math.abs(sum - 100) < 0.005;
-  const canSubmit = w.contributions.length > 0 && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
+  const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
 
   async function submit() {
     try { setW(await post<WorkDetail>(`/works/${id}/submit/`)); say("green", "Submitted. ZAMCOPS will review this work."); } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }

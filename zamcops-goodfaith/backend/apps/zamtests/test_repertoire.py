@@ -33,7 +33,10 @@ class WorkBase(TestCase):
         return w
 
     def submit(self, w):
-        svc.submit_work(w)
+        """Put a work in review even with incomplete/conflicting ownership (as a catalogue import or an older record can be)."""
+        from django.utils import timezone
+
+        Work.objects.filter(pk=w.pk).update(status="SUBMITTED", submitted_at=timezone.now())
         w.refresh_from_db()
         return w
 

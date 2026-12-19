@@ -38,6 +38,8 @@ def album_dict(a: Album, detail=False) -> dict:
     for t in tracks:
         if not t.contributions.exists():
             missing.append(f"writers for “{t.title}”")
+        elif svc.reconcile(t)["status"] != "complete":
+            missing.append(f"shares totalling 100% for “{t.title}”")
     d = {"id": a.id, "reference": a.reference, "title": a.title, "status": album_state(a), "status_label": "Submitted" if a.submitted_at else "Draft",
          "has_artwork": bool(a.artwork_thumb), "has_artwork_back": bool(a.artwork_back), "has_receipt": bool(a.receipt),
          "track_count": len(tracks), "max_tracks": Album.MAX_TRACKS, "editable": not a.submitted_at, "missing": missing, "can_submit": not a.submitted_at and not missing}

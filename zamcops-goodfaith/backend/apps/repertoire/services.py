@@ -258,6 +258,9 @@ def submit_work(work: Work):
         raise RepertoireError("Works in a catalogue are submitted when the catalogue fee is paid.")
     if not work.contributions.exists():
         raise RepertoireError("Add at least one creator first.")
+    r = reconcile(work)
+    if r["status"] != "complete":
+        raise RepertoireError("Shares must add up to exactly 100% before this can be submitted. " + "; ".join(r["issues"]) + ".")
     work.status, work.submitted_at = Work.Status.SUBMITTED, timezone.now()
     work.save(update_fields=["status", "submitted_at"])
 

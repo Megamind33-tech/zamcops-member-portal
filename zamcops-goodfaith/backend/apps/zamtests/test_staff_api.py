@@ -141,7 +141,11 @@ def work_for(member, shares, receipt=True, title="Test Work"):
         svc.set_collaborator(w, party, "COMPOSER", pct, member.user)
     if receipt:
         WorkDocument.objects.create(work=w, doc_type="STUDIO_RECEIPT", file=SimpleUploadedFile("r.pdf", PDF))
-    svc.submit_work(w)
+    if sum(p for _, p in shares) == 100:
+        svc.submit_work(w)
+    else:  # incomplete ownership can reach review only via a catalogue import or an older record
+        Work.objects.filter(pk=w.pk).update(status="SUBMITTED")
+        w.refresh_from_db()
     return w
 
 
@@ -359,6 +363,7 @@ class AlbumStaffTests(TestCase):
         a.receipt.save("r.pdf", ContentFile(PDF))
         w = svc.create_work(m, "Opener", album=a)
         svc.add_contribution(w, svc.party_for_member(m), "COMPOSER")
+        svc.add_claim(w, "COPYRIGHT_OWNERSHIP", svc.party_for_member(m), 100)
         svc.submit_work(w)
         ro, po = cl(officer("REPERTOIRE_OFFICER")), cl(officer("PUBLISHER_OFFICER"))
         d = ro.get(f"{S}/works/{w.id}/").data
