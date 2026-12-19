@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, post, tokenStore } from "./api";
 
-export type StaffMe = { name: string; email: string; roles: { code: string; label: string }[]; two_factor: boolean; areas: { applications: boolean; works: boolean; iswc: boolean; payments: boolean; audit: boolean } };
+export type StaffMe = { name: string; email: string; roles: { code: string; label: string }[]; two_factor: boolean; areas: { applications: boolean; works: boolean; iswc: boolean; catalogues: boolean; payments: boolean; audit: boolean } };
 type Ctx = { me: StaffMe | null; loading: boolean; denied: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
 const C = createContext<Ctx | null>(null);
 

@@ -15,12 +15,12 @@ from apps.payments import services as pay
 from apps.payments.models import Payment
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
-from apps.repertoire.models import ISWCRecord, RightsClaim, Work
+from apps.repertoire.models import CatalogueSubmission, ISWCRecord, RightsClaim, Work
 from apps.zcore import audit
 from apps.zcore.models import AuditLog
 from apps.zcore.roles import ROLE_LABELS, role_names
 
-from .permissions import has_staff_role
+from .permissions import has_staff_role, work_scope
 from .views import bad, work_dict
 
 MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE = "MEMBERSHIP_OFFICER", "PUBLISHER_OFFICER", "REPERTOIRE_OFFICER", "FINANCE_OFFICER"
@@ -64,6 +64,9 @@ def _member_scope(user):
     return Q(pk__in=[])
 
 
+_work_scope = work_scope
+
+
 def _page(request, qs, mapper, size=30):
     page = max(int(request.query_params.get("page", 1) or 1), 1)
     total = qs.count()
@@ -81,7 +84,7 @@ def staff_me(request):
     names = role_names(u)
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
-                     "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "iswc": _can(u, REPERTOIRE),
+                     "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
                                "payments": _can(u, FINANCE), "audit": _can(u)}})
 
 
@@ -92,10 +95,13 @@ def overview(request):
     if _can(u, MEMBERSHIP, PUBLISHER):
         out["applications_waiting"] = Member.objects.filter(_member_scope(u), status="SUBMITTED").count()
     if _can(u, REPERTOIRE, PUBLISHER):
-        out["works_waiting"] = Work.objects.filter(status="SUBMITTED").count()
-        out["works_disputed"] = Work.objects.filter(status="SUBMITTED", claims__verification="DISPUTED", claims__superseded_at__isnull=True).distinct().count()
-    if _can(u, REPERTOIRE):
-        out["iswc_requests"] = ISWCRecord.objects.filter(state="PENDING").count()
+        sc = _work_scope(u)
+        out["works_waiting"] = Work.objects.filter(sc, status="SUBMITTED").count()
+        out["works_disputed"] = Work.objects.filter(sc, status="SUBMITTED", claims__verification="DISPUTED", claims__superseded_at__isnull=True).distinct().count()
+    if _can(u, REPERTOIRE, PUBLISHER):
+        out["iswc_requests"] = ISWCRecord.objects.filter(_work_scope(u, "work__"), state="PENDING").count()
+    if _can(u, PUBLISHER):
+        out["catalogues_waiting"] = CatalogueSubmission.objects.filter(works__status="SUBMITTED").distinct().count()
     if _can(u, FINANCE):
         out["payments_pending"] = Payment.objects.filter(status="PENDING").count()
         out["payments_failed"] = Payment.objects.filter(status="FAILED").count()
@@ -177,7 +183,7 @@ def _work_row(w: Work):
 
 @staff_only(REPERTOIRE, PUBLISHER)
 def works(request):
-    qs = Work.objects.select_related("submitted_by", "catalogue").all()
+    qs = Work.objects.select_related("submitted_by", "catalogue").filter(_work_scope(request.user))
     st = request.query_params.get("status", "SUBMITTED")
     if st != "ALL":
         qs = qs.filter(status=st)
@@ -188,7 +194,7 @@ def works(request):
 
 @staff_only(REPERTOIRE, PUBLISHER)
 def work_detail(request, pk):
-    w = get_object_or_404(Work.objects.select_related("submitted_by", "iswc"), pk=pk)
+    w = get_object_or_404(Work.objects.select_related("submitted_by", "iswc").filter(_work_scope(request.user)), pk=pk)
     d = work_dict(w, True)
     d.pop("editable", None)
     d["documents"] = [{"id": x.id, "doc_type": x.doc_type, "label": x.get_doc_type_display(), "description": x.description, "uploaded_at": x.uploaded_at} for x in w.documents.all()]
@@ -204,7 +210,7 @@ def work_detail(request, pk):
 
 @staff_only(REPERTOIRE, PUBLISHER)
 def work_action(request, pk, action):
-    w = get_object_or_404(Work, pk=pk)
+    w = get_object_or_404(Work.objects.filter(_work_scope(request.user)), pk=pk)
     try:
         if action == "approve":
             svc.approve_work(w, request.user, request.data.get("note", ""), request)
@@ -220,7 +226,7 @@ def work_action(request, pk, action):
 
 @staff_only(REPERTOIRE, PUBLISHER)
 def claim_action(request, pk, action):
-    c = get_object_or_404(RightsClaim, pk=pk)
+    c = get_object_or_404(RightsClaim.objects.filter(_work_scope(request.user, "work__")), pk=pk)
     note = request.data.get("note", "")
     try:
         {"verify": lambda: svc.verify_claim(c, request.user, request),
@@ -236,10 +242,10 @@ def claim_action(request, pk, action):
 
 
 # ------------------------------------------------------------------ ISWC
-@staff_only(REPERTOIRE)
+@staff_only(REPERTOIRE, PUBLISHER)
 def iswc_queue(request):
     st = request.query_params.get("state", "PENDING")
-    qs = ISWCRecord.objects.select_related("work", "work__submitted_by")
+    qs = ISWCRecord.objects.select_related("work", "work__submitted_by").filter(_work_scope(request.user, "work__"))
     if st != "ALL":
         qs = qs.filter(state=st)
     return _page(request, qs.order_by("requested_at", "id"), lambda r: {
@@ -248,9 +254,9 @@ def iswc_queue(request):
         "payload": iswc_mod.request_payload(r.work) if r.state == "PENDING" else None})
 
 
-@staff_only(REPERTOIRE)
+@staff_only(REPERTOIRE, PUBLISHER)
 def iswc_action(request, pk, action):
-    r = get_object_or_404(ISWCRecord, pk=pk)
+    r = get_object_or_404(ISWCRecord.objects.filter(_work_scope(request.user, "work__")), pk=pk)
     try:
         if action == "assign":
             iswc_mod.record_assigned(r, request.data.get("number", ""), request.user, request.data.get("agency_reference", ""), request)
@@ -311,3 +317,83 @@ def audit_log(request):
     if q := request.query_params.get("q", "").strip():
         qs = qs.filter(Q(summary__icontains=q) | Q(actor_label__icontains=q) | Q(object_id__icontains=q))
     return _page(request, qs, lambda a: {"id": a.id, "at": a.created_at, "actor": a.actor_label or "system", "action": a.action, "object": f"{a.object_type} {a.object_id}".strip(), "summary": a.summary}, size=50)
+
+
+# ------------------------------------------------------------------ exports and publisher catalogues
+EXPORT_COLUMNS = ["reference", "title", "alternative_titles", "type", "language", "status", "ownership", "writers_and_shares", "iswc", "submitted_by", "member_number", "catalogue", "submitted_at"]
+
+
+def _export_rows(qs):
+    for w in qs.select_related("submitted_by", "catalogue", "iswc").prefetch_related("alt_titles", "contributions__party"):
+        shares = {}
+        for k in w.claims.filter(kind="COPYRIGHT_OWNERSHIP", superseded_at__isnull=True).select_related("holder"):
+            shares[k.holder.name] = shares.get(k.holder.name, Decimal("0")) + k.percentage
+        yield [w.reference, w.title, " | ".join(a.title for a in w.alt_titles.all()), w.work_type, w.language, w.status, svc.reconcile(w)["status"],
+               " | ".join(f"{c.party.name} ({c.get_role_display()}) {shares.get(c.party.name, 0)}%" for c in w.contributions.all()),
+               w.iswc.iswc if getattr(w, "iswc", None) else "", w.submitted_by.display_name, w.submitted_by.member_number or "", w.catalogue.name if w.catalogue_id else "",
+               w.submitted_at.date().isoformat() if w.submitted_at else ""]
+
+
+def _csv_response(name, qs, request, what):
+    import csv
+
+    from django.http import HttpResponse
+
+    r = HttpResponse(content_type="text/csv")
+    r["Content-Disposition"] = f'attachment; filename="{name}"'
+    out = csv.writer(r)
+    out.writerow(EXPORT_COLUMNS)
+    n = 0
+    for row in _export_rows(qs):
+        out.writerow(row)
+        n += 1
+    audit.log(request.user, "work.export", None, f"{what}: {n} works", request)
+    return r
+
+
+def _status_filter(qs, request):
+    st = request.query_params.get("status", "ALL")
+    return qs if st == "ALL" else qs.filter(status=st)
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def works_export(request):
+    qs = _status_filter(Work.objects.filter(_work_scope(request.user)), request).order_by("id")
+    return _csv_response("zamcops-works.csv", qs, request, f"works {request.query_params.get('status', 'ALL')}")
+
+
+@staff_only(PUBLISHER)
+def catalogues(request):
+    qs = CatalogueSubmission.objects.select_related("publisher").order_by("-submitted_at", "-id")
+    if st := request.query_params.get("status"):
+        qs = qs.filter(status=st)
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(name__icontains=q) | Q(publisher__legal_name__icontains=q) | Q(publisher__member_number__icontains=q))
+
+    def row(c):
+        counts = {r["status"]: r["n"] for r in c.works.values("status").annotate(n=Count("id"))}
+        return {"id": c.id, "name": c.name, "publisher": c.publisher.display_name, "publisher_number": c.publisher.member_number, "status": c.status, "status_label": c.get_status_display(),
+                "songs": c.song_count, "submitted": counts.get("SUBMITTED", 0), "approved": counts.get("APPROVED", 0), "rejected": counts.get("REJECTED", 0), "submitted_at": c.submitted_at}
+
+    return _page(request, qs, row)
+
+
+@staff_only(PUBLISHER)
+def catalogue_detail(request, pk):
+    c = get_object_or_404(CatalogueSubmission.objects.select_related("publisher"), pk=pk)
+    st = request.query_params.get("status", "ALL")
+    qs = c.works.select_related("submitted_by", "catalogue")
+    if st != "ALL":
+        qs = qs.filter(status=st)
+    counts = {r["status"]: r["n"] for r in c.works.values("status").annotate(n=Count("id"))}
+    page = _page(request, qs.order_by("id"), _work_row, size=50)
+    page.data.update({"id": c.id, "name": c.name, "publisher": c.publisher.display_name, "publisher_number": c.publisher.member_number, "status": c.status,
+                      "status_label": c.get_status_display(), "counts": {"SUBMITTED": counts.get("SUBMITTED", 0), "APPROVED": counts.get("APPROVED", 0), "REJECTED": counts.get("REJECTED", 0), "ALL": sum(counts.values())}})
+    return page
+
+
+@staff_only(PUBLISHER)
+def catalogue_export(request, pk):
+    c = get_object_or_404(CatalogueSubmission, pk=pk)
+    qs = _status_filter(c.works.all(), request).order_by("id")
+    return _csv_response(f"catalogue-{c.pk}.csv", qs, request, f"catalogue {c.name} {request.query_params.get('status', 'ALL')}")

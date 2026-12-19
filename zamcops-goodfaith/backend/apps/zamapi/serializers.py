@@ -122,7 +122,7 @@ class WorkWriteSerializer(serializers.Serializer):
     lyrics = serializers.CharField(required=False, allow_blank=True, default="")
     existing_cwr_reference = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     alt_titles = serializers.ListField(child=serializers.CharField(max_length=250), required=False, default=list)
-    on_behalf_of = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    on_behalf_of_party = serializers.IntegerField(required=False, allow_null=True, default=None)
 
 
 class ContributionWriteSerializer(serializers.Serializer):

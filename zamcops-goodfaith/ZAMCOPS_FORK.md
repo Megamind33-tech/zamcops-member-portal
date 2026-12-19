@@ -49,3 +49,12 @@ Verified end to end against a real backend: publisher registers (company name, r
 
 Fixed: a dropped connection or navigating away during the session check used to clear the saved sign-in; only a 401/404 now does.
 Not done: catalogue works have no per-work studio receipt or cover art; the "on behalf of" name is recorded but is not matched to a member account.
+
+## Step 5 — Covers, on-behalf-of, publisher/repertoire separation
+
+- **Covers:** songs and instrumentals need a studio receipt AND a front and back cover, uploaded by the member, before submit (409 otherwise). No generated or placeholder covers. Staff see both covers on the work review screen (logged, scope-checked).
+- **On behalf of:** a publisher registers for a writer only by picking an active member (`on_behalf_of_party`); free-text names are refused.
+- **Separation:** repertoire officers review composers'/authors' works only; publisher officers review publisher members' works only (works, claims, ISWC, files, covers, exports all use `permissions.work_scope`). Super admin sees all.
+- **Publisher officer console:** `/staff/catalogues` (list, per-catalogue review by Submitted / Registered / Sent back, CSV downloads of each list; each export is audit-logged).
+- **Staff accounts are not members:** `manage.py create_officer --email … --name … --role PUBLISHER_OFFICER` (refuses an email that belongs to a member). Officers set up 2FA on first sign-in.
+- Not built: albums (a release of up to 10 tracks sharing covers and a receipt); a paid cover-maker; per-work receipts/covers for CSV-imported catalogue works; audio playback in the console.

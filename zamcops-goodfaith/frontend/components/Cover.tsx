@@ -36,6 +36,14 @@ function useArtwork(path: string | null) {
 
 export function bustCover(workId: number) {
   cache.delete(`/api/zam/works/${workId}/artwork/`);
+  cache.delete(`/api/zam/works/${workId}/artwork/?side=back`);
+}
+
+/** The back cover, shown as uploaded (no cropping). Empty until the member adds one — never a placeholder picture. */
+export function BackCover({ workId, has }: { workId: number; has: boolean }) {
+  const src = useArtwork(has ? `/api/zam/works/${workId}/artwork/?side=back` : null);
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={src} alt="Back cover" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} /> : null;
 }
 
 /** Square cover: the member's artwork when there is one, otherwise a flat generated sleeve from the title (never a fake picture). */
@@ -59,4 +67,13 @@ export function Cover({ workId, title, has, size = "100%", label }: { workId: nu
       )}
     </div>
   );
+}
+
+
+/** A private image fetched with the signed-in user's token (staff covers). Click to open full size in a new tab. */
+export function PrivateImage({ path, alt, onOpen }: { path: string; alt: string; onOpen?: () => void }) {
+  const src = useArtwork(path);
+  if (!src) return <div className="muted small" style={{ display: "grid", placeItems: "center", aspectRatio: "1", border: "1.5px dashed #c9c2b0", borderRadius: 8 }}>Not provided</div>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={alt} onClick={onOpen} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 8, cursor: onOpen ? "zoom-in" : undefined }} />;
 }

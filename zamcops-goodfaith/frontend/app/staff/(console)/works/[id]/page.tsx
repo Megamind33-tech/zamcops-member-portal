@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Alert, Badge, Loading, LoadError, PageHead } from "@/components/ui";
+import { PrivateImage } from "@/components/Cover";
 import { KV, ReasonButton } from "@/components/StaffUi";
 import { openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -14,6 +15,7 @@ type D = {
   contributions: { id: number; name: string; is_member: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
   claims: Claim[]; ownership: { status: string; issues: string[] };
   documents: { id: number; label: string; description: string; uploaded_at: string }[]; recordings: { id: number; format: string }[];
+  has_artwork: boolean; has_artwork_back: boolean;
   superseded: { holder: string; kind: string; percentage: string }[]; iswc: { state: string; state_label: string; iswc: string } | null;
 };
 
@@ -63,6 +65,16 @@ export default function WorkReview() {
           </div>))}
       </section>
 
+      {d.needs_receipt && (!d.has_artwork || !d.has_artwork_back) && <Alert kind="red">Front and back cover are not both provided.</Alert>}
+      <section className="card" style={{ marginBottom: 16 }}>
+        <h2>Covers</h2>
+        <div className="grid g2" style={{ maxWidth: 460 }}>
+          {(["front", "back"] as const).map((side) => {
+            const path = `/staff/files/artwork/${d.id}/${side === "back" ? "?side=back" : ""}`;
+            return <div key={side}><div className="eyebrow">{side} cover</div><PrivateImage path={`/api/zam${path}`} alt={`${side} cover`} onOpen={() => run(() => openFile(path), "Opened in a new tab (logged).")} /></div>;
+          })}
+        </div>
+      </section>
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>Files</h2>
         {d.documents.length + d.recordings.length === 0 && <p className="muted">No files.</p>}

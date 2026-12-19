@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework.permissions import BasePermission
 
 from apps.memberships.models import Member
@@ -28,3 +29,17 @@ class IsPublisherMember(IsActiveMember):
 def has_staff_role(user, *roles) -> bool:
     names = set(role_names(user))
     return "SUPER_ADMIN" in names or bool(names & set(roles))
+
+
+def work_scope(user, prefix="") -> Q:
+    """Works an officer may see. Repertoire officers: composers' and authors' works. Publisher officers: only works
+    from publisher members (their catalogues). Super admin, or both roles, sees all. `prefix` for related lookups."""
+    names = set(role_names(user))
+    f = f"{prefix}submitted_by__category"
+    if "SUPER_ADMIN" in names or {"REPERTOIRE_OFFICER", "PUBLISHER_OFFICER"} <= names:
+        return Q()
+    if "PUBLISHER_OFFICER" in names:
+        return Q(**{f: "PUBLISHER"})
+    if "REPERTOIRE_OFFICER" in names:
+        return ~Q(**{f: "PUBLISHER"})
+    return Q(pk__in=[])

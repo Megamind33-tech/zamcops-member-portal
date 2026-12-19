@@ -361,7 +361,7 @@ def notify_collaborators(work: Work):
                                         url="/rights")
 
 
-def make_thumbnail(work: Work, upload):
+def make_thumbnail(work: Work, upload, side: str = "front"):
     """Store the cover art privately and a 480px JPEG thumbnail for lists. Pillow re-encodes, which also strips metadata."""
     from io import BytesIO
 
@@ -380,6 +380,10 @@ def make_thumbnail(work: Work, upload):
     ImageOps.contain(img, (1600, 1600)).save(full, "JPEG", quality=86)
     thumb = BytesIO()
     ImageOps.fit(img, (480, 480)).save(thumb, "JPEG", quality=80)
+    if side == "back":
+        work.artwork_back.save(f"{work.reference}-back.jpg", ContentFile(full.getvalue()), save=False)
+        work.save(update_fields=["artwork_back"])
+        return
     work.artwork.save(f"{work.reference}.jpg", ContentFile(full.getvalue()), save=False)
     work.artwork_thumb.save(f"{work.reference}.jpg", ContentFile(thumb.getvalue()), save=False)
     work.save(update_fields=["artwork", "artwork_thumb"])

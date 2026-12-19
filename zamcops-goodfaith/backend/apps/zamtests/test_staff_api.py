@@ -251,3 +251,90 @@ class IswcAndPaymentTests(TestCase):
         self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed"})
         d = self.ro.get(f"{S}/overview/").data
         self.assertEqual(set(d), {"works_waiting", "works_disputed", "iswc_requests"})
+
+
+class PublisherSeparationTests(TestCase):
+    """A publisher officer reviews publishers' works only; repertoire officers never see them (and vice versa)."""
+
+    def setUp(self):
+        from apps.repertoire.models import CatalogueSubmission
+
+        self.person = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.pub = activate(make_member("PUBLISHER", Member.Status.DRAFT))
+        self.pw = work_for(self.person, [(svc.party_for_member(self.person), 100)], title="Solo Song")
+        self.cat = CatalogueSubmission.objects.create(publisher=self.pub, name="Kopala 2025", status="SUBMITTED")
+        self.cws = []
+        for i in range(3):
+            w = svc.create_work(self.pub, f"Catalogue Song {i}")
+            svc.add_contribution(w, svc.party_for_member(self.pub), "COMPOSER")
+            w.catalogue, w.status = self.cat, "SUBMITTED"
+            w.save()
+            self.cws.append(w)
+        self.po, self.ro = cl(officer("PUBLISHER_OFFICER")), cl(officer("REPERTOIRE_OFFICER"))
+
+    def titles(self, c):
+        return {r["title"] for r in c.get(f"{S}/works/?status=ALL").data["results"]}
+
+    def test_each_officer_sees_only_their_side(self):
+        self.assertEqual(self.titles(self.po), {"Catalogue Song 0", "Catalogue Song 1", "Catalogue Song 2"})
+        self.assertEqual(self.titles(self.ro), {"Solo Song"})
+        self.assertEqual(self.ro.get(f"{S}/works/{self.cws[0].id}/").status_code, 404)
+        self.assertEqual(self.po.get(f"{S}/works/{self.pw.id}/").status_code, 404)
+        self.assertEqual(self.ro.post(f"{S}/works/{self.cws[0].id}/reject/", {"reason": "x"}, format="json").status_code, 404)
+        su = make_super("root@example.zm")
+        su.is_2fa_enabled = True
+        su.save()
+        self.assertEqual(cl(su).get(f"{S}/works/?status=ALL").data["total"], 4)
+
+    def test_catalogue_screens_are_publisher_officer_only(self):
+        self.assertEqual(self.ro.get(f"{S}/catalogues/").status_code, 403)
+        row = self.po.get(f"{S}/catalogues/").data["results"][0]
+        self.assertEqual((row["name"], row["songs"], row["submitted"], row["approved"]), ("Kopala 2025", 3, 3, 0))
+        d = self.po.get(f"{S}/catalogues/{self.cat.id}/?status=SUBMITTED").data
+        self.assertEqual((d["counts"]["ALL"], d["total"], d["publisher"]), (3, 3, self.pub.display_name))
+
+    def test_registered_and_submitted_lists_download_as_csv(self):
+        svc.approve_work(self.cws[0], officer("PUBLISHER_OFFICER", email="p2@example.zm"), "catalogue import, ownership to follow")
+        for status, n in (("APPROVED", 1), ("SUBMITTED", 2), ("ALL", 3)):
+            r = self.po.get(f"{S}/catalogues/{self.cat.id}/export.csv?status={status}")
+            self.assertEqual((r.status_code, r["Content-Type"]), (200, "text/csv"))
+            rows = r.content.decode().strip().splitlines()
+            self.assertEqual((len(rows) - 1, rows[0].split(",")[0]), (n, "reference"))
+        self.assertEqual(self.ro.get(f"{S}/catalogues/{self.cat.id}/export.csv").status_code, 403)
+        # scoped works export
+        self.assertEqual(len(self.po.get(f"{S}/works/export.csv?status=ALL").content.decode().strip().splitlines()) - 1, 3)
+        self.assertTrue(AuditLog.objects.filter(action="work.export").exists())
+
+    def test_overview_is_scoped_and_officer_command_refuses_member_emails(self):
+        self.assertEqual(self.po.get(f"{S}/overview/").data["works_waiting"], 3)
+        self.assertEqual(self.ro.get(f"{S}/overview/").data["works_waiting"], 1)
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            call_command("create_officer", email=self.pub.user.email, role=["PUBLISHER_OFFICER"])
+        call_command("create_officer", email="newofficer@zamcops.test", name="Pat Officer", role=["PUBLISHER_OFFICER"], password="a-long-passw0rd!")
+        from django.contrib.auth import get_user_model
+
+        u = get_user_model().objects.get(email="newofficer@zamcops.test")
+        self.assertEqual((u.is_staff, u.role, u.is_2fa_enabled, list(u.groups.values_list("name", flat=True))), (True, "STAFF", False, ["PUBLISHER_OFFICER"]))
+        self.assertFalse(hasattr(u, "member"))
+
+    def test_files_and_covers_follow_the_same_scope(self):
+        from io import BytesIO
+
+        from django.core.files.base import ContentFile
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (40, 40), "red").save(buf, "JPEG")
+        for w in (self.pw, self.cws[0]):
+            w.artwork.save("f.jpg", ContentFile(buf.getvalue()))
+            w.artwork_back.save("b.jpg", ContentFile(buf.getvalue()))
+        for officer_client, mine, theirs in ((self.po, self.cws[0], self.pw), (self.ro, self.pw, self.cws[0])):
+            self.assertEqual(officer_client.get(f"{S}/files/artwork/{mine.id}/").status_code, 200)
+            self.assertEqual(officer_client.get(f"{S}/files/artwork/{mine.id}/?side=back").status_code, 200)
+            self.assertEqual(officer_client.get(f"{S}/files/artwork/{theirs.id}/").status_code, 404)
+        doc = self.pw.documents.first()
+        self.assertEqual(self.ro.get(f"{S}/files/work-document/{doc.id}/").status_code, 200)
+        self.assertEqual(self.po.get(f"{S}/files/work-document/{doc.id}/").status_code, 404)

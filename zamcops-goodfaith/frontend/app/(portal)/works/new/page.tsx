@@ -2,38 +2,42 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
+import { MemberPicker } from "@/components/MemberPicker";
 import { Alert, Field, PageHead } from "@/components/ui";
 import { ApiError, post, upload } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import type { WorkDetail } from "@/lib/types";
+import type { MemberHit, WorkDetail } from "@/lib/types";
 
 const TYPES: [string, string][] = [["SONG", "Song (music and lyrics)"], ["INSTRUMENTAL", "Instrumental"], ["LYRICS", "Lyrics / literary work"], ["ARRANGEMENT", "Arrangement or adaptation"], ["OTHER", "Other"]];
 
 function Form() {
   const { member } = useSession();
   const router = useRouter();
-  const [f, setF] = useState({ title: "", work_type: "SONG", language: "", lyrics: "", existing_cwr_reference: "", on_behalf_of: "" });
+  const [f, setF] = useState({ title: "", work_type: "SONG", language: "", lyrics: "", existing_cwr_reference: "" });
+  const [onBehalf, setOnBehalf] = useState<MemberHit | null>(null);
   const [alts, setAlts] = useState<string[]>([]);
-  const [art, setArt] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [art, setArt] = useState<{ front: File | null; back: File | null }>({ front: null, back: null });
+  const [preview, setPreview] = useState<{ front: string | null; back: string | null }>({ front: null, back: null });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState("");
   const [busy, setBusy] = useState(false);
 
-  function pick(e: React.ChangeEvent<HTMLInputElement>) {
+  const pick = (side: "front" | "back") => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setArt(file);
-    setPreview(URL.createObjectURL(file));
-  }
+    setArt((a) => ({ ...a, [side]: file }));
+    setPreview((p) => ({ ...p, [side]: URL.createObjectURL(file) }));
+  };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErrs({}); setGeneral("");
     try {
-      const w = await post<WorkDetail>("/works/", { ...f, alt_titles: alts.filter((a) => a.trim()) });
-      if (art) {
-        const fd = new FormData(); fd.set("file", art);
+      const w = await post<WorkDetail>("/works/", { ...f, on_behalf_of_party: onBehalf?.party_id ?? null, alt_titles: alts.filter((a) => a.trim()) });
+      for (const side of ["front", "back"] as const) {
+        const file = art[side];
+        if (!file) continue;
+        const fd = new FormData(); fd.set("file", file); fd.set("side", side);
         try { await upload(`/works/${w.id}/artwork/`, fd); } catch { /* the work exists; the cover can be added on the next screen */ }
       }
       router.replace(`/works/${w.id}?step=2`);
@@ -44,20 +48,25 @@ function Form() {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <>
-      <PageHead eyebrow="Step 1 of 4 · The work" title="Register a work" lead="Name it and add its cover. Next you will say who worked on it." />
+      <PageHead eyebrow="Step 1 of 4 · The work" title="Register a work" lead="Name it and add its front and back cover. Next you will say who worked on it." />
       {general && <Alert kind="red">{general}</Alert>}
       <form onSubmit={submit} noValidate>
         <section className="card" style={{ marginBottom: 14 }}>
-          <div className="cover-pick">
-            <div className="cover" style={{ background: preview ? "transparent" : "var(--paper)", border: preview ? 0 : "1.5px dashed #c9c2b0" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {preview ? <img src={preview} alt="Chosen cover" /> : <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--ink-2)", fontSize: 12 }}>No cover</span>}
-            </div>
-            <div>
-              <b>Cover art</b>
-              <p className="muted small" style={{ margin: "2px 0 10px" }}>Optional. A JPG, PNG or WebP picture of the single or album cover. Only you and ZAMCOPS staff can see it.</p>
-              <label className="btn ghost small" style={{ cursor: "pointer" }}>{preview ? "Change picture" : "Choose picture"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={pick} /></label>
-            </div>
+          <b>Cover art — front and back</b>
+          <p className="muted small" style={{ margin: "2px 0 12px" }}>Use the real covers you will use to market this release. Both are needed to submit a song or instrumental; generic or placeholder covers are not accepted. Only you and ZAMCOPS staff can see them.</p>
+          <div className="grid g2">
+            {(["front", "back"] as const).map((side) => (
+              <div key={side} className="cover-pick">
+                <div className="cover" style={{ background: preview[side] ? "transparent" : "var(--paper)", border: preview[side] ? 0 : "1.5px dashed #c9c2b0" }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {preview[side] ? <img src={preview[side]!} alt={`Chosen ${side} cover`} /> : <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--ink-2)", fontSize: 12 }}>No {side} cover</span>}
+                </div>
+                <div>
+                  <b style={{ textTransform: "capitalize" }}>{side} cover</b>
+                  <div style={{ marginTop: 8 }}><label className="btn ghost small" style={{ cursor: "pointer" }}>{preview[side] ? "Change picture" : "Choose picture"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={pick(side)} /></label></div>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
         <section className="card">
@@ -66,7 +75,7 @@ function Form() {
             <Field label="Type" htmlFor="ty"><select id="ty" className="input" value={f.work_type} onChange={set("work_type")}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
             <Field label="Language" htmlFor="l" hint="e.g. Bemba, Nyanja, English"><input id="l" className="input" value={f.language} onChange={set("language")} /></Field>
           </div>
-          {member?.category === "PUBLISHER" && <Field label="Registering on behalf of" htmlFor="ob" hint="The writer or owner, if you are submitting for someone else"><input id="ob" className="input" value={f.on_behalf_of} onChange={set("on_behalf_of")} /></Field>}
+          {member?.category === "PUBLISHER" && <MemberPicker label="Registering on behalf of" hint="Optional. The writer must already be a registered ZAMCOPS member." value={onBehalf} onChange={setOnBehalf} />}
           <details style={{ marginBottom: 14 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600, padding: "6px 0" }}>More details (optional)</summary>
             <div style={{ marginTop: 10 }}>

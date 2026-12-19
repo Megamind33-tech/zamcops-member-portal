@@ -6,7 +6,7 @@ import { useStaff } from "@/lib/staff";
 
 const CARDS: [string, string, string][] = [
   ["applications_waiting", "Applications waiting", "/staff/applications"], ["works_waiting", "Works waiting for review", "/staff/works"],
-  ["works_disputed", "Works with a dispute", "/staff/works"], ["iswc_requests", "ISWC requests", "/staff/iswc"],
+  ["works_disputed", "Works with a dispute", "/staff/works"], ["iswc_requests", "ISWC requests", "/staff/iswc"], ["catalogues_waiting", "Catalogues to review", "/staff/catalogues"],
   ["payments_pending", "Payments pending", "/staff/payments?status=PENDING"], ["payments_failed", "Payments failed", "/staff/payments?status=FAILED"],
 ];
 

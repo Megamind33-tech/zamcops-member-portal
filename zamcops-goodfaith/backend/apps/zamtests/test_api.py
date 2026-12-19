@@ -145,6 +145,8 @@ class WorkAPITests(TestCase):
         self.assertFalse([c for c in r["contributions"] if c["name"] == "Mutale Lyric"][0]["is_member"])
         self.assertEqual(self.c.post(f"{u}/submit/").status_code, 409)  # studio receipt is required
         self.c.post(f"{u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        for side in ("front", "back"):
+            self.c.post(f"{u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
         self.assertEqual(self.c.post(f"{u}/submit/").data["status"], "SUBMITTED")
         # locked after submission
         self.assertEqual(self.c.post(f"{u}/contributions/", {"name": "Late", "role": "AUTHOR"}, format="json").status_code, 409)
@@ -350,6 +352,8 @@ class CoWriterTests(TestCase):
         # Mumba sees nothing until the work is submitted
         self.assertEqual(self.cm.get(f"{API}/me/collaborations/").data, [])
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        for side in ("front", "back"):
+            self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
         self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 200)
         self.assertTrue(self.mumba.user.zam_notifications.filter(title="You were listed on a work").exists())
         req = self.cm.get(f"{API}/me/collaborations/").data
@@ -368,6 +372,8 @@ class CoWriterTests(TestCase):
         self.c.post(f"{self.u}/collaborators/", {"party_id": mine, "role": "COMPOSER", "percentage": 50}, format="json")
         self.c.post(f"{self.u}/collaborators/", {"party_id": pid, "role": "AUTHOR", "percentage": 50}, format="json")
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        for side in ("front", "back"):
+            self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
         self.c.post(f"{self.u}/submit/")
         cid = self.cm.get(f"{API}/me/collaborations/").data[0]["id"]
         self.assertEqual(self.cm.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "dispute"}, format="json").status_code, 409)  # needs a reason
@@ -380,6 +386,8 @@ class CoWriterTests(TestCase):
         other = activate(make_member("COMPOSER", Member.Status.DRAFT))
         self.c.post(f"{self.u}/collaborators/", {"party_id": svc_party(self.mumba), "role": "AUTHOR", "percentage": 100}, format="json")
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        for side in ("front", "back"):
+            self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
         self.c.post(f"{self.u}/submit/")
         cid = self.cm.get(f"{API}/me/collaborations/").data[0]["id"]
         self.assertEqual(client_for(other.user).post(f"{API}/me/collaborations/{cid}/respond/", {"action": "confirm"}, format="json").status_code, 409)
@@ -393,6 +401,8 @@ class CoWriterTests(TestCase):
         self.assertFalse(next(x for x in r.data["contributions"] if x["name"] == "Bwalya Kasonde")["is_member"])
         self.c.post(f"{self.u}/collaborators/", {"party_id": svc_party(self.me), "role": "COMPOSER", "percentage": 70}, format="json")
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        for side in ("front", "back"):
+            self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
         self.c.post(f"{self.u}/submit/")
         # Bwalya registers later with the same name and is approved
         b = make_member("AUTHOR", Member.Status.DRAFT)
@@ -467,3 +477,50 @@ def svc_party(member):
     from apps.repertoire import services as svc
 
     return svc.party_for_member(member).id
+
+
+class CoverAndBehalfTests(TestCase):
+    def setUp(self):
+        self.m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.c = client_for(self.m.user)
+        self.w = self.c.post(f"{API}/works/", {"title": "Cover Rules"}, format="json").data
+        self.u = f"{API}/works/{self.w['id']}"
+        self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+
+    def up(self, side):
+        return self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
+
+    def test_front_and_back_cover_are_both_required_to_submit(self):
+        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 409)
+        self.up("front")
+        r = self.c.post(f"{self.u}/submit/")
+        self.assertEqual((r.status_code, "front and back" in r.data["detail"]), (409, True))
+        d = self.up("back").data
+        self.assertEqual((d["has_artwork"], d["has_artwork_back"]), (True, True))
+        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 200)
+
+    def test_back_cover_can_be_fetched_and_removed_separately(self):
+        self.up("front")
+        self.up("back")
+        self.assertEqual(self.c.get(f"{self.u}/artwork/?side=back").status_code, 200)
+        d = self.c.delete(f"{self.u}/artwork/?side=back").data
+        self.assertEqual((d["has_artwork"], d["has_artwork_back"]), (True, False))
+        self.assertEqual(self.c.get(f"{self.u}/artwork/?side=back").status_code, 404)
+
+
+class OnBehalfOfTests(TestCase):
+    def setUp(self):
+        self.pub = activate(make_member("PUBLISHER", Member.Status.DRAFT))
+        self.writer = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.pending = make_member("COMPOSER", Member.Status.DRAFT)
+        self.c = client_for(self.pub.user)
+
+    def test_must_be_an_active_member(self):
+        from apps.repertoire.services import party_for_member
+
+        post = lambda pid: self.c.post(f"{API}/works/", {"title": "T", "on_behalf_of_party": pid}, format="json")
+        self.assertEqual(post(party_for_member(self.pending).id).status_code, 409)
+        self.assertEqual(post(party_for_member(self.pub).id).status_code, 409)
+        self.assertEqual(post(999999).status_code, 409)
+        r = post(party_for_member(self.writer).id)
+        self.assertEqual((r.status_code, r.data["on_behalf_of"]), (201, self.writer.legal_name))

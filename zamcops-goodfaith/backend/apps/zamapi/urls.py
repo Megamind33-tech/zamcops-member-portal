@@ -53,6 +53,10 @@ urlpatterns = [
     path("staff/applications/<int:pk>/<str:action>/", st.application_action),
     path("staff/documents/<int:pk>/review/", st.document_review),
     path("staff/works/", st.works),
+    path("staff/works/export.csv", st.works_export),
+    path("staff/catalogues/", st.catalogues),
+    path("staff/catalogues/<int:pk>/", st.catalogue_detail),
+    path("staff/catalogues/<int:pk>/export.csv", st.catalogue_export),
     path("staff/works/<int:pk>/", st.work_detail),
     path("staff/works/<int:pk>/<str:action>/", st.work_action),
     path("staff/claims/<int:pk>/<str:action>/", st.claim_action),
@@ -64,4 +68,5 @@ urlpatterns = [
     path("staff/files/member-document/<int:pk>/", v.staff_member_document),
     path("staff/files/work-document/<int:pk>/", v.staff_work_document),
     path("staff/files/recording/<int:pk>/", v.staff_recording),
+    path("staff/files/artwork/<int:pk>/", v.staff_artwork),
 ]

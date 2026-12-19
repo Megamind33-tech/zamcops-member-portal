@@ -113,6 +113,7 @@ class Work(models.Model):
     duplicate_flag = models.TextField(blank=True)
     artwork = models.ImageField(storage=private_storage, upload_to="artwork/", null=True, blank=True, validators=[validator_for("image")])
     artwork_thumb = models.ImageField(storage=private_storage, upload_to="artwork_thumbs/", null=True, blank=True, editable=False)
+    artwork_back = models.ImageField(storage=private_storage, upload_to="artwork_back/", null=True, blank=True, editable=False)
     ownership_override_note = models.TextField(blank=True, help_text="Set when an officer approves with incomplete ownership.")
     rejection_reason = models.TextField(blank=True)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

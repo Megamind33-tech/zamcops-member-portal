@@ -4,12 +4,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useStaff } from "@/lib/staff";
 import { Loading } from "./ui";
-import { IconCard, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconUser } from "./icons";
+import { IconBooks, IconCard, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconUser } from "./icons";
 
 const NAV = [
   { href: "/staff", label: "Overview", icon: IconHome, area: null },
   { href: "/staff/applications", label: "Applications", icon: IconCard, area: "applications" },
   { href: "/staff/works", label: "Works", icon: IconNote, area: "works" },
+  { href: "/staff/catalogues", label: "Catalogues", icon: IconBooks, area: "catalogues" },
   { href: "/staff/iswc", label: "ISWC", icon: IconHash, area: "iswc" },
   { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments" },
   { href: "/staff/audit", label: "Audit log", icon: IconFile, area: "audit" },

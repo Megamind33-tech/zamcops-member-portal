@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Empty, Loading, LoadError, PageHead } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
+import { download } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -21,6 +22,7 @@ export default function Works() {
         <input className="input" style={{ maxWidth: 300 }} type="search" placeholder="Title, reference or writer" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["ALL", "All"]]} />
       </div>
+      <div style={{ marginBottom: 14 }}><button className="btn small ghost" onClick={() => download(`/staff/works/export.csv?status=${status}`, "zamcops-works.csv")}>Download this list (CSV)</button></div>
       {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <Empty title="Nothing here">No works match.</Empty> : (
         <>
           <table className="table card" style={{ padding: 8 }}>

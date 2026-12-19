@@ -29,12 +29,12 @@ from apps.payments.providers.mock import MockProvider
 from apps.repertoire import catalogue as cat
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
-from apps.repertoire.models import (AlternativeTitle, CatalogueSubmission, Contribution, RightsClaim, Work)
+from apps.repertoire.models import (AlternativeTitle, CatalogueSubmission, Contribution, Party, RightsClaim, Work)
 from apps.zcore import audit
 from apps.zcore.models import Notification
 
 from . import pdfs, serializers as S
-from .permissions import IsActiveMember, IsMember, IsPublisherMember, has_staff_role
+from .permissions import IsActiveMember, IsMember, IsPublisherMember, has_staff_role, work_scope
 
 MULTI = [MultiPartParser, FormParser, JSONParser]
 
@@ -350,7 +350,7 @@ def work_dict(w: Work, detail=False) -> dict:
     iswc = getattr(w, "iswc", None)
     d = {"id": w.id, "reference": w.reference, "title": w.title, "work_type": w.work_type, "status": w.status, "status_label": w.get_status_display(),
          "language": w.language, "created_at": w.created_at, "rejection_reason": w.rejection_reason, "duplicate_flag": w.duplicate_flag,
-         "catalogue": w.catalogue_id, "has_artwork": bool(w.artwork_thumb), "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
+         "catalogue": w.catalogue_id, "has_artwork": bool(w.artwork_thumb), "has_artwork_back": bool(w.artwork_back), "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
     if detail:
         r = svc.reconcile(w)
         d.update({
@@ -391,8 +391,11 @@ def works(request):
         s.is_valid(raise_exception=True)
         d = s.validated_data
         extra = {}
-        if m.is_publisher and d["on_behalf_of"]:
-            extra["on_behalf_of"] = svc.find_or_create_party(d["on_behalf_of"])
+        if m.is_publisher and d.get("on_behalf_of_party"):
+            who = Party.objects.filter(pk=d["on_behalf_of_party"], member__status=Member.Status.ACTIVE).exclude(member=m).first()
+            if not who:
+                return bad("The person you are registering for must be an active ZAMCOPS member. Search for them by name.", 409)
+            extra["on_behalf_of"] = who
         try:
             w = svc.create_work(m, d["title"], work_type=d["work_type"], language=d["language"], lyrics=d["lyrics"],
                                 existing_cwr_reference=d["existing_cwr_reference"], **extra)
@@ -508,8 +511,11 @@ def work_add_recording(request, pk):
 @_guard
 def work_submit(request, pk):
     w = _own_work(request, pk)
-    if w.work_type in ("SONG", "INSTRUMENTAL") and not w.documents.filter(doc_type="STUDIO_RECEIPT").exists():
-        return bad("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.", 409)
+    if w.work_type in ("SONG", "INSTRUMENTAL"):
+        if not w.documents.filter(doc_type="STUDIO_RECEIPT").exists():
+            return bad("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.", 409)
+        if not (w.artwork and w.artwork_back):
+            return bad("Add the front and back cover you will use to market this work. Generic or placeholder covers are not accepted.", 409)
     svc.submit_work(w)
     svc.notify_collaborators(w)
     w.refresh_from_db()
@@ -660,7 +666,8 @@ def staff_member_document(request, pk):
 def staff_work_document(request, pk):
     from apps.repertoire.models import WorkDocument
 
-    return _serve(request, get_object_or_404(WorkDocument, pk=pk), "repertoire.view_workdocument")
+    d = get_object_or_404(WorkDocument.objects.filter(work_scope(request.user, "work__")), pk=pk)
+    return _serve(request, d, "repertoire.view_workdocument")
 
 
 @api_view(["GET"])
@@ -668,7 +675,16 @@ def staff_work_document(request, pk):
 def staff_recording(request, pk):
     from apps.repertoire.models import RecordingReference
 
-    return _serve(request, get_object_or_404(RecordingReference, pk=pk), "repertoire.view_recordingreference")
+    r = get_object_or_404(RecordingReference.objects.filter(work_scope(request.user, "work__")), pk=pk)
+    return _serve(request, r, "repertoire.view_recordingreference")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_artwork(request, pk):
+    """Front or back cover (?side=back) for officers whose scope includes the work."""
+    w = get_object_or_404(Work.objects.filter(work_scope(request.user)), pk=pk)
+    return _serve(request, w, "repertoire.view_work", "artwork_back" if request.query_params.get("side") == "back" else "artwork")
 
 
 # ------------------------------------------------------------------ co-writers, cover art
@@ -732,7 +748,6 @@ def work_collaborator(request, pk):
         return bad("A share must be between 0 and 100.")
     pid = request.data.get("party_id")
     if pid:
-        from apps.repertoire.models import Party
 
         party = Party.objects.filter(pk=pid).select_related("member").first()
         if not party or (party.id != me.id and not (party.member_id and party.member.status == Member.Status.ACTIVE)):
@@ -772,20 +787,31 @@ def work_artwork(request, pk):
     credited = w.contributions.filter(party__member=m).exists() and w.status != "DRAFT"
     if not (mine or credited):
         raise Http404
+    side = "back" if (request.data.get("side") or request.query_params.get("side")) == "back" else "front"
     if request.method == "GET":
-        if not w.artwork_thumb:
-            raise Http404
-        r = FileResponse(w.artwork_thumb.open("rb"), content_type="image/jpeg")
+        if side == "back":
+            if not w.artwork_back:
+                raise Http404
+            r = FileResponse(w.artwork_back.open("rb"), content_type="image/jpeg")
+        else:
+            if not w.artwork_thumb:
+                raise Http404
+            r = FileResponse(w.artwork_thumb.open("rb"), content_type="image/jpeg")
         r["Cache-Control"] = "private, max-age=3600"
         return r
     if not mine:
         raise Http404
     _editable(w)
     if request.method == "DELETE":
-        w.artwork.delete(save=False)
-        w.artwork_thumb.delete(save=False)
-        w.artwork = w.artwork_thumb = None
-        w.save(update_fields=["artwork", "artwork_thumb"])
+        if side == "back":
+            w.artwork_back.delete(save=False)
+            w.artwork_back = None
+            w.save(update_fields=["artwork_back"])
+        else:
+            w.artwork.delete(save=False)
+            w.artwork_thumb.delete(save=False)
+            w.artwork = w.artwork_thumb = None
+            w.save(update_fields=["artwork", "artwork_thumb"])
         return Response(work_dict(w, True))
     f = request.FILES.get("file")
     if not f:
@@ -794,7 +820,7 @@ def work_artwork(request, pk):
 
     validate_upload(f, "image")
     f.seek(0)
-    svc.make_thumbnail(w, f)
+    svc.make_thumbnail(w, f, side)
     return Response(work_dict(w, True))
 
 

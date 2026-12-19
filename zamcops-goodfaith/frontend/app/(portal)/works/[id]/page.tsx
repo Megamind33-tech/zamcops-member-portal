@@ -1,7 +1,7 @@
 "use client";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { bustCover, Cover } from "@/components/Cover";
+import { BackCover, bustCover, Cover } from "@/components/Cover";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { api, ApiError, post, upload } from "@/lib/api";
@@ -210,8 +210,31 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
     const fd = new FormData(); Object.entries(extra).forEach(([a, b]) => fd.set(a, b)); fd.set("file", f);
     try { await upload(path, fd); setW(await api<WorkDetail>(`/works/${w.id}/`)); say("green", ok); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
   };
+  const side = (which: "front" | "back") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    const fd = new FormData(); fd.set("file", f); fd.set("side", which);
+    try { const r = await upload<WorkDetail>(`/works/${w.id}/artwork/`, fd); bustCover(w.id); setW(r); say("green", `${which === "front" ? "Front" : "Back"} cover added.`); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
+  };
   return (
     <>
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h2>Front and back cover {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
+        <p className="muted small" style={{ marginTop: -6 }}>The covers you will use to market this release. Generic or placeholder covers are not accepted.</p>
+        <div className="grid g2">
+          {(["front", "back"] as const).map((which) => {
+            const has = which === "front" ? w.has_artwork : w.has_artwork_back;
+            return (
+              <label key={which} className={`upload-drop ${has ? "ok" : ""}`} style={{ minHeight: 200, position: "relative", overflow: "hidden" }}>
+                {has ? <div style={{ width: "100%", aspectRatio: "1", maxWidth: 180 }}>{which === "front" ? <Cover workId={w.id} title={w.title} has /> : <BackCover workId={w.id} has />}</div> : null}
+                <b>{has ? `✓ ${which} cover` : `Tap to add the ${which} cover`}</b>
+                <span className="small muted">{has ? "Tap to replace" : "JPG, PNG or WebP"}</span>
+                <input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={side(which)} />
+              </label>
+            );
+          })}
+        </div>
+      </section>
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Studio receipt {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
         <p className="muted small" style={{ marginTop: -6 }}>Photo or scan of the receipt from the studio that recorded the work. That is the only document needed — your identity is already verified in Account.</p>
@@ -239,6 +262,7 @@ function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean; receipt: bool
     [w.contributions.length > 0, "At least one writer is listed"],
     [ok.shares, `Shares add up to 100% (now ${sum}%)`],
     [!w.needs_receipt || w.studio_receipt, "Studio receipt attached"],
+    [!w.needs_receipt || (w.has_artwork && w.has_artwork_back), "Front and back cover added"],
   ];
   return (
     <section className="card">
@@ -266,7 +290,7 @@ function Body({ id }: { id: string }) {
   const go = (n: number) => router.replace(`/works/${id}?step=${n}`, { scroll: true });
   const sum = total(w);
   const shares = Math.abs(sum - 100) < 0.005;
-  const canSubmit = w.contributions.length > 0 && (!w.needs_receipt || w.studio_receipt);
+  const canSubmit = w.contributions.length > 0 && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
 
   async function submit() {
     try { setW(await post<WorkDetail>(`/works/${id}/submit/`)); say("green", "Submitted. ZAMCOPS will review this work."); } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }
@@ -318,7 +342,7 @@ function Body({ id }: { id: string }) {
     );
   }
 
-  const steps = ["The work", "Co-writers", "Receipt", "Submit"];
+  const steps = ["The work", "Co-writers", "Cover & receipt", "Submit"];
   return (
     <>
       {head}

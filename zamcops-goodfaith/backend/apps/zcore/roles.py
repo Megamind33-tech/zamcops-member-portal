@@ -36,6 +36,11 @@ ROLE_PERMISSIONS = {
         "repertoire.work": ["view", "change"],
         "repertoire.party": ["view"],
         "repertoire.rightsclaim": ["view", "change"],
+        "repertoire.contribution": ["view"],
+        "repertoire.workdocument": ["view"],
+        "repertoire.recordingreference": ["view"],
+        "repertoire.iswcrecord": ["view", "add", "change"],
+        "repertoire.iswcevent": ["view"],
         "payments.payment": ["view"],
     },
     REPERTOIRE_OFFICER: {
