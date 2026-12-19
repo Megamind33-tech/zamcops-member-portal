@@ -1,5 +1,6 @@
 """Membership certificate and payment receipt PDFs (reportlab). Both carry a QR to the public verify page."""
 import io
+from pathlib import Path
 
 import qrcode
 from django.conf import settings
@@ -22,6 +23,19 @@ def _qr(url: str) -> ImageReader:
     return ImageReader(buf)
 
 
+LOGO = Path(__file__).parent / "assets" / "zamcops-logo.png"
+
+
+def _logo(c, x, y, width):
+    """The official ZAMCOPS logo (the file ZAMCOPS supplied). Falls back to nothing if the file is missing."""
+    if LOGO.exists():
+        img = ImageReader(str(LOGO))
+        iw, ih = img.getSize()
+        c.drawImage(img, x, y, width, width * ih / iw, mask="auto")
+        return True
+    return False
+
+
 def _verify_url(number: str) -> str:
     return f"{settings.PUBLIC_SITE_URL.rstrip('/')}/verify/{number}"
 
@@ -36,12 +50,13 @@ def membership_certificate(member) -> bytes:
     c.rect(12 * mm, 12 * mm, w - 24 * mm, h - 24 * mm)
     c.setLineWidth(0.6)
     c.rect(16 * mm, 16 * mm, w - 32 * mm, h - 32 * mm)
-    c.setFillColor(ORANGE)
-    c.setFont("Helvetica-Bold", 30)
-    c.drawCentredString(w / 2, h - 42 * mm, "ZAMCOPS")
+    if not _logo(c, w / 2 - 30 * mm, h - 60 * mm, 60 * mm):
+        c.setFillColor(ORANGE)
+        c.setFont("Helvetica-Bold", 30)
+        c.drawCentredString(w / 2, h - 42 * mm, "ZAMCOPS")
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 11)
-    c.drawCentredString(w / 2, h - 50 * mm, "Zambia Copyright Protection Society")
+    c.drawCentredString(w / 2, h - 64 * mm, "Zambia Copyright Protection Society")
     c.setFillColor(INK)
     c.setFont("Times-Roman", 26)
     c.drawCentredString(w / 2, h - 75 * mm, "Certificate of Membership")
@@ -72,12 +87,13 @@ def payment_receipt(payment) -> bytes:
     r = payment.receipt
     m = payment.member
     c.setTitle(f"ZAMCOPS receipt {r.number}")
-    c.setFillColor(ORANGE)
-    c.setFont("Helvetica-Bold", 24)
-    c.drawString(25 * mm, h - 30 * mm, "ZAMCOPS")
+    if not _logo(c, 20 * mm, h - 46 * mm, 50 * mm):
+        c.setFillColor(ORANGE)
+        c.setFont("Helvetica-Bold", 24)
+        c.drawString(25 * mm, h - 30 * mm, "ZAMCOPS")
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 10)
-    c.drawString(25 * mm, h - 36 * mm, "Zambia Copyright Protection Society")
+    c.drawString(25 * mm, h - 50 * mm, "Zambia Copyright Protection Society")
     c.setFillColor(INK)
     c.setFont("Helvetica-Bold", 16)
     c.drawRightString(w - 25 * mm, h - 30 * mm, "RECEIPT")
