@@ -39,6 +39,11 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.workflow",
     "apps.dam",
+    "apps.zcore",
+    "apps.repertoire",
+    "apps.zamapi",
+    "apps.payments",
+    "apps.memberships",
 ]
 
 MIDDLEWARE = [
@@ -155,10 +160,34 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 
+# ---- ZAMCOPS ------------------------------------------------------------
+from decimal import Decimal  # noqa: E402
+
+PRIVATE_MEDIA_ROOT = env("PRIVATE_MEDIA_ROOT", default=str(BASE_DIR / "private_media"))
+UPLOAD_MAX_BYTES = {"document": 10 * 1024 * 1024, "image": 5 * 1024 * 1024, "audio": 40 * 1024 * 1024}
+MALWARE_SCANNER = env("MALWARE_SCANNER", default="apps.zcore.uploads.no_scan")
+PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="apps.payments.providers.mock.MockProvider")
+PAYMENT_WEBHOOK_SECRET = env("PAYMENT_WEBHOOK_SECRET", default="")
+PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")
+TECH_FEE_AMOUNT = Decimal(env("TECH_FEE_AMOUNT", default="10.00"))
+ISWC_BILLING_APPROVED = env("ISWC_BILLING_APPROVED", default="") == "1"
+MEMBERSHIP_GRACE_DAYS = int(env("MEMBERSHIP_GRACE_DAYS", default="30"))
+MEMBERSHIP_TERM_MONTHS = int(env("MEMBERSHIP_TERM_MONTHS", default="12"))
+PRIVACY_NOTICE_VERSION = env("PRIVACY_NOTICE_VERSION", default="2026-01")
+MOCK_PROVIDER_ENABLED = env.bool("MOCK_PROVIDER_ENABLED", default=False)
+PUBLIC_SITE_URL = env("PUBLIC_SITE_URL", default="http://localhost:3020")
+
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 
 # Run tasks synchronously under `manage.py test` / pytest so tests don't need a live broker.
 if "test" in sys.argv or "pytest" in sys.modules:
+    MOCK_PROVIDER_ENABLED = True
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True
+
+# Private storage for identity documents, agreements and audio: no URL, ever (see apps.zcore.storage).
+STORAGES = {**globals().get("STORAGES", {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}), "private": {"BACKEND": "apps.zcore.storage.PrivateStorage"}}

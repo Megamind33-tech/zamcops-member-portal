@@ -1,0 +1,301 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+from apps.zcore.identifiers import clean_ipi
+from apps.zcore.storage import private_storage
+from apps.zcore.uploads import validator_for
+from apps.memberships.normalize import normalize_name
+
+MEMBER_CATEGORIES = ("COMPOSER", "AUTHOR", "PUBLISHER")
+
+
+class Party(models.Model):
+    """Anyone who can appear on a work — a ZAMCOPS member or not. Non-members
+    are first-class so a work can name a co-writer who has not joined yet."""
+
+    name = models.CharField(max_length=200)
+    name_key = models.CharField(max_length=200, db_index=True, editable=False)
+    member = models.OneToOneField("memberships.Member", null=True, blank=True, on_delete=models.SET_NULL, related_name="party")
+    ipi_number = models.CharField(max_length=11, blank=True)
+    is_publisher = models.BooleanField(default=False)
+    email = models.EmailField(blank=True)
+    notes = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "parties"
+
+    def __str__(self):
+        return f"{self.name}{'' if self.member_id else ' (non-member)'}"
+
+    def save(self, *args, **kwargs):
+        self.name_key = normalize_name(self.name)
+        if self.ipi_number:
+            self.ipi_number = clean_ipi(self.ipi_number)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_member(self):
+        return self.member_id is not None
+
+
+class CatalogueSubmission(models.Model):
+    """A publisher's batch of works. The fee is per block of 10 songs; each work
+    inside still gets its own individual review."""
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        PENDING_PAYMENT = "PENDING_PAYMENT", "Awaiting payment"
+        SUBMITTED = "SUBMITTED", "Paid & submitted"
+
+    publisher = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="catalogues")
+    name = models.CharField(max_length=160)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.publisher})"
+
+    @property
+    def song_count(self):
+        return self.works.count()
+
+    @property
+    def paid_total(self) -> Decimal:
+        from django.db.models import Sum
+
+        return self.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).aggregate(t=Sum("amount"))["t"] or Decimal("0.00")
+
+    @property
+    def fee_total(self) -> Decimal:
+        from apps.memberships.tariffs import catalogue_fee
+
+        return catalogue_fee(self.song_count)
+
+    @property
+    def fee_outstanding(self) -> Decimal:
+        return max(self.fee_total - self.paid_total, Decimal("0.00"))
+
+
+class Work(models.Model):
+    class WorkType(models.TextChoices):
+        SONG = "SONG", "Song (music and lyrics)"
+        INSTRUMENTAL = "INSTRUMENTAL", "Instrumental"
+        LYRICS = "LYRICS", "Lyrics / literary work"
+        ARRANGEMENT = "ARRANGEMENT", "Arrangement or adaptation"
+        OTHER = "OTHER", "Other"
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        SUBMITTED = "SUBMITTED", "Submitted"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    reference = models.CharField(max_length=16, unique=True, editable=False)
+    title = models.CharField(max_length=250)
+    title_key = models.CharField(max_length=250, db_index=True, editable=False)
+    work_type = models.CharField(max_length=14, choices=WorkType.choices, default=WorkType.SONG)
+    language = models.CharField(max_length=60, blank=True)
+    lyrics = models.TextField(blank=True)
+    existing_cwr_reference = models.CharField(max_length=60, blank=True, help_text="Work code from another society, if any.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    submitted_by = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="submitted_works")
+    on_behalf_of = models.ForeignKey(Party, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Rights holder a publisher is submitting for.")
+    catalogue = models.ForeignKey(CatalogueSubmission, null=True, blank=True, on_delete=models.SET_NULL, related_name="works")
+    duplicate_flag = models.TextField(blank=True)
+    ownership_override_note = models.TextField(blank=True, help_text="Set when an officer approves with incomplete ownership.")
+    rejection_reason = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.reference} · {self.title}"
+
+    def save(self, *args, **kwargs):
+        self.title_key = normalize_name(self.title)
+        super().save(*args, **kwargs)
+
+
+class AlternativeTitle(models.Model):
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="alt_titles")
+    title = models.CharField(max_length=250)
+    note = models.CharField(max_length=120, blank=True)
+
+    def __str__(self):
+        return self.title
+
+
+class WorkDocument(models.Model):
+    class DocType(models.TextChoices):
+        LYRICS = "LYRICS", "Lyric sheet"
+        SCORE = "SCORE", "Score / lead sheet"
+        AGREEMENT = "AGREEMENT", "Agreement / assignment"
+        SPLIT_SHEET = "SPLIT_SHEET", "Split sheet"
+        OTHER = "OTHER", "Other"
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="documents")
+    doc_type = models.CharField(max_length=12, choices=DocType.choices)
+    file = models.FileField(storage=private_storage, upload_to="work_docs/", validators=[validator_for("document")])
+    description = models.CharField(max_length=200, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.get_doc_type_display()} — {self.work.reference}"
+
+
+class RecordingReference(models.Model):
+    """An optional audio reference so officers can hear the work. This is NOT a
+    master recording and says nothing about who owns one."""
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="recordings")
+    file = models.FileField(storage=private_storage, upload_to="audio_refs/", validators=[validator_for("audio")])
+    format = models.CharField(max_length=10, blank=True, editable=False)
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.file and not self.format:
+            self.format = self.file.name.rsplit(".", 1)[-1].lower()[:10]
+        super().save(*args, **kwargs)
+
+
+class Contribution(models.Model):
+    """WHO CREATED the work. Says nothing about who owns or administers it."""
+
+    class Role(models.TextChoices):
+        COMPOSER = "COMPOSER", "Composer (music)"
+        AUTHOR = "AUTHOR", "Author (lyrics)"
+        COMPOSER_AUTHOR = "COMPOSER_AUTHOR", "Composer and author"
+        ARRANGER = "ARRANGER", "Arranger"
+        ADAPTER = "ADAPTER", "Adapter / translator"
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="contributions")
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="contributions")
+    role = models.CharField(max_length=16, choices=Role.choices)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["work", "party", "role"], name="uniq_contribution")]
+
+    def __str__(self):
+        return f"{self.party.name} — {self.get_role_display()}"
+
+
+class RightsClaim(models.Model):
+    """One statement about who holds what share of a work.
+
+    Three kinds, kept apart on purpose:
+      COPYRIGHT_OWNERSHIP — a creator (or heir/assignee) owns this share
+      PUBLISHER_OWNERSHIP — a publisher owns this share
+      ADMIN_MANDATE       — a publisher/agent ADMINISTERS this share. Never counted as ownership.
+    An assignment is not a field edit: it supersedes the old claim and creates a
+    new one, so the chain of title is always recoverable."""
+
+    class Kind(models.TextChoices):
+        COPYRIGHT_OWNERSHIP = "COPYRIGHT_OWNERSHIP", "Copyright ownership"
+        PUBLISHER_OWNERSHIP = "PUBLISHER_OWNERSHIP", "Publisher ownership"
+        ADMIN_MANDATE = "ADMIN_MANDATE", "Publishing administration mandate"
+
+    class RightsCategory(models.TextChoices):
+        PERFORMING = "PERFORMING", "Performing right"
+        MECHANICAL = "MECHANICAL", "Mechanical right"
+        SYNCHRONISATION = "SYNCHRONISATION", "Synchronisation right"
+        PRINT = "PRINT", "Print right"
+
+    class Source(models.TextChoices):
+        MEMBER = "MEMBER", "Declared by the rights holder"
+        PUBLISHER = "PUBLISHER", "Submitted by a publisher on their behalf"
+        STAFF = "STAFF", "Entered by ZAMCOPS staff"
+        IMPORT = "IMPORT", "Catalogue import"
+        ASSIGNMENT = "ASSIGNMENT", "Result of an assignment"
+
+    class Verification(models.TextChoices):
+        UNVERIFIED = "UNVERIFIED", "Unverified"
+        VERIFIED = "VERIFIED", "Verified"
+        DISPUTED = "DISPUTED", "Disputed"
+        REJECTED = "REJECTED", "Rejected"
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="claims")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    holder = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="claims")
+    rights_category = models.CharField(max_length=16, choices=RightsCategory.choices, default=RightsCategory.PERFORMING)
+    percentage = models.DecimalField(max_digits=5, decimal_places=2, validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100"))])
+    territory = models.CharField(max_length=40, default="WORLD", help_text="WORLD, or an ISO country code such as ZM.")
+    effective_from = models.DateField(null=True, blank=True)
+    effective_to = models.DateField(null=True, blank=True)
+    source = models.CharField(max_length=12, choices=Source.choices, default=Source.MEMBER)
+    agreement = models.ForeignKey(WorkDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="claims")
+    verification = models.CharField(max_length=12, choices=Verification.choices, default=Verification.UNVERIFIED, db_index=True)
+    dispute_note = models.TextField(blank=True)
+    conflict = models.BooleanField(default=False, help_text="Set by the reconcile engine when shares overlap.")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    # history — never overwritten
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    superseded_by = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="supersedes")
+    assigned_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="assigned_to")
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["work", "kind", "rights_category", "created_at"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.holder.name} {self.percentage}% ({self.rights_category}/{self.territory})"
+
+    @property
+    def is_current(self):
+        return self.superseded_at is None and self.verification != self.Verification.REJECTED
+
+    @property
+    def counts_as_ownership(self):
+        return self.kind != self.Kind.ADMIN_MANDATE
+
+
+class ISWCRecord(models.Model):
+    """The ISWC position of a work. ZAMCOPS never generates an ISWC: a number
+    appears here only because a member declared an existing one, or because the
+    officer typed in the number the official agency returned."""
+
+    class State(models.TextChoices):
+        EXISTING = "EXISTING", "Existing (declared by member)"
+        PENDING = "PENDING", "Allocation requested"
+        ASSIGNED = "ASSIGNED", "Officially assigned"
+        REJECTED = "REJECTED", "Rejected / incomplete"
+
+    work = models.OneToOneField(Work, on_delete=models.CASCADE, related_name="iswc")
+    state = models.CharField(max_length=10, choices=State.choices)
+    iswc = models.CharField(max_length=15, blank=True, db_index=True)
+    duplicate_flag = models.TextField(blank=True)
+    requested_at = models.DateTimeField(null=True, blank=True)
+    allocated_at = models.DateTimeField(null=True, blank=True)
+    agency_reference = models.CharField(max_length=80, blank=True)
+    rejection_reason = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"{self.work.reference}: {self.get_state_display()} {self.iswc}".strip()
+
+
+class ISWCEvent(models.Model):
+    record = models.ForeignKey(ISWCRecord, on_delete=models.CASCADE, related_name="events")
+    at = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    from_state = models.CharField(max_length=10, blank=True)
+    to_state = models.CharField(max_length=10)
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["at"]

@@ -8,6 +8,8 @@ class Role(models.TextChoices):
     FINANCE = "finance", "Finance"
     AR = "ar", "A&R"
     ADMIN = "admin", "Admin"
+    MEMBER = "member", "ZAMCOPS member"
+    STAFF = "staff", "ZAMCOPS officer"
 
 
 class User(AbstractUser):
@@ -25,7 +27,7 @@ class User(AbstractUser):
 
     @property
     def requires_2fa(self) -> bool:
-        return self.role in {Role.MANAGER, Role.FINANCE, Role.ADMIN}
+        return self.role in {Role.MANAGER, Role.FINANCE, Role.ADMIN, Role.STAFF}
 
     @property
     def must_enable_2fa(self) -> bool:

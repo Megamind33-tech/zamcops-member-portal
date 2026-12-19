@@ -13,6 +13,7 @@ urlpatterns = [
     path("api/publishing/", include("apps.publishing.urls")),
     path("api/notifications/", include("apps.notifications.urls")),
     path("api/workflow/", include("apps.workflow.urls")),
+    path("api/zam/", include("apps.zamapi.urls")),
     path("api/dam/", include("apps.dam.urls")),
 ]
 

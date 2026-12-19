@@ -1,0 +1,197 @@
+"""Payment lifecycle. The only code allowed to mark a payment SUCCEEDED is
+`confirm_payment`, and it only does so from a provider-originated Verification."""
+import logging
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from django.utils.module_loading import import_string
+
+from apps.zcore import audit
+from apps.memberships.models import Category, Member
+from apps.memberships.tariffs import catalogue_fee, membership_fee
+
+from .models import Payment, Receipt, Refund, TechFeeEntry, Transaction
+
+log = logging.getLogger(__name__)
+
+
+class PaymentError(Exception):
+    pass
+
+
+def get_provider():
+    return import_string(settings.PAYMENT_PROVIDER)()
+
+
+def amount_for(member: Member, purpose: str, song_count: int = 0) -> Decimal:
+    if purpose == Payment.Purpose.MEMBERSHIP_FIRST:
+        return membership_fee(member.category, renewal=False).amount
+    if purpose == Payment.Purpose.MEMBERSHIP_RENEWAL:
+        return membership_fee(member.category, renewal=True).amount
+    return catalogue_fee(song_count)
+
+
+def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = ""):
+    """Create (or reuse the open) payment and ask the provider to initiate it.
+
+    Reusing the open payment is the duplicate-payment guard: a double click or
+    page refresh yields the same reference, never two charges."""
+    if amount is None:
+        amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0)
+    if amount <= 0:
+        raise PaymentError("Nothing to pay.")
+    with transaction.atomic():
+        existing = Payment.objects.select_for_update().filter(
+            member=member, purpose=purpose, catalogue=catalogue, status=Payment.Status.PENDING
+        ).first()
+        if existing and existing.amount == amount:
+            payment = existing
+        else:
+            if existing:  # amount changed (e.g. catalogue grew): retire the stale one
+                existing.status = Payment.Status.CANCELLED
+                existing.failure_reason = "Superseded: amount changed"
+                existing.save(update_fields=["status", "failure_reason"])
+            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, amount=amount)
+        provider = get_provider()
+        init = provider.initiate(payment, return_url)
+        payment.provider = provider.name
+        payment.provider_reference = init.provider_reference
+        payment.save(update_fields=["provider", "provider_reference"])
+    return payment, init
+
+
+def confirm_payment(payment_id: int, verification, actor=None) -> Payment:
+    """Apply a provider verdict. Idempotent and replay-safe."""
+    with transaction.atomic():
+        p = Payment.objects.select_for_update().select_related("member").get(pk=payment_id)
+        if p.status not in {Payment.Status.PENDING, Payment.Status.FAILED}:
+            return p  # already settled — replays change nothing
+        if verification.state == "PENDING":
+            return p
+        if verification.state == "FAILED":
+            p.status = Payment.Status.FAILED
+            p.failure_reason = (verification.reason or "Payment failed")[:240]
+            p.save(update_fields=["status", "failure_reason"])
+            audit.log(actor, "payment.failed", p, p.failure_reason)
+            return p
+        if verification.state != "PAID":
+            raise PaymentError(f"Unknown verification state {verification.state!r}")
+        # Never trust amount/currency blindly: they must match what we asked for.
+        if verification.amount != p.amount or (verification.currency and verification.currency != p.currency):
+            p.status = Payment.Status.FAILED
+            p.failure_reason = f"Amount mismatch: expected {p.currency} {p.amount}, provider reported {verification.currency} {verification.amount}"
+            p.save(update_fields=["status", "failure_reason"])
+            audit.log(actor, "payment.mismatch", p, p.failure_reason)
+            return p
+        if not verification.txn_id:
+            raise PaymentError("Provider reported success without a transaction id")
+        try:
+            with transaction.atomic():
+                Transaction.objects.create(
+                    payment=p, kind=Transaction.Kind.CHARGE, amount=p.amount,
+                    provider=p.provider, provider_txn_id=verification.txn_id, raw=verification.raw,
+                )
+        except IntegrityError:
+            # that provider transaction was already applied to some payment
+            p.status = Payment.Status.FAILED
+            p.failure_reason = "Provider transaction id already used"
+            p.save(update_fields=["status", "failure_reason"])
+            audit.log(actor, "payment.replay_blocked", p, p.failure_reason)
+            return p
+        p.status = Payment.Status.SUCCEEDED
+        p.verified_at = timezone.now()
+        p.failure_reason = ""
+        p.save(update_fields=["status", "verified_at", "failure_reason"])
+        Receipt.issue(p)
+        if p.purpose in {Payment.Purpose.MEMBERSHIP_FIRST, Payment.Purpose.MEMBERSHIP_RENEWAL} and p.member.category in {Category.COMPOSER, Category.AUTHOR}:
+            TechFeeEntry.objects.create(payment=p, member=p.member, amount=settings.TECH_FEE_AMOUNT)
+        audit.log(actor, "payment.succeeded", p, f"{p.currency} {p.amount} ref {p.reference}")
+        _fulfil(p)
+    return p
+
+
+def _fulfil(p: Payment):
+    if p.purpose in {Payment.Purpose.MEMBERSHIP_FIRST, Payment.Purpose.MEMBERSHIP_RENEWAL}:
+        from apps.memberships.services import on_membership_paid
+
+        on_membership_paid(p)
+    elif p.purpose == Payment.Purpose.CATALOGUE:
+        from apps.repertoire.services import on_catalogue_paid
+
+        on_catalogue_paid(p)
+
+
+def verify_and_confirm(payment: Payment, actor=None) -> Payment:
+    """Server-side check: ask the provider, then apply. Safe to call from a
+    browser-return page — the browser's claim is never consulted."""
+    return confirm_payment(payment.pk, get_provider().verify(payment), actor)
+
+
+def handle_webhook(body: bytes, headers) -> Payment | None:
+    parsed = get_provider().parse_webhook(body, headers)
+    if not parsed:
+        return None
+    reference, verification = parsed
+    try:
+        p = Payment.objects.get(reference=reference)
+    except Payment.DoesNotExist:
+        return None
+    return confirm_payment(p.pk, verification)
+
+
+def record_refund(payment: Payment, amount: Decimal, reason: str, actor, external_reference: str = "") -> Refund:
+    """Record a refund ZAMCOPS has issued. We do not move money."""
+    if not reason.strip():
+        raise PaymentError("A reason is required.")
+    with transaction.atomic():
+        p = Payment.objects.select_for_update().get(pk=payment.pk)
+        if amount <= 0 or amount > p.refundable:
+            raise PaymentError(f"Refund must be between 0.01 and {p.refundable}.")
+        r = Refund.objects.create(payment=p, amount=amount, reason=reason, recorded_by=actor, external_reference=external_reference)
+        Transaction.objects.create(
+            payment=p, kind=Transaction.Kind.REFUND, amount=amount, provider=p.provider or "manual",
+            provider_txn_id=f"REFUND-{r.pk}", raw={"reason": reason},
+        )
+        p.status = Payment.Status.REFUNDED if p.refunded_total >= p.amount else Payment.Status.PARTIALLY_REFUNDED
+        p.save(update_fields=["status"])
+        if p.status == Payment.Status.REFUNDED:
+            TechFeeEntry.objects.filter(payment=p, status=TechFeeEntry.Status.ACCRUED).update(status=TechFeeEntry.Status.REVERSED)
+        audit.log(actor, "payment.refund", p, f"{amount} — {reason}")
+    return r
+
+
+def reconciliation_report(start, end):
+    """Totals for finance, plus exceptions that need a human."""
+    from django.db.models import Count, Sum
+
+    txns = Transaction.objects.filter(created_at__date__gte=start, created_at__date__lte=end)
+    charges = txns.filter(kind="CHARGE")
+    refunds = txns.filter(kind="REFUND")
+    by_purpose = list(
+        charges.values("payment__purpose").annotate(n=Count("id"), total=Sum("amount")).order_by("payment__purpose")
+    )
+    gross = charges.aggregate(t=Sum("amount"))["t"] or Decimal("0")
+    refunded = refunds.aggregate(t=Sum("amount"))["t"] or Decimal("0")
+    tech = TechFeeEntry.objects.filter(accrued_at__date__gte=start, accrued_at__date__lte=end, status="ACCRUED").aggregate(t=Sum("amount"), n=Count("id"))
+    succeeded_without_txn = Payment.objects.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED"], transactions__isnull=True)
+    return {
+        "gross": gross,
+        "refunded": refunded,
+        "net": gross - refunded,
+        "by_purpose": by_purpose,
+        "tech_fee_total": tech["t"] or Decimal("0"),
+        "tech_fee_count": tech["n"],
+        "unreconciled": txns.filter(reconciled_at__isnull=True).count(),
+        "pending_payments": Payment.objects.filter(status="PENDING").count(),
+        "failed_payments": Payment.objects.filter(status="FAILED", created_at__date__gte=start, created_at__date__lte=end).count(),
+        "exceptions": list(succeeded_without_txn.values_list("reference", flat=True)),
+    }
+
+
+def mark_reconciled(transactions, actor, statement_reference: str):
+    now = timezone.now()
+    n = transactions.filter(reconciled_at__isnull=True).update(reconciled_at=now, reconciled_by=actor, statement_reference=statement_reference)
+    audit.log(actor, "payments.reconcile", None, f"{n} transactions against {statement_reference}")
+    return n

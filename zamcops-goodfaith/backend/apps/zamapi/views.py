@@ -1,0 +1,629 @@
+"""ZAMCOPS member API. Business rules live in the services of memberships/payments/repertoire;
+these views only authenticate, authorise (own records only), validate and serialise."""
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Sum
+from django.http import FileResponse, Http404, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.authtoken.models import Token
+from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+
+from apps.accounts.models import Role, User
+from apps.memberships import services as ms
+from apps.memberships.models import Category, Member, MemberDocument, Tariff
+from apps.payments import services as pay
+from apps.payments.models import Payment
+from apps.payments.providers.mock import MockProvider
+from apps.repertoire import catalogue as cat
+from apps.repertoire import iswc as iswc_mod
+from apps.repertoire import services as svc
+from apps.repertoire.models import (AlternativeTitle, CatalogueSubmission, Contribution, RightsClaim, Work)
+from apps.zcore import audit
+from apps.zcore.models import Notification
+
+from . import pdfs, serializers as S
+from .permissions import IsActiveMember, IsMember, IsPublisherMember, has_staff_role
+
+MULTI = [MultiPartParser, FormParser, JSONParser]
+
+
+class RegisterThrottle(AnonRateThrottle):
+    rate = "20/hour"
+
+
+def bad(msg, code=400):
+    return Response({"detail": msg}, status=code)
+
+
+def _member(request) -> Member:
+    return request.user.member
+
+
+# ------------------------------------------------------------------ public
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def tariffs(request):
+    out = {}
+    for c in Category.values:
+        try:
+            out[c] = {"first": str(Tariff.current("MEMBERSHIP_FIRST", c).amount), "renewal": str(Tariff.current("MEMBERSHIP_RENEWAL", c).amount)}
+        except Exception:
+            out[c] = None
+    try:
+        b = Tariff.current("CATALOGUE_BLOCK")
+        block = {"amount": str(b.amount), "block_size": b.block_size}
+    except Exception:
+        block = None
+    return Response({"currency": settings.PAYMENT_CURRENCY, "membership": out, "catalogue": block, "iswc_billing_enabled": iswc_mod.billing_enabled()})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def verify_member(request, number):
+    """Public: name, category and validity only."""
+    m = Member.objects.filter(member_number=number).first()
+    if not m:
+        return Response({"found": False}, status=404)
+    valid = m.status == Member.Status.ACTIVE and m.expires_on and m.expires_on >= timezone.localdate()
+    return Response({"found": True, "valid": bool(valid), "name": m.legal_name, "category": m.get_category_display(),
+                     "member_number": m.member_number, "valid_until": m.expires_on if valid else None})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def verify_receipt(request, number):
+    from apps.payments.models import Receipt
+
+    r = Receipt.objects.select_related("payment").filter(number=number).first()
+    if not r:
+        return Response({"found": False}, status=404)
+    return Response({"found": True, "number": r.number, "issued_at": r.issued_at, "amount": str(r.payment.amount), "currency": r.payment.currency,
+                     "purpose": r.payment.get_purpose_display()})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([RegisterThrottle])
+def register(request):
+    s = S.RegisterSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    d = s.validated_data
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=d["email"], email=d["email"], password=d["password"], role=Role.MEMBER)
+            m = Member.objects.create(user=user, category=d["category"], legal_name=d["legal_name"], email=d["email"], phone=d["phone"])
+            ms.record_consent(m)
+            svc.party_for_member(m)
+    except IntegrityError:
+        return bad("Those details match an existing member. Sign in, or contact ZAMCOPS.", 409)
+    audit.log(user, "member.register", m, d["category"], request)
+    token, _ = Token.objects.get_or_create(user=user)
+    return Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201)
+
+
+# ------------------------------------------------------------------ me
+@api_view(["GET", "PATCH"])
+@permission_classes([IsMember])
+@parser_classes(MULTI)
+def me(request):
+    m = _member(request)
+    if request.method == "PATCH":
+        if m.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}:
+            return bad("Your details can no longer be edited online. Contact ZAMCOPS to change them.", 409)
+        s = S.MemberSerializer(m, data=request.data, partial=True, context={"strict": True})
+        s.is_valid(raise_exception=True)
+        try:
+            s.save()
+        except IntegrityError:
+            return bad("Those details match another member.", 409)
+        m.refresh_from_db()
+    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if m.status == "DRAFT" else []})
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsMember])
+@parser_classes(MULTI)
+def my_documents(request):
+    m = _member(request)
+    if request.method == "POST":
+        if m.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}:
+            return bad("Documents can no longer be added online.", 409)
+        s = S.MemberDocumentSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        s.save(member=m)
+        return Response(s.data, status=201)
+    return Response(S.MemberDocumentSerializer(m.documents.all(), many=True).data)
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsMember])
+def my_representatives(request):
+    m = _member(request)
+    if not m.is_publisher:
+        raise Http404
+    if request.method == "POST":
+        s = S.RepresentativeSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        s.save(member=m)
+        return Response(s.data, status=201)
+    return Response(S.RepresentativeSerializer(m.representatives.all(), many=True).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def submit_application(request):
+    m = _member(request)
+    try:
+        m.refresh_from_db()
+        p = ms.submit_application(m)
+    except ms.MembershipError as e:
+        return bad(str(e), 409)
+    return Response(payment_dict(p), status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def renew(request):
+    try:
+        p = ms.start_renewal(_member(request))
+    except ms.MembershipError as e:
+        return bad(str(e), 409)
+    return Response(payment_dict(p), status=201)
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def certificate(request):
+    m = _member(request)
+    if m.status != Member.Status.ACTIVE or not m.member_number:
+        return bad("A certificate is issued once your membership is approved.", 409)
+    audit.log(request.user, "certificate.download", m, m.member_number, request)
+    r = HttpResponse(pdfs.membership_certificate(m), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-certificate-{m.member_number}.pdf"'
+    return r
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def my_notifications(request):
+    qs = request.user.zam_notifications.order_by("-created_at")[:50]
+    return Response([{"id": n.id, "title": n.title, "body": n.body, "created_at": n.created_at, "read": bool(n.read_at)} for n in qs])
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def dashboard(request):
+    m = _member(request)
+    today = timezone.localdate()
+    counts = {r["status"]: r["n"] for r in m.submitted_works.values("status").annotate(n=Count("id"))}
+    days_left = (m.expires_on - today).days if m.expires_on else None
+    outstanding = m.payments.filter(status="PENDING")
+    feed = [{"at": n.created_at, "kind": "notification", "title": n.title, "detail": n.body} for n in m.user.zam_notifications.all()[:8]]
+    feed += [{"at": p.created_at, "kind": "payment", "title": f"{p.get_purpose_display()} — {p.get_status_display().lower()}", "detail": p.reference} for p in m.payments.all()[:6]]
+    feed += [{"at": w.created_at, "kind": "work", "title": f"{w.title} — {w.get_status_display().lower()}", "detail": w.reference} for w in m.submitted_works.all()[:6]]
+    feed.sort(key=lambda x: x["at"], reverse=True)
+    next_actions = []
+    if m.status == "DRAFT":
+        next_actions.append({"code": "complete_application", "label": "Complete your application", "missing": ms.missing_fields(m)})
+    if m.status == "PENDING_PAYMENT":
+        next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
+    if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:
+        next_actions.append({"code": "renew", "label": "Renew your membership"})
+    if m.status == "ACTIVE":
+        next_actions.append({"code": "register_work", "label": "Register a work"})
+    if counts.get("REJECTED"):
+        next_actions.append({"code": "fix_rejected", "label": "Fix works that need changes"})
+    return Response({
+        "member": {"name": m.display_name, "category": m.category, "category_label": m.get_category_display(), "number": m.member_number,
+                   "status": m.status, "status_label": m.get_status_display(), "phase": ms.current_status(m),
+                   "registered_on": m.registered_on, "expires_on": m.expires_on, "days_left": days_left},
+        "works": {"total": sum(counts.values()), "approved": counts.get("APPROVED", 0), "pending": counts.get("SUBMITTED", 0),
+                  "draft": counts.get("DRAFT", 0), "rejected": counts.get("REJECTED", 0)},
+        "outstanding_payments": {"count": outstanding.count(), "total": str(outstanding.aggregate(t=Sum("amount"))["t"] or 0),
+                                 "items": [payment_dict(p) for p in outstanding[:5]]},
+        "activity": feed[:10],
+        "next_actions": next_actions,
+        "catalogues": m.catalogues.count() if m.is_publisher else None,
+    })
+
+
+# ------------------------------------------------------------------ payments
+def payment_dict(p: Payment) -> dict:
+    return {"reference": p.reference, "purpose": p.purpose, "purpose_label": p.get_purpose_display(), "amount": str(p.amount),
+            "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at,
+            "verified_at": p.verified_at, "failure_reason": p.failure_reason, "has_receipt": hasattr(p, "receipt"),
+            "catalogue": p.catalogue.name if p.catalogue_id else None}
+
+
+def _own_payment(request, reference) -> Payment:
+    return get_object_or_404(Payment.objects.select_related("member"), reference=reference, member=_member(request))
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def payments_list(request):
+    return Response([payment_dict(p) for p in _member(request).payments.select_related("receipt", "catalogue")])
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def payment_detail(request, reference):
+    return Response(payment_dict(_own_payment(request, reference)))
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def payment_pay(request, reference):
+    """Begin (or resume) payment. Returns where to send the member; nothing is marked paid."""
+    p = _own_payment(request, reference)
+    if p.status != Payment.Status.PENDING:
+        return Response({"payment": payment_dict(p), "redirect_url": ""})
+    p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount)
+    return Response({"payment": payment_dict(p), "redirect_url": init.redirect_url, "instructions": init.instructions})
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def payment_verify(request, reference):
+    """Ask the provider, server-side, what became of this payment. The browser's claim is never consulted."""
+    p = _own_payment(request, reference)
+    if p.status in {Payment.Status.PENDING, Payment.Status.FAILED}:
+        p = pay.verify_and_confirm(p, actor=request.user)
+    return Response(payment_dict(p))
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def payment_mock_settle(request, reference):
+    """Development only: stand in for the gateway's own page."""
+    if not settings.MOCK_PROVIDER_ENABLED:
+        raise Http404
+    p = _own_payment(request, reference)
+    MockProvider.settle(p.reference, succeed=request.data.get("outcome") == "pay")
+    return Response(payment_dict(p))
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def payment_receipt_pdf(request, reference):
+    p = _own_payment(request, reference)
+    if not hasattr(p, "receipt"):
+        raise Http404
+    r = HttpResponse(pdfs.payment_receipt(p), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-receipt-{p.receipt.number}.pdf"'
+    return r
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@parser_classes([JSONParser])
+def payment_webhook(request):
+    p = pay.handle_webhook(request.body, request.headers)
+    return Response(status=200 if p else 400)
+
+
+# ------------------------------------------------------------------ works
+def work_dict(w: Work, detail=False) -> dict:
+    iswc = getattr(w, "iswc", None)
+    d = {"id": w.id, "reference": w.reference, "title": w.title, "work_type": w.work_type, "status": w.status, "status_label": w.get_status_display(),
+         "language": w.language, "created_at": w.created_at, "rejection_reason": w.rejection_reason, "duplicate_flag": w.duplicate_flag,
+         "catalogue": w.catalogue_id, "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
+    if detail:
+        r = svc.reconcile(w)
+        d.update({
+            "lyrics": w.lyrics, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
+            "alt_titles": [a.title for a in w.alt_titles.all()],
+            "on_behalf_of": w.on_behalf_of.name if w.on_behalf_of_id else None,
+            "contributions": [{"id": c.id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display()} for c in w.contributions.select_related("party")],
+            "claims": [{"id": c.id, "holder": c.holder.name, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
+                        "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
+                        "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
+                       for c in w.claims.select_related("holder")],
+            "ownership": r,
+            "documents": [{"id": x.id, "doc_type": x.doc_type, "description": x.description} for x in w.documents.all()],
+            "recordings": [{"id": x.id, "format": x.format, "duration_seconds": x.duration_seconds} for x in w.recordings.all()],
+        })
+    return d
+
+
+def _own_work(request, pk) -> Work:
+    return get_object_or_404(Work.objects.select_related("iswc"), pk=pk, submitted_by=_member(request))
+
+
+def _editable(w):
+    if w.status not in {Work.Status.DRAFT, Work.Status.REJECTED}:
+        raise svc.RepertoireError("This work has been submitted and can no longer be edited.")
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsActiveMember])
+def works(request):
+    m = _member(request)
+    if request.method == "POST":
+        s = S.WorkWriteSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        extra = {}
+        if m.is_publisher and d["on_behalf_of"]:
+            extra["on_behalf_of"] = svc.find_or_create_party(d["on_behalf_of"])
+        try:
+            w = svc.create_work(m, d["title"], work_type=d["work_type"], language=d["language"], lyrics=d["lyrics"],
+                                existing_cwr_reference=d["existing_cwr_reference"], **extra)
+        except svc.RepertoireError as e:
+            return bad(str(e), 409)
+        for t in d["alt_titles"]:
+            if t.strip():
+                AlternativeTitle.objects.create(work=w, title=t.strip())
+        if not m.is_publisher:
+            svc.add_contribution(w, svc.party_for_member(m), "COMPOSER" if m.category == "COMPOSER" else "AUTHOR")
+        return Response(work_dict(w, True), status=201)
+    qs = m.submitted_works.select_related("iswc")
+    if request.query_params.get("status"):
+        qs = qs.filter(status=request.query_params["status"])
+    if q := request.query_params.get("q"):
+        qs = qs.filter(title__icontains=q) | m.submitted_works.filter(reference__icontains=q) | m.submitted_works.filter(contributions__party__name__icontains=q)
+    return Response([work_dict(w) for w in qs.distinct()])
+
+
+@api_view(["GET"])
+@permission_classes([IsActiveMember])
+def work_detail(request, pk):
+    return Response(work_dict(_own_work(request, pk), True))
+
+
+def _guard(fn):
+    def wrapper(request, *a, **kw):
+        try:
+            return fn(request, *a, **kw)
+        except (svc.RepertoireError, iswc_mod.ISWCError) as e:
+            return bad(str(e), 409)
+        except DjangoValidationError as e:
+            return bad("; ".join(e.messages), 400)
+
+    wrapper.__name__ = fn.__name__
+    return wrapper
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_add_contribution(request, pk):
+    w = _own_work(request, pk)
+    _editable(w)
+    s = S.ContributionWriteSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    d = s.validated_data
+    svc.add_contribution(w, svc.find_or_create_party(d["name"], d["ipi"]), d["role"])
+    return Response(work_dict(w, True), status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_add_claim(request, pk):
+    w = _own_work(request, pk)
+    _editable(w)
+    s = S.ClaimWriteSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    d = s.validated_data
+    agreement = d.pop("agreement", None)
+    if agreement and agreement.work_id != w.id:
+        return bad("That agreement belongs to another work.")
+    holder = svc.find_or_create_party(d.pop("holder"))
+    src = RightsClaim.Source.PUBLISHER if _member(request).is_publisher else RightsClaim.Source.MEMBER
+    extra = {k: v for k, v in d.items() if k in ("effective_from", "effective_to") and v}
+    svc.add_claim(w, d["kind"], holder, d["percentage"], d["rights_category"], d["territory"], src, request.user, agreement=agreement, **extra)
+    return Response(work_dict(w, True), status=201)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_delete_claim(request, pk, claim_id):
+    w = _own_work(request, pk)
+    _editable(w)
+    c = get_object_or_404(RightsClaim, pk=claim_id, work=w, superseded_at__isnull=True)
+    if c.verification == "VERIFIED":
+        return bad("A verified claim can only be changed by ZAMCOPS.", 409)
+    c.delete()
+    svc.reconcile(w)
+    return Response(work_dict(w, True))
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@parser_classes(MULTI)
+@_guard
+def work_add_document(request, pk):
+    w = _own_work(request, pk)
+    _editable(w)
+    s = S.WorkDocumentSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    s.save(work=w)
+    return Response(work_dict(w, True), status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@parser_classes(MULTI)
+@_guard
+def work_add_recording(request, pk):
+    w = _own_work(request, pk)
+    _editable(w)
+    s = S.RecordingSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    s.save(work=w)
+    return Response(work_dict(w, True), status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_submit(request, pk):
+    w = _own_work(request, pk)
+    svc.submit_work(w)
+    w.refresh_from_db()
+    return Response(work_dict(w, True))
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_iswc(request, pk):
+    """action=declare (needs `iswc`) or action=request (approved works only)."""
+    w = _own_work(request, pk)
+    act = request.data.get("action")
+    if act == "declare":
+        iswc_mod.declare_existing(w, request.data.get("iswc", ""), request.user)
+    elif act == "request":
+        iswc_mod.request_allocation(w, request.user)
+    else:
+        return bad("action must be 'declare' or 'request'.")
+    w = _own_work(request, pk)
+    return Response(work_dict(w, True))
+
+
+# ------------------------------------------------------------------ catalogues
+def catalogue_dict(c: CatalogueSubmission, detail=False) -> dict:
+    d = {"id": c.id, "name": c.name, "status": c.status, "status_label": c.get_status_display(), "song_count": c.song_count,
+         "fee_total": str(c.fee_total), "paid_total": str(c.paid_total), "fee_outstanding": str(c.fee_outstanding),
+         "next_price_step_at": ((c.song_count // 10) + 1) * 10 + 1 if c.song_count else 1,
+         "calculation": f"ceil({c.song_count} / 10) × K250 = K{c.fee_total}" if c.song_count else "Add songs to see the fee"}
+    if detail:
+        d["works"] = [work_dict(w) for w in c.works.select_related("iswc")[:500]]
+        d["status_counts"] = {r["status"]: r["n"] for r in c.works.values("status").annotate(n=Count("id"))}
+        d["has_import_errors"] = bool(cache.get(f"imp_err:{c.id}"))
+    return d
+
+
+def _own_catalogue(request, pk):
+    return get_object_or_404(CatalogueSubmission, pk=pk, publisher=_member(request))
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsPublisherMember])
+def catalogues(request):
+    m = _member(request)
+    if request.method == "POST":
+        s = S.CatalogueWriteSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        c = CatalogueSubmission.objects.create(publisher=m, name=s.validated_data["name"])
+        return Response(catalogue_dict(c, True), status=201)
+    return Response([catalogue_dict(c) for c in m.catalogues.all()])
+
+
+@api_view(["GET"])
+@permission_classes([IsPublisherMember])
+def catalogue_detail(request, pk):
+    return Response(catalogue_dict(_own_catalogue(request, pk), True))
+
+
+@api_view(["POST"])
+@permission_classes([IsPublisherMember])
+@parser_classes([MultiPartParser])
+def catalogue_import(request, pk):
+    c = _own_catalogue(request, pk)
+    f = request.FILES.get("file")
+    if not f:
+        return bad("Choose a .csv or .xlsx file.")
+    if f.size > 5 * 1024 * 1024:
+        return bad("That file is over 5 MB. Split it into smaller batches.", 413)
+    res = cat.import_works(c, f.name, f.read(), request.user)
+    cache.set(f"imp_err:{c.id}", res.error_csv() if res.errors else "", 3600)
+    return Response({"created": res.created, "errors": [{"row": r, "title": t, "problem": e} for r, t, e in res.errors], "catalogue": catalogue_dict(c, True)})
+
+
+@api_view(["GET"])
+@permission_classes([IsPublisherMember])
+def catalogue_errors(request, pk):
+    c = _own_catalogue(request, pk)
+    data = cache.get(f"imp_err:{c.id}")
+    if not data:
+        raise Http404
+    r = HttpResponse(data, content_type="text/csv")
+    r["Content-Disposition"] = 'attachment; filename="import-problems.csv"'
+    return r
+
+
+@api_view(["GET"])
+@permission_classes([IsPublisherMember])
+def catalogue_template(request):
+    r = HttpResponse(cat.template_csv(), content_type="text/csv")
+    r["Content-Disposition"] = 'attachment; filename="zamcops-worklist-template.csv"'
+    return r
+
+
+@api_view(["GET"])
+@permission_classes([IsPublisherMember])
+def catalogue_report(request, pk):
+    """Downloadable catalogue report (CSV): every work with its review status and ISWC state."""
+    import csv
+
+    c = _own_catalogue(request, pk)
+    r = HttpResponse(content_type="text/csv")
+    r["Content-Disposition"] = f'attachment; filename="catalogue-{c.pk}-report.csv"'
+    w = csv.writer(r)
+    w.writerow(["reference", "title", "status", "rejection_reason", "iswc_state", "iswc", "ownership"])
+    for x in c.works.select_related("iswc"):
+        i = getattr(x, "iswc", None)
+        w.writerow([x.reference, x.title, x.status, x.rejection_reason, i.state if i else "", i.iswc if i else "", svc.reconcile(x)["status"]])
+    return r
+
+
+@api_view(["POST"])
+@permission_classes([IsPublisherMember])
+@_guard
+def catalogue_pay(request, pk):
+    c = _own_catalogue(request, pk)
+    p = cat.start_payment_for(c)
+    return Response(payment_dict(p), status=201)
+
+
+# ------------------------------------------------------------------ staff file access
+def _serve(request, obj, perm, field="file"):
+    if not request.user.is_staff or not request.user.has_perm(perm):
+        return bad("You do not have access to this file.", 403)
+    f = getattr(obj, field)
+    if not f:
+        raise Http404
+    audit.log(request.user, "file.view", obj, f.name, request)
+    resp = FileResponse(f.open("rb"))
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Cache-Control"] = "private, no-store"
+    resp["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    return resp
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_member_document(request, pk):
+    d = get_object_or_404(MemberDocument.objects.select_related("member"), pk=pk)
+    if d.member.is_publisher and not has_staff_role(request.user, "PUBLISHER_OFFICER"):
+        return bad("Publisher files are handled by publisher officers.", 403)
+    if not d.member.is_publisher and not has_staff_role(request.user, "MEMBERSHIP_OFFICER"):
+        return bad("Member files are handled by membership officers.", 403)
+    return _serve(request, d, "memberships.view_memberdocument")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_work_document(request, pk):
+    from apps.repertoire.models import WorkDocument
+
+    return _serve(request, get_object_or_404(WorkDocument, pk=pk), "repertoire.view_workdocument")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_recording(request, pk):
+    from apps.repertoire.models import RecordingReference
+
+    return _serve(request, get_object_or_404(RecordingReference, pk=pk), "repertoire.view_recordingreference")
