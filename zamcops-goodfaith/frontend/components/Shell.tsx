@@ -3,7 +3,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/session";
-import { API_URL } from "@/lib/api";
 import { Loading } from "./ui";
 import { IconBooks, IconCard, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconPie, IconPlus, IconUser } from "./icons";
 
@@ -44,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="public">
         <h1>This sign-in is for ZAMCOPS staff</h1>
         <p>Members use this portal. Staff review applications and works in the staff console.</p>
-        <p className="row"><a className="btn" href={`${API_URL}/admin/`}>Open staff console</a><button className="btn ghost" onClick={() => void logout().then(() => router.replace("/login"))}>Sign out</button></p>
+        <p className="row"><Link className="btn" href="/staff">Open staff console</Link><button className="btn ghost" onClick={() => void logout().then(() => router.replace("/login"))}>Sign out</button></p>
       </div>
     );
   }

@@ -70,3 +70,19 @@ export async function download(path: string, fallbackName: string): Promise<void
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Open a private staff file in a new tab. Fetched with the token; the token never appears in a URL. */
+export async function openFile(path: string): Promise<void> {
+  const tab = window.open("", "_blank");
+  try {
+    const token = tokenStore.get();
+    const res = await fetch(`${API_URL}/api/zam${path}`, { headers: token ? { Authorization: `Token ${token}` } : {} });
+    if (!res.ok) throw await toError(res);
+    const url = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}

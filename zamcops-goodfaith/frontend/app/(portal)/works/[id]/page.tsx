@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { bustCover, Cover } from "@/components/Cover";
@@ -205,28 +204,17 @@ function Publisher({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
 }
 
 function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
-  const { member } = useSession();
   const up = (path: string, extra: Record<string, string>, ok: string) => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = "";
     if (!f) return;
     const fd = new FormData(); Object.entries(extra).forEach(([a, b]) => fd.set(a, b)); fd.set("file", f);
     try { await upload(path, fd); setW(await api<WorkDetail>(`/works/${w.id}/`)); say("green", ok); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
   };
-  const nrc = member?.national_id_number ?? "";
-  const masked = nrc ? `••••${nrc.slice(-4)}` : "";
   return (
     <>
       <section className="card" style={{ marginBottom: 14 }}>
-        <h2>Your NRC</h2>
-        {nrc ? (
-          <div className="row"><span className="badge green">On file</span><span>NRC {masked} — already verified with your membership. Nothing to upload.</span></div>
-        ) : (
-          <Alert>We do not have your NRC number yet. <Link href="/membership"><u>Add it in My Membership</u></Link> (once only).</Alert>
-        )}
-      </section>
-      <section className="card" style={{ marginBottom: 14 }}>
         <h2>Studio receipt {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Photo or scan of the receipt from the studio that recorded the work. That is the only proof needed.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>Photo or scan of the receipt from the studio that recorded the work. That is the only document needed — your identity is already verified in Account.</p>
         <label className={`upload-drop ${w.studio_receipt ? "ok" : ""}`}>
           <b>{w.studio_receipt ? "✓ Studio receipt attached" : "Tap to add your studio receipt"}</b>
           <span className="small muted">{w.studio_receipt ? "Tap to add another page" : "PDF, JPG or PNG"}</span>

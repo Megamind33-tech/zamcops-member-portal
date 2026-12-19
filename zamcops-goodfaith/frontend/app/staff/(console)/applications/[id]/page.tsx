@@ -1,0 +1,82 @@
+"use client";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+import { Alert, Badge, Loading, LoadError, PageHead } from "@/components/ui";
+import { KV, ReasonButton } from "@/components/StaffUi";
+import { openFile, post } from "@/lib/api";
+import { date, kwacha } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+
+type D = {
+  id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
+  postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; biography: string; author_category: string;
+  registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; expires_on: string | null;
+  documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
+  payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
+};
+
+export default function Application() {
+  const { id } = useParams<{ id: string }>();
+  const { data: d, error, loading, reload } = useApi<D>(`/staff/applications/${id}/`);
+  const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
+  if (loading) return <Loading />;
+  if (error || !d) return <LoadError message={error} retry={reload} />;
+  const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "green", text: ok }); await reload(); } catch (e) { setMsg({ kind: "red", text: e instanceof Error ? e.message : "Failed" }); } };
+  const person = d.category !== "PUBLISHER";
+  const paid = d.payments.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
+  const canDecide = d.status === "SUBMITTED";
+  return (
+    <>
+      <PageHead eyebrow="Application" title={d.name} lead={`${d.category_label}${d.member_number ? " · " + d.member_number : ""}`} actions={<Badge status={d.status} label={d.status_label} />} />
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving.</Alert>}
+      {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
+
+      <section className="card" style={{ marginBottom: 16 }}>
+        <h2>Identity (KYC)</h2>
+        <div className="grid g3">
+          <KV k="Legal name">{d.name}</KV>
+          {person && <KV k="Date of birth">{date(d.date_of_birth)}</KV>}
+          {person && <KV k={`${d.national_id_type || "ID"} number`}><span className="num">{d.national_id_number}</span></KV>}
+          {!person && <KV k="Registration number">{d.registration_number}</KV>}
+          {!person && <KV k="Contact person">{d.contact_person}</KV>}
+          <KV k="Phone">{d.phone}</KV><KV k="Email">{d.email}</KV><KV k="Nationality">{d.nationality}</KV>
+          <KV k="Address">{d.physical_address}</KV>{d.stage_name && <KV k="Stage name">{d.stage_name}</KV>}{d.ipi_number && <KV k="IPI">{d.ipi_number}</KV>}
+          {d.author_category && <KV k="Writes">{d.author_category}</KV>}
+        </div>
+      </section>
+
+      <section className="card" style={{ marginBottom: 16 }}>
+        <h2>Documents</h2>
+        {d.documents.length === 0 ? <Alert kind="red">No documents uploaded.</Alert> : d.documents.map((x) => (
+          <div key={x.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+            <div><b>{x.type_label}</b><div className="small muted">Uploaded {date(x.uploaded_at)}</div></div>
+            <div className="row" style={{ gap: 6 }}>
+              <Badge status={x.review} />
+              <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-document/${x.id}/`), "Opened in a new tab (this view is logged).")}>View</button>
+              {canDecide && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
+            </div>
+          </div>))}
+      </section>
+
+      {d.representatives.length > 0 && <section className="card" style={{ marginBottom: 16 }}><h2>Representatives</h2>{d.representatives.map((r, i) => <div key={i} style={{ padding: "6px 0" }}><b>{r.name}</b> <span className="muted">{r.position} · {r.phone}</span></div>)}</section>}
+
+      <section className="card" style={{ marginBottom: 16 }}>
+        <h2>Payments</h2>
+        {d.payments.length === 0 ? <p className="muted">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread" style={{ padding: "6px 0" }}><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
+      </section>
+
+      {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
+      {canDecide && (
+        <section className="card">
+          <h2>Decision</h2>
+          {!paid && <Alert kind="red">No confirmed payment is recorded. Approval will be refused.</Alert>}
+          <div className="row">
+            <button className="btn copper" onClick={() => run(() => post(`/staff/applications/${id}/approve/`), "Approved. The member has been given a number and notified.")}>Approve and issue member number</button>
+            <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/applications/${id}/reject/`, { reason }), "Application rejected; the member was told why.")} />
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

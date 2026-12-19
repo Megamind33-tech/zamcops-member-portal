@@ -1,0 +1,313 @@
+"""ZAMCOPS officer API. Every endpoint: signed-in staff user + an officer role + two-factor enabled.
+It calls the same services the Django admin uses, so rules (e.g. a dispute blocks approval) are identical."""
+from decimal import Decimal, InvalidOperation
+from functools import wraps
+
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.memberships import services as ms
+from apps.memberships.models import Member, MemberDocument
+from apps.payments import services as pay
+from apps.payments.models import Payment
+from apps.repertoire import iswc as iswc_mod
+from apps.repertoire import services as svc
+from apps.repertoire.models import ISWCRecord, RightsClaim, Work
+from apps.zcore import audit
+from apps.zcore.models import AuditLog
+from apps.zcore.roles import ROLE_LABELS, role_names
+
+from .permissions import has_staff_role
+from .views import bad, work_dict
+
+MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE = "MEMBERSHIP_OFFICER", "PUBLISHER_OFFICER", "REPERTOIRE_OFFICER", "FINANCE_OFFICER"
+
+
+def staff_only(*roles):
+    """Staff with one of `roles` (SUPER_ADMIN always passes) and two-factor enabled. Empty roles = super admin only."""
+
+    def deco(view):
+        @api_view(["GET", "POST"])
+        @permission_classes([IsAuthenticated])
+        @wraps(view)
+        def wrapped(request, *a, **kw):
+            u = request.user
+            if not u.is_staff:
+                return bad("This area is for ZAMCOPS staff.", 403)
+            if not has_staff_role(u, *roles):
+                return bad("Your role does not include this area.", 403)
+            if not u.is_2fa_enabled:
+                return Response({"detail": "Turn on two-factor sign-in to use the staff console.", "code": "2fa_required"}, status=403)
+            return view(request, *a, **kw)
+
+        return wrapped
+
+    return deco
+
+
+def _can(user, *roles):
+    return has_staff_role(user, *roles)
+
+
+def _member_scope(user):
+    """Which member categories this officer may review."""
+    names = set(role_names(user))
+    if "SUPER_ADMIN" in names or {MEMBERSHIP, PUBLISHER} <= names:
+        return Q()
+    if PUBLISHER in names:
+        return Q(category="PUBLISHER")
+    if MEMBERSHIP in names:
+        return ~Q(category="PUBLISHER")
+    return Q(pk__in=[])
+
+
+def _page(request, qs, mapper, size=30):
+    page = max(int(request.query_params.get("page", 1) or 1), 1)
+    total = qs.count()
+    rows = qs[(page - 1) * size: page * size]
+    return Response({"total": total, "page": page, "pages": max((total + size - 1) // size, 1), "results": [mapper(x) for x in rows]})
+
+
+# ------------------------------------------------------------------ who am I / overview
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_me(request):
+    u = request.user
+    if not u.is_staff:
+        return bad("This area is for ZAMCOPS staff.", 403)
+    names = role_names(u)
+    return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
+                     "two_factor": u.is_2fa_enabled,
+                     "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "iswc": _can(u, REPERTOIRE),
+                               "payments": _can(u, FINANCE), "audit": _can(u)}})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def overview(request):
+    u = request.user
+    out = {}
+    if _can(u, MEMBERSHIP, PUBLISHER):
+        out["applications_waiting"] = Member.objects.filter(_member_scope(u), status="SUBMITTED").count()
+    if _can(u, REPERTOIRE, PUBLISHER):
+        out["works_waiting"] = Work.objects.filter(status="SUBMITTED").count()
+        out["works_disputed"] = Work.objects.filter(status="SUBMITTED", claims__verification="DISPUTED", claims__superseded_at__isnull=True).distinct().count()
+    if _can(u, REPERTOIRE):
+        out["iswc_requests"] = ISWCRecord.objects.filter(state="PENDING").count()
+    if _can(u, FINANCE):
+        out["payments_pending"] = Payment.objects.filter(status="PENDING").count()
+        out["payments_failed"] = Payment.objects.filter(status="FAILED").count()
+    return Response(out)
+
+
+# ------------------------------------------------------------------ applications
+def _app_row(m: Member):
+    return {"id": m.id, "name": m.legal_name, "category": m.category, "category_label": m.get_category_display(), "status": m.status, "status_label": m.get_status_display(),
+            "email": m.email, "phone": m.phone, "registered_on": m.registered_on, "duplicate": bool(ms.find_duplicates(m).exists()) if m.status == "SUBMITTED" else False,
+            "member_number": m.member_number, "docs_unchecked": m.documents.filter(review="PENDING").count()}
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def applications(request):
+    qs = Member.objects.filter(_member_scope(request.user)).exclude(status="DRAFT")
+    st = request.query_params.get("status", "SUBMITTED")
+    if st != "ALL":
+        qs = qs.filter(status=st)
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(legal_name__icontains=q) | Q(member_number__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q))
+    return _page(request, qs.order_by("-id"), _app_row)
+
+
+def _get_member(request, pk) -> Member:
+    return get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def application_detail(request, pk):
+    m = _get_member(request, pk)
+    audit.log(request.user, "member.view", m, m.legal_name, request)
+    fields = ["legal_name", "stage_name", "email", "phone", "physical_address", "postal_address", "nationality", "date_of_birth", "national_id_type", "national_id_number",
+              "ipi_number", "biography", "author_category", "contribution_notes", "registration_number", "contact_person", "publisher_identifier", "rejection_reason"]
+    d = {**_app_row(m), **{f: getattr(m, f) for f in fields}, "expires_on": m.expires_on, "missing": ms.missing_fields(m) if m.status in {"DRAFT", "PENDING_PAYMENT"} else [],
+         "documents": [{"id": x.id, "type": x.doc_type, "type_label": x.get_doc_type_display(), "review": x.review, "uploaded_at": x.uploaded_at} for x in m.documents.all()],
+         "representatives": [{"name": r.full_name, "position": r.position, "phone": r.phone} for r in m.representatives.all()],
+         "payments": [{"reference": p.reference, "purpose": p.get_purpose_display(), "amount": str(p.amount), "status": p.status, "status_label": p.get_status_display()} for p in m.payments.all()],
+         "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]]}
+    return Response(d)
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def application_action(request, pk, action):
+    m = _get_member(request, pk)
+    try:
+        if action == "approve":
+            ms.approve(m, request.user, request)
+        elif action == "reject":
+            ms.reject(m, request.user, request.data.get("reason", ""), request)
+        else:
+            return bad("Unknown action.", 404)
+    except ms.MembershipError as e:
+        return bad(str(e), 409)
+    m.refresh_from_db()
+    return Response(_app_row(m))
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def document_review(request, pk):
+    d = get_object_or_404(MemberDocument.objects.select_related("member"), pk=pk)
+    _get_member(request, d.member_id)
+    r = request.data.get("review")
+    if r not in {"VERIFIED", "REJECTED", "PENDING"}:
+        return bad("review must be VERIFIED, REJECTED or PENDING.")
+    d.review = r
+    d.save(update_fields=["review"])
+    audit.log(request.user, "member_document.review", d, f"{d.get_doc_type_display()}: {r}", request)
+    return Response({"id": d.id, "review": d.review})
+
+
+# ------------------------------------------------------------------ works
+def _work_row(w: Work):
+    disputed = w.claims.filter(verification="DISPUTED", superseded_at__isnull=True).exists()
+    return {"id": w.id, "reference": w.reference, "title": w.title, "status": w.status, "status_label": w.get_status_display(), "submitted_by": w.submitted_by.display_name,
+            "submitted_at": w.submitted_at, "duplicate": bool(w.duplicate_flag), "disputed": disputed, "has_artwork": bool(w.artwork_thumb),
+            "ownership": svc.reconcile(w)["status"], "catalogue": w.catalogue.name if w.catalogue_id else None}
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def works(request):
+    qs = Work.objects.select_related("submitted_by", "catalogue").all()
+    st = request.query_params.get("status", "SUBMITTED")
+    if st != "ALL":
+        qs = qs.filter(status=st)
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(title__icontains=q) | Q(reference__icontains=q) | Q(contributions__party__name__icontains=q)).distinct()
+    return _page(request, qs.order_by("submitted_at", "id") if st == "SUBMITTED" else qs.order_by("-id"), _work_row)
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def work_detail(request, pk):
+    w = get_object_or_404(Work.objects.select_related("submitted_by", "iswc"), pk=pk)
+    d = work_dict(w, True)
+    d.pop("editable", None)
+    d["documents"] = [{"id": x.id, "doc_type": x.doc_type, "label": x.get_doc_type_display(), "description": x.description, "uploaded_at": x.uploaded_at} for x in w.documents.all()]
+    d["recordings"] = [{"id": x.id, "format": x.format} for x in w.recordings.all()]
+    d["submitted_by_name"] = w.submitted_by.display_name
+    d["submitted_by_number"] = w.submitted_by.member_number
+    d["override_note"] = w.ownership_override_note
+    d["claims"] = [{**c, "history": False} for c in d["claims"]]
+    d["superseded"] = [{"holder": c.holder.name, "kind": c.get_kind_display(), "percentage": str(c.percentage), "verification": c.verification} for c in w.claims.filter(superseded_at__isnull=False)]
+    audit.log(request.user, "work.view", w, w.reference, request)
+    return Response(d)
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def work_action(request, pk, action):
+    w = get_object_or_404(Work, pk=pk)
+    try:
+        if action == "approve":
+            svc.approve_work(w, request.user, request.data.get("note", ""), request)
+        elif action == "reject":
+            svc.reject_work(w, request.user, request.data.get("reason", ""), request)
+        else:
+            return bad("Unknown action.", 404)
+    except svc.RepertoireError as e:
+        return bad(str(e), 409)
+    w.refresh_from_db()
+    return Response(_work_row(w))
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def claim_action(request, pk, action):
+    c = get_object_or_404(RightsClaim, pk=pk)
+    note = request.data.get("note", "")
+    try:
+        {"verify": lambda: svc.verify_claim(c, request.user, request),
+         "dispute": lambda: svc.dispute_claim(c, request.user, note, request),
+         "reject": lambda: svc.reject_claim(c, request.user, note, request),
+         "resolve": lambda: svc.resolve_dispute(c, request.user, note, request)}[action]()
+    except KeyError:
+        return bad("Unknown action.", 404)
+    except svc.RepertoireError as e:
+        return bad(str(e), 409)
+    c.refresh_from_db()
+    return Response({"id": c.id, "verification": c.verification})
+
+
+# ------------------------------------------------------------------ ISWC
+@staff_only(REPERTOIRE)
+def iswc_queue(request):
+    st = request.query_params.get("state", "PENDING")
+    qs = ISWCRecord.objects.select_related("work", "work__submitted_by")
+    if st != "ALL":
+        qs = qs.filter(state=st)
+    return _page(request, qs.order_by("requested_at", "id"), lambda r: {
+        "id": r.id, "work_id": r.work_id, "reference": r.work.reference, "title": r.work.title, "state": r.state, "state_label": r.get_state_display(), "iswc": r.iswc,
+        "requested_at": r.requested_at, "submitted_by": r.work.submitted_by.display_name, "duplicate": r.duplicate_flag,
+        "payload": iswc_mod.request_payload(r.work) if r.state == "PENDING" else None})
+
+
+@staff_only(REPERTOIRE)
+def iswc_action(request, pk, action):
+    r = get_object_or_404(ISWCRecord, pk=pk)
+    try:
+        if action == "assign":
+            iswc_mod.record_assigned(r, request.data.get("number", ""), request.user, request.data.get("agency_reference", ""), request)
+        elif action == "reject":
+            iswc_mod.record_rejected(r, request.data.get("reason", ""), request.user, request)
+        else:
+            return bad("Unknown action.", 404)
+    except iswc_mod.ISWCError as e:
+        return bad(str(e), 409)
+    r.refresh_from_db()
+    return Response({"id": r.id, "state": r.state, "iswc": r.iswc})
+
+
+# ------------------------------------------------------------------ payments (finance)
+def _pay_row(p: Payment):
+    return {"reference": p.reference, "member": p.member.display_name, "member_number": p.member.member_number, "purpose": p.get_purpose_display(), "amount": str(p.amount),
+            "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at, "verified_at": p.verified_at,
+            "receipt": p.receipt.number if hasattr(p, "receipt") else None, "refundable": str(p.refundable), "failure_reason": p.failure_reason,
+            "tech_fee": str(p.tech_fee.amount) if hasattr(p, "tech_fee") and p.tech_fee.status == "ACCRUED" else None}
+
+
+@staff_only(FINANCE)
+def payments(request):
+    qs = Payment.objects.select_related("member")
+    if st := request.query_params.get("status"):
+        qs = qs.filter(status=st)
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(reference__icontains=q) | Q(member__legal_name__icontains=q) | Q(member__member_number__icontains=q))
+    return _page(request, qs.order_by("-created_at"), _pay_row)
+
+
+@staff_only(FINANCE)
+def payment_action(request, reference, action):
+    p = get_object_or_404(Payment, reference=reference)
+    try:
+        if action == "verify":
+            p = pay.verify_and_confirm(p, actor=request.user) if p.status in {"PENDING", "FAILED"} else p
+        elif action == "refund":
+            try:
+                amt = Decimal(str(request.data.get("amount", "")))
+            except InvalidOperation:
+                return bad("Enter the amount to refund.")
+            pay.record_refund(p, amt, request.data.get("reason", ""), request.user, request.data.get("external_reference", ""))
+            p.refresh_from_db()
+        else:
+            return bad("Unknown action.", 404)
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+    return Response(_pay_row(p))
+
+
+# ------------------------------------------------------------------ audit (super admin only)
+@staff_only()
+def audit_log(request):
+    qs = AuditLog.objects.all()
+    if a := request.query_params.get("action"):
+        qs = qs.filter(action__startswith=a)
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(summary__icontains=q) | Q(actor_label__icontains=q) | Q(object_id__icontains=q))
+    return _page(request, qs, lambda a: {"id": a.id, "at": a.created_at, "actor": a.actor_label or "system", "action": a.action, "object": f"{a.object_type} {a.object_id}".strip(), "summary": a.summary}, size=50)

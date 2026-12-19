@@ -31,3 +31,14 @@ Not done: staff screens (staff use the Django admin at `/admin/`), real payment 
 - A member picked from search is linked to their record. When the work is submitted they get a notification and a "Works that list you" card in My Rights, where they confirm or dispute their own credit. A dispute flags the claim and blocks approval.
 - A co-writer who is not a member is stored by name; the submitter gets a ready-to-send invite (WhatsApp / copy). If that person later registers under a matching name (word order ignored), the credit appears for them as "Is this you?"; on confirming, it moves onto their own record. Matching by name is never automatic.
 - Cover art: JPG/PNG/WebP, re-encoded by Pillow (metadata stripped), 480px thumbnail for lists, stored privately and served only to the owner and credited members. Works with no art get a generated flat sleeve from the title (never a fake picture).
+
+## Step 2c — Staff review console
+
+- API: `/api/zam/staff/…` (`apps/zamapi/staff.py`). Every endpoint needs a staff account in the right role group **and 2FA enabled** (403 `2fa_required` otherwise). Super admin passes all role checks; the audit log is super-admin only.
+- Roles: membership officer → person applications; publisher officer → publisher applications and works; repertoire officer → works and ISWC; finance officer → payments.
+- Console UI: `/staff` (overview, applications, works, ISWC, payments, audit log, security/2FA setup). Mobile uses the same tab bar pattern.
+- Private files open through an authenticated blob fetch; each view is written to the audit log.
+- Rules enforced server-side: disputes/conflicts block work approval; incomplete ownership needs a note; payments can only be verified with the provider or refunded, never hand-marked paid; ISWCs are only recorded as issued by the agency (check digit validated), never generated.
+- Not done: staff cannot see cover art (artwork endpoint is member-only); no "information requested" status; no email notifications.
+- Member side: the work wizard no longer asks for an NRC. NRC lives in Account → Identity verification (KYC).
+- Tests: `apps.zamtests.test_staff_api` (21). Full suite: 190.

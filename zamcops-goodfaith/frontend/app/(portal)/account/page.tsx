@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Alert, Field, Loading, LoadError, PageHead } from "@/components/ui";
+import Link from "next/link";
+import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
 import { post } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -13,6 +14,7 @@ export default function Account() {
   const { member, logout } = useSession();
   const router = useRouter();
   const notes = useApi<N[]>("/me/notifications/");
+  const docs = useApi<{ id: number; doc_type: string; doc_type_label: string; review: string }[]>("/me/documents/");
   const [pw, setPw] = useState({ current_password: "", new_password: "" });
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
   if (!member) return <Loading />;
@@ -25,6 +27,16 @@ export default function Account() {
     <>
       <PageHead title="Account" />
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <section className="card" style={{ marginBottom: 16 }} aria-label="Identity verification">
+        <div className="row spread"><h2 style={{ margin: 0 }}>Identity verification (KYC)</h2>{(() => { const id = (docs.data ?? []).find((d) => d.doc_type === "ID"); return <Badge status={id?.review ?? "PENDING"} label={!member.national_id_number ? "Not provided" : id ? (id.review === "VERIFIED" ? "Verified" : id.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing"} />; })()}</div>
+        <p className="muted small">Your NRC is checked once, here, when you join. It is never asked for again when you register works.</p>
+        <div className="grid g2">
+          <div><div className="eyebrow">{member.national_id_type || "ID"} number</div><div className="num" style={{ fontSize: 18 }}>{member.national_id_number ? `••••••${member.national_id_number.slice(-4)}` : "—"}</div></div>
+          <div><div className="eyebrow">ID document</div><div style={{ fontSize: 18 }}>{(docs.data ?? []).some((d) => d.doc_type === "ID") ? "Uploaded" : "Not uploaded"}</div></div>
+        </div>
+        {(member.status === "DRAFT" || member.status === "PENDING_PAYMENT") && <p style={{ marginBottom: 0 }}><Link className="btn small ghost" href="/membership">Add or update in My Membership</Link></p>}
+        {member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT" && <p className="muted small" style={{ marginBottom: 0 }}>To change your NRC or ID document, contact ZAMCOPS.</p>}
+      </section>
       <div className="grid g2" style={{ alignItems: "start" }}>
         <section className="card">
           <h2>Sign-in</h2>

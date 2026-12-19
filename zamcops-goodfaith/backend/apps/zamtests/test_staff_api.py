@@ -1,0 +1,253 @@
+from django.contrib.auth.models import Group
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
+
+from apps.accounts.models import Role
+from apps.memberships import services as ms
+from apps.memberships.models import Member
+from apps.repertoire import services as svc
+from apps.repertoire.models import ISWCRecord, Work
+from apps.zcore.models import AuditLog
+
+from .helpers import PDF, activate, complete_application, make_member, make_super, make_user, settle
+
+S = "/api/zam/staff"
+
+
+def officer(role, twofa=True, email=None):
+    u = make_user(email or f"{role.lower()}@example.zm", role=Role.STAFF, is_staff=True)
+    u.is_2fa_enabled = twofa
+    u.save()
+    u.groups.add(Group.objects.get(name=role))
+    return u
+
+
+def cl(user):
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.get_or_create(user=user)[0].key)
+    return c
+
+
+def submitted(category="COMPOSER"):
+    """A member who has applied and paid but is not yet approved."""
+    m = make_member(category, Member.Status.DRAFT)
+    complete_application(m)
+    settle(ms.submit_application(m))
+    m.refresh_from_db()
+    return m
+
+
+class AccessTests(TestCase):
+    def test_two_factor_is_required_for_every_staff_endpoint(self):
+        c = cl(officer("MEMBERSHIP_OFFICER", twofa=False))
+        r = c.get(f"{S}/applications/")
+        self.assertEqual((r.status_code, r.data["code"]), (403, "2fa_required"))
+        self.assertEqual(c.get(f"{S}/overview/").status_code, 403)
+
+    def test_members_and_anonymous_are_refused(self):
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.assertEqual(cl(m.user).get(f"{S}/applications/").status_code, 403)
+        self.assertIn(APIClient().get(f"{S}/applications/").status_code, (401, 403))
+        self.assertEqual(cl(m.user).get(f"{S}/me/").status_code, 403)
+
+    def test_each_role_sees_only_its_areas(self):
+        f, mo, ro = cl(officer("FINANCE_OFFICER")), cl(officer("MEMBERSHIP_OFFICER")), cl(officer("REPERTOIRE_OFFICER"))
+        self.assertEqual(f.get(f"{S}/applications/").status_code, 403)
+        self.assertEqual(f.get(f"{S}/works/").status_code, 403)
+        self.assertEqual(f.get(f"{S}/payments/").status_code, 200)
+        self.assertEqual(mo.get(f"{S}/payments/").status_code, 403)
+        self.assertEqual(mo.get(f"{S}/works/").status_code, 403)
+        self.assertEqual(ro.get(f"{S}/works/").status_code, 200)
+        self.assertEqual(ro.get(f"{S}/iswc/").status_code, 200)
+        self.assertEqual(ro.get(f"{S}/applications/").status_code, 403)
+        for c in (f, mo, ro):
+            self.assertEqual(c.get(f"{S}/audit/").status_code, 403)
+        self.assertEqual(cl(make_super("root@example.zm")).get(f"{S}/audit/").status_code, 403)  # superuser without 2FA is still refused
+        su = make_super("root2@example.zm")
+        su.is_2fa_enabled = True
+        su.save()
+        self.assertEqual(cl(su).get(f"{S}/audit/").status_code, 200)
+
+    def test_me_lists_roles_and_areas(self):
+        d = cl(officer("FINANCE_OFFICER")).get(f"{S}/me/").data
+        self.assertEqual([r["code"] for r in d["roles"]], ["FINANCE_OFFICER"])
+        self.assertEqual({k for k, v in d["areas"].items() if v}, {"payments"})
+
+
+class ApplicationTests(TestCase):
+    def test_membership_officer_reviews_person_applications_only(self):
+        person, pub = submitted("COMPOSER"), submitted("PUBLISHER")
+        mo = cl(officer("MEMBERSHIP_OFFICER"))
+        ids = [x["id"] for x in mo.get(f"{S}/applications/").data["results"]]
+        self.assertIn(person.id, ids)
+        self.assertNotIn(pub.id, ids)
+        self.assertEqual(mo.get(f"{S}/applications/{pub.id}/").status_code, 404)
+        self.assertEqual(mo.post(f"{S}/applications/{pub.id}/approve/").status_code, 404)
+        po = cl(officer("PUBLISHER_OFFICER"))
+        self.assertEqual([x["id"] for x in po.get(f"{S}/applications/").data["results"]], [pub.id])
+
+    def test_approve_issues_number_and_is_audited(self):
+        m = submitted()
+        r = cl(officer("MEMBERSHIP_OFFICER")).post(f"{S}/applications/{m.id}/approve/")
+        self.assertEqual(r.status_code, 200, r.data)
+        m.refresh_from_db()
+        self.assertEqual((m.status, bool(m.member_number)), ("ACTIVE", True))
+        self.assertTrue(AuditLog.objects.filter(action="member.approve").exists())
+        self.assertEqual(cl(officer("MEMBERSHIP_OFFICER", email="o2@example.zm")).post(f"{S}/applications/{m.id}/approve/").status_code, 409)  # not twice
+
+    def test_reject_needs_a_reason_and_tells_the_member(self):
+        m = submitted()
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/reject/", {"reason": " "}, format="json").status_code, 409)
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/reject/", {"reason": "NRC photo is unreadable"}, format="json").status_code, 200)
+        m.refresh_from_db()
+        self.assertEqual(m.status, "REJECTED")
+        self.assertTrue(m.user.zam_notifications.filter(body__icontains="unreadable").exists())
+
+    def test_rejected_document_blocks_approval_and_detail_logs_a_view(self):
+        m = submitted()
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        d = c.get(f"{S}/applications/{m.id}/").data
+        self.assertTrue(AuditLog.objects.filter(action="member.view").exists())
+        self.assertEqual(d["national_id_number"], m.national_id_number)  # officers see the NRC to verify it
+        doc = d["documents"][0]["id"]
+        self.assertEqual(c.post(f"{S}/documents/{doc}/review/", {"review": "REJECTED"}, format="json").status_code, 200)
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/approve/").status_code, 409)
+        c.post(f"{S}/documents/{doc}/review/", {"review": "VERIFIED"}, format="json")
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/approve/").status_code, 200)
+        self.assertEqual(c.post(f"{S}/documents/{doc}/review/", {"review": "NOPE"}, format="json").status_code, 400)
+
+    def test_unpaid_application_cannot_be_approved(self):
+        m = make_member("COMPOSER", Member.Status.DRAFT)
+        complete_application(m)
+        ms.submit_application(m)  # PENDING_PAYMENT, never paid
+        self.assertEqual(cl(officer("MEMBERSHIP_OFFICER")).post(f"{S}/applications/{m.id}/approve/").status_code, 409)
+
+    def test_non_pending_statuses_are_listed_on_request(self):
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        self.assertNotIn(m.id, [x["id"] for x in c.get(f"{S}/applications/").data["results"]])
+        self.assertIn(m.id, [x["id"] for x in c.get(f"{S}/applications/?status=ACTIVE").data["results"]])
+        self.assertIn(m.id, [x["id"] for x in c.get(f"{S}/applications/?status=ALL&q={m.member_number}").data["results"]])
+
+
+def work_for(member, shares, receipt=True, title="Test Work"):
+    from apps.repertoire.models import WorkDocument
+
+    w = svc.create_work(member, title)
+    for party, pct in shares:
+        svc.set_collaborator(w, party, "COMPOSER", pct, member.user)
+    if receipt:
+        WorkDocument.objects.create(work=w, doc_type="STUDIO_RECEIPT", file=SimpleUploadedFile("r.pdf", PDF))
+    svc.submit_work(w)
+    return w
+
+
+class WorkReviewTests(TestCase):
+    def setUp(self):
+        self.m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.me = svc.party_for_member(self.m)
+        self.ro = cl(officer("REPERTOIRE_OFFICER"))
+
+    def test_queue_detail_and_approve(self):
+        w = work_for(self.m, [(self.me, 100)])
+        row = self.ro.get(f"{S}/works/").data["results"][0]
+        self.assertEqual((row["id"], row["ownership"], row["disputed"]), (w.id, "complete", False))
+        d = self.ro.get(f"{S}/works/{w.id}/").data
+        self.assertEqual(d["documents"][0]["doc_type"], "STUDIO_RECEIPT")
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 200)
+        w.refresh_from_db()
+        self.assertEqual(w.status, "APPROVED")
+        self.assertTrue(w.claims.filter(verification="VERIFIED").exists())
+
+    def test_incomplete_ownership_needs_a_written_note(self):
+        w = work_for(self.m, [(self.me, 60)])
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 409)
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {"note": "Co-writer to join; confirmed by phone"}, format="json").status_code, 200)
+        w.refresh_from_db()
+        self.assertIn("confirmed by phone", w.ownership_override_note)
+
+    def test_dispute_blocks_approval_until_resolved(self):
+        w = work_for(self.m, [(self.me, 100)])
+        claim = w.claims.first()
+        self.assertEqual(self.ro.post(f"{S}/claims/{claim.id}/dispute/", {"note": "Other party objects"}, format="json").status_code, 200)
+        self.assertTrue(self.ro.get(f"{S}/works/").data["results"][0]["disputed"])
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {"note": "x"}, format="json").status_code, 409)
+        self.assertEqual(self.ro.post(f"{S}/claims/{claim.id}/resolve/", {"note": "Settled"}, format="json").status_code, 200)
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 200)
+
+    def test_reject_with_reason_and_claim_validation(self):
+        w = work_for(self.m, [(self.me, 100)])
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/reject/", {"reason": ""}, format="json").status_code, 409)
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/reject/", {"reason": "Receipt is not legible"}, format="json").status_code, 200)
+        self.assertEqual(self.ro.post(f"{S}/claims/{w.claims.first().id}/dispute/", {"note": ""}, format="json").status_code, 409)
+        self.assertEqual(self.ro.post(f"{S}/claims/{w.claims.first().id}/explode/", {}, format="json").status_code, 404)
+        w.refresh_from_db()
+        self.assertEqual(w.status, "REJECTED")
+
+    def test_member_dispute_shows_in_the_review_screen(self):
+        other = activate(make_member("AUTHOR", Member.Status.DRAFT))
+        w = work_for(self.m, [(self.me, 50), (svc.party_for_member(other), 50)])
+        c = w.contributions.get(party__member=other)
+        svc.respond_to_credit(other, c, "dispute", "I wrote none of this")
+        d = self.ro.get(f"{S}/works/{w.id}/").data
+        self.assertEqual(next(x for x in d["contributions"] if x["name"] == other.legal_name)["confirmation"], "DISPUTED")
+        self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {"note": "x"}, format="json").status_code, 409)
+
+    def test_membership_officer_cannot_review_works(self):
+        w = work_for(self.m, [(self.me, 100)])
+        self.assertEqual(cl(officer("MEMBERSHIP_OFFICER")).post(f"{S}/works/{w.id}/approve/").status_code, 403)
+
+    def test_staff_can_stream_the_studio_receipt_and_it_is_audited(self):
+        w = work_for(self.m, [(self.me, 100)])
+        doc = w.documents.first()
+        r = self.ro.get(f"/api/zam/staff/files/work-document/{doc.id}/")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(action="file.view", object_id=str(doc.id)).exists())
+
+
+class IswcAndPaymentTests(TestCase):
+    def setUp(self):
+        self.m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.w = work_for(self.m, [(svc.party_for_member(self.m), 100)])
+        svc.approve_work(self.w, make_super("s@example.zm"))
+        self.w.refresh_from_db()
+        self.ro = cl(officer("REPERTOIRE_OFFICER"))
+
+    def test_assign_only_a_valid_number_the_officer_types(self):
+        from apps.repertoire import iswc
+
+        rec = iswc.request_allocation(self.w, self.m.user)
+        q = self.ro.get(f"{S}/iswc/").data["results"]
+        self.assertEqual((q[0]["reference"], q[0]["state"]), (self.w.reference, "PENDING"))
+        self.assertEqual(self.ro.post(f"{S}/iswc/{rec.id}/assign/", {"number": "T-034.524.680-9"}, format="json").status_code, 409)  # bad check digit
+        self.assertEqual(self.ro.post(f"{S}/iswc/{rec.id}/assign/", {"number": "T-034.524.680-1", "agency_reference": "CISAC-1"}, format="json").status_code, 200)
+        rec.refresh_from_db()
+        self.assertEqual((rec.state, rec.iswc), ("ASSIGNED", "T-034.524.680-1"))
+        self.assertEqual(self.ro.post(f"{S}/iswc/{rec.id}/reject/", {"reason": ""}, format="json").status_code, 409)
+
+    def test_finance_lists_verifies_and_refunds(self):
+        pay_ = self.m.payments.first()
+        fo = cl(officer("FINANCE_OFFICER"))
+        row = fo.get(f"{S}/payments/?q={pay_.reference}").data["results"][0]
+        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), row["tech_fee"]), ("SUCCEEDED", "100.00", True, "10.00"))
+        self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "500", "reason": "x"}, format="json").status_code, 409)  # more than paid
+        self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "100", "reason": ""}, format="json").status_code, 409)
+        r = fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "100", "reason": "Duplicate payment"}, format="json")
+        self.assertEqual((r.status_code, r.data["status"], r.data["tech_fee"]), (200, "REFUNDED", None))  # tech fee reversed too
+        self.assertTrue(AuditLog.objects.filter(action="payment.refund").exists())
+
+    def test_staff_cannot_mark_a_pending_payment_paid(self):
+        m = make_member("COMPOSER", Member.Status.DRAFT)
+        complete_application(m)
+        p = ms.submit_application(m)
+        fo = cl(officer("FINANCE_OFFICER"))
+        self.assertEqual(fo.post(f"{S}/payments/{p.reference}/verify/").data["status"], "PENDING")  # asks the provider, which has not been paid
+        self.assertEqual(fo.post(f"{S}/payments/{p.reference}/mark-paid/").status_code, 404)
+
+    def test_overview_counts_are_scoped(self):
+        self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed"})
+        d = self.ro.get(f"{S}/overview/").data
+        self.assertEqual(set(d), {"works_waiting", "works_disputed", "iswc_requests"})

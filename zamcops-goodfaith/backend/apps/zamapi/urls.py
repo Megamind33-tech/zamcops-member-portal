@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import staff as st
 from . import views as v
 
 urlpatterns = [
@@ -45,6 +46,21 @@ urlpatterns = [
     path("catalogues/<int:pk>/errors.csv", v.catalogue_errors),
     path("catalogues/<int:pk>/report.csv", v.catalogue_report),
     path("catalogues/<int:pk>/pay/", v.catalogue_pay),
+    path("staff/me/", st.staff_me),
+    path("staff/overview/", st.overview),
+    path("staff/applications/", st.applications),
+    path("staff/applications/<int:pk>/", st.application_detail),
+    path("staff/applications/<int:pk>/<str:action>/", st.application_action),
+    path("staff/documents/<int:pk>/review/", st.document_review),
+    path("staff/works/", st.works),
+    path("staff/works/<int:pk>/", st.work_detail),
+    path("staff/works/<int:pk>/<str:action>/", st.work_action),
+    path("staff/claims/<int:pk>/<str:action>/", st.claim_action),
+    path("staff/iswc/", st.iswc_queue),
+    path("staff/iswc/<int:pk>/<str:action>/", st.iswc_action),
+    path("staff/payments/", st.payments),
+    path("staff/payments/<str:reference>/<str:action>/", st.payment_action),
+    path("staff/audit/", st.audit_log),
     path("staff/files/member-document/<int:pk>/", v.staff_member_document),
     path("staff/files/work-document/<int:pk>/", v.staff_work_document),
     path("staff/files/recording/<int:pk>/", v.staff_recording),
