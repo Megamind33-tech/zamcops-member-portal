@@ -198,3 +198,28 @@ def current_status(member: Member) -> str:
 def sweep_lapsed() -> int:
     cutoff = timezone.localdate() - timedelta(days=settings.MEMBERSHIP_GRACE_DAYS)
     return Member.objects.filter(status=Member.Status.ACTIVE, expires_on__lt=cutoff).update(status=Member.Status.LAPSED)
+
+
+def set_photo(member, upload):
+    """Store the member's portrait privately, cropped to a 4:5 portrait JPEG. Pillow re-encodes, which also strips location metadata."""
+    from io import BytesIO
+
+    from django.core.files.base import ContentFile
+    from PIL import Image, ImageOps
+
+    try:
+        img = Image.open(upload)
+        img.load()
+    except Exception as e:
+        raise MembershipError("That picture could not be read. Use a JPG, PNG or WebP photo.") from e
+    if img.width < 200 or img.height < 200:
+        raise MembershipError("That photo is too small. Use one at least 200 pixels wide and tall.")
+    if img.width * img.height > 40_000_000:
+        raise MembershipError("That image is too large. Use one under 40 megapixels.")
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    out = BytesIO()
+    ImageOps.fit(img, (640, 800), centering=(0.5, 0.35)).save(out, "JPEG", quality=88)
+    if member.photo:
+        member.photo.delete(save=False)
+    member.photo.save(f"{member.pk}.jpg", ContentFile(out.getvalue()), save=False)
+    member.save(update_fields=["photo"])

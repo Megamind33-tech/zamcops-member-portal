@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { MemberCard, PhotoUpload } from "@/components/MemberCard";
+import { SignaturePad } from "@/components/SignaturePad";
 import { ActivationCard } from "@/components/ActivationCard";
 import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
 import { ApiError, download, patch, post, upload } from "@/lib/api";
@@ -151,13 +153,28 @@ export default function Membership() {
             <div><div className="eyebrow">Valid until</div><div style={{ fontSize: 18 }}>{date(member.expires_on)}</div></div>
           </div>
           <div className="row" style={{ marginTop: 16 }}>
-            {member.status === "ACTIVE" && <button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download certificate</button>}
+            {member.status === "ACTIVE" && <button className="btn copper" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => download("/me/card.pdf", "ZAMCOPS-ID-card.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download ID card</button>}
+            {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download certificate</button>}
+            <button className="btn ghost" onClick={() => download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download my application form</button>
             {canRenew && <button className="btn ghost" onClick={renew}>Renew membership</button>}
           </div>
           {member.status === "SUBMITTED" && <p className="muted" style={{ marginBottom: 0 }}>Your application and payment are with ZAMCOPS for review. You will be notified when it is decided.</p>}
         </section>
       ) : null}
 
+      <section className="card" style={{ marginBottom: 18 }}>
+        <h2>Your ID card</h2>
+        <p className="muted small" style={{ marginTop: -6 }}>{member.has_photo ? "This is how your card will look." : "Add a clear, front-facing photo of yourself. It is printed on your membership ID card."} Your photo is private: only you and ZAMCOPS staff can see it.</p>
+        <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <MemberCard member={member} />
+          <PhotoUpload member={member} onDone={refresh} />
+        </div>
+      </section>
+      <section className="card" style={{ marginBottom: 18 }}>
+        <h2>Your signature</h2>
+        <p className="muted small" style={{ marginTop: -6 }}>Draw it once. It is signed onto your application form and your Deed of Assignment — the agreement that gives ZAMCOPS its mandate. Private to you and ZAMCOPS.</p>
+        <SignaturePad has={member.has_signature} onDone={refresh} />
+      </section>
       <form onSubmit={save} className="card">
         <h2>Your details</h2>
         {member.missing.length > 0 && editable && <Alert>To apply you still need: <b>{member.missing.map(human).join(", ")}</b>.</Alert>}

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Alert, Badge, Loading, LoadError, PageHead } from "@/components/ui";
 import { PrivateImage } from "@/components/Cover";
 import { KV, ReasonButton } from "@/components/StaffUi";
-import { openFile, post } from "@/lib/api";
+import { download, openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 
 type Claim = { id: number; holder: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
@@ -32,7 +32,7 @@ export default function WorkReview() {
   const blocked = own.status === "conflict" || own.status === "disputed";
   return (
     <>
-      <PageHead eyebrow={`Work · ${d.reference}`} title={d.title} lead={`${d.album ? `Track on “${d.album.title}” · ` : ""}${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`} actions={<><Link className="btn small ghost" href="/staff/works">← All works</Link><Badge status={d.status} label={d.status_label} /></>} />
+      <PageHead eyebrow={`Work · ${d.reference}`} title={d.title} lead={`${d.album ? `Track on “${d.album.title}” · ` : ""}${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`} actions={<><Link className="btn small ghost" href="/staff/works">← All works</Link><Badge status={d.status} label={d.status_label} />{d.status === "APPROVED" && <button className="btn small copper" onClick={() => run(() => download(`/staff/works/${id}/clearance.pdf`, `ZAMCOPS-clearance-${d.reference}.pdf`), "Clearance letter downloaded.")}>Clearance letter</button>}</>} />
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {d.duplicate_flag && <Alert kind="red"><b>Possible duplicate.</b> {d.duplicate_flag}</Alert>}
       {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}

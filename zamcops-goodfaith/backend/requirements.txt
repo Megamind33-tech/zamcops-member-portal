@@ -12,5 +12,6 @@ django-storages==1.14.6
 boto3==1.38.36
 reportlab==4.4.3
 gunicorn==23.0.0
-
 openpyxl==3.1.5
+pypdfium2==5.15.2
+pypdf==7.4.2

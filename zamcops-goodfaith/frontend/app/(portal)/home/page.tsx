@@ -1,4 +1,5 @@
 "use client";
+import { MemberCard } from "@/components/MemberCard";
 import { ActivationCard } from "@/components/ActivationCard";
 import Link from "next/link";
 import { useState } from "react";
@@ -52,6 +53,7 @@ export default function Home() {
           <div>Registered<b>{date(m.registered_on)}</b></div>
           <div>Valid until<b>{date(m.expires_on)}</b></div>
         </div>
+        {active && member && <div style={{ margin: "14px 0" }}><MemberCard member={member} />{!member.has_photo && <p className="small muted">Add your photo in <a href="/membership"><b>My Membership</b></a> to get your ID card.</p>}</div>}
         {active && <div className="row"><button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download certificate</button></div>}
       </section>
 

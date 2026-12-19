@@ -21,8 +21,12 @@ class RegisterSerializer(serializers.Serializer):
 
     def validate_email(self, v):
         v = v.strip().lower()
-        if User.objects.filter(email__iexact=v).exists() or Member.objects.filter(email__iexact=v).exists():
-            raise serializers.ValidationError("An account with this email already exists. Sign in instead.")
+        known = Member.objects.select_related("user").filter(email__iexact=v).first()
+        if known and known.legacy_import and not known.user.has_usable_password():
+            raise serializers.ValidationError("ZAMCOPS has already added you to the register. Use “Claim your account” with your email and mobile number — your details and application form will be filled in for you.")
+        if known or User.objects.filter(email__iexact=v).exists():
+            # Say who they are to, never what we hold: no personal details are shown before sign-in.
+            raise serializers.ValidationError("This email already has a ZAMCOPS account. Sign in to continue — your details and application form are filled in for you.")
         return v
 
     def validate_phone(self, v):
@@ -59,12 +63,20 @@ def profile_fields(category):
 class MemberSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    has_photo = serializers.SerializerMethodField()
+    has_signature = serializers.SerializerMethodField()
+
+    def get_has_signature(self, obj):
+        return bool(obj.signature)
+
+    def get_has_photo(self, obj):
+        return bool(obj.photo)
 
     class Meta:
         model = Member
-        fields = ["id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
+        fields = ["has_photo", "has_signature", "id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
                   "rejection_reason", "duplicate_flag", "legacy_import"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER))
-        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import"]
+        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "has_photo", "has_signature"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)

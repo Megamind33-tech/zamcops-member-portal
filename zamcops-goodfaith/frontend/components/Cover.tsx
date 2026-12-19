@@ -15,7 +15,7 @@ function hash(s: string) {
 const cache = new Map<string, string>();
 
 /** Authenticated image: fetched with the member's token (artwork is private), cached per session. */
-function useArtwork(path: string | null) {
+export function useArtwork(path: string | null) {
   const [url, setUrl] = useState<string | null>(path ? (cache.get(path) ?? null) : null);
   useEffect(() => {
     if (!path || cache.has(path)) return;
@@ -77,3 +77,6 @@ export function PrivateImage({ path, alt, onOpen }: { path: string; alt: string;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt={alt} onClick={onOpen} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 8, cursor: onOpen ? "zoom-in" : undefined }} />;
 }
+
+export const CARD_PATH = "/api/zam/me/card.png";
+export function bustPhoto() { cache.delete(`${CARD_PATH}?side=front`); cache.delete(`${CARD_PATH}?side=back`); }

@@ -915,3 +915,270 @@ def collaboration_respond(request, contribution_id):
     c = get_object_or_404(Contribution, pk=contribution_id)
     svc.respond_to_credit(_member(request), c, request.data.get("action", ""), request.data.get("note", ""))
     return Response({"ok": True, "confirmation": Contribution.objects.get(pk=c.pk).confirmation})
+
+
+@api_view(["GET", "POST", "DELETE"])
+@permission_classes([IsMember])
+@parser_classes([MultiPartParser])
+def me_photo(request):
+    """The member's own portrait, used on the membership ID card. Private: only the member and the officers reviewing them can see it."""
+    m = _member(request)
+    if request.method == "GET":
+        if not m.photo:
+            raise Http404
+        r = FileResponse(m.photo.open("rb"), content_type="image/jpeg")
+        r["Cache-Control"] = "private, no-store"
+        return r
+    if request.method == "DELETE":
+        if m.photo:
+            m.photo.delete(save=False)
+            m.photo = None
+            m.save(update_fields=["photo"])
+        return Response(status=204)
+    f = request.FILES.get("file")
+    if not f:
+        return bad("Choose a photo.")
+    if f.size > 8 * 1024 * 1024:
+        return bad("That photo is over 8 MB.", 413)
+    try:
+        ms.set_photo(m, f)
+    except ms.MembershipError as e:
+        return bad(str(e))
+    audit.log(request.user, "member.photo", m, "", request)
+    return Response({"has_photo": True})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_member_photo(request, pk):
+    m = get_object_or_404(Member, pk=pk)
+    if m.is_publisher and not has_staff_role(request.user, "PUBLISHER_OFFICER"):
+        return bad("Publisher files are handled by publisher officers.", 403)
+    if not m.is_publisher and not has_staff_role(request.user, "MEMBERSHIP_OFFICER"):
+        return bad("Member files are handled by membership officers.", 403)
+    return _serve(request, m, "memberships.view_member", field="photo")
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def membership_card(request):
+    m = _member(request)
+    if m.status != Member.Status.ACTIVE or not m.member_number:
+        return bad("Your ID card is issued once your membership is approved.", 409)
+    if not m.photo:
+        return bad("Add your photo first — it is printed on the card.", 409)
+    audit.log(request.user, "card.download", m, m.member_number, request)
+    r = HttpResponse(pdfs.membership_card(m), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-ID-{m.member_number}.pdf"'
+    return r
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def membership_card_image(request):
+    m = _member(request)
+    if m.status != Member.Status.ACTIVE or not m.member_number or not m.photo:
+        raise Http404
+    side = "back" if request.query_params.get("side") == "back" else "front"
+    r = HttpResponse(pdfs.membership_card_png(m, side), content_type="image/png")
+    r["Cache-Control"] = "private, no-store"
+    return r
+
+
+def _clearance_response(work):
+    r = HttpResponse(pdfs.work_clearance_letter(work), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-clearance-{work.reference}.pdf"'
+    return r
+
+
+def _clearable(w: Work) -> bool:
+    return w.status == Work.Status.APPROVED
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def work_clearance(request, pk):
+    """The Letter of Clearance for an approved work: the submitter, or a credited member of the work."""
+    m = _member(request)
+    w = get_object_or_404(Work.objects.select_related("submitted_by", "album", "on_behalf_of"), pk=pk)
+    if not (w.submitted_by_id == m.id or w.contributions.filter(party__member=m).exists()):
+        raise Http404
+    if not _clearable(w):
+        return bad("A letter of clearance is issued once ZAMCOPS approves the work.", 409)
+    audit.log(request.user, "clearance.download", w, w.reference, request)
+    return _clearance_response(w)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_work_clearance(request, pk):
+    if not request.user.is_staff:
+        return bad("Staff only.", 403)
+    w = get_object_or_404(Work.objects.filter(work_scope(request.user)).select_related("submitted_by", "album", "on_behalf_of"), pk=pk)
+    if not _clearable(w):
+        return bad("A letter of clearance exists only for approved works.", 409)
+    audit.log(request.user, "clearance.download", w, w.reference, request)
+    return _clearance_response(w)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def verify_clearance(request, reference):
+    w = Work.objects.select_related("submitted_by").filter(reference=reference).first()
+    if not w or w.status in {Work.Status.DRAFT, Work.Status.IMPORTED}:
+        return Response({"found": False}, status=404)
+    return Response({"found": True, "valid": _clearable(w), "reference": w.reference, "title": w.title, "clearance_number": pdfs.clearance_number(w),
+                     "registered_on": w.reviewed_at, "registered_by": w.submitted_by.legal_name, "member_number": w.submitted_by.member_number})
+
+
+def _data_url(fieldfile) -> str:
+    """A stored signature image as the data URL the form engine stamps."""
+    import base64
+
+    if not fieldfile:
+        return ""
+    with fieldfile.open("rb") as fh:
+        return "data:image/png;base64," + base64.b64encode(fh.read()).decode()
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def blank_membership_form(request, category):
+    """The society's own printable application form (Individual for composers and authors, Publisher for publishers), blank."""
+    from . import officialforms as of
+
+    cat = category.upper()
+    if cat not in {Category.COMPOSER, Category.AUTHOR, Category.PUBLISHER}:
+        raise Http404
+    tpl = "publisher" if cat == Category.PUBLISHER else "individual"
+    r = HttpResponse(of.blank_form(tpl), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-membership-form-{cat.lower()}.pdf"'
+    return r
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def my_application_form(request):
+    """The society's application form, filled in from what the member has entered, with their signature if they have drawn one."""
+    from . import officialforms as of
+
+    m = _member(request)
+    audit.log(request.user, "form.download", m, m.category, request)
+    r = HttpResponse(of.application_form(m, _data_url(m.signature)), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-application-{m.member_number or m.id}.pdf"'
+    return r
+
+
+@api_view(["GET", "POST", "DELETE"])
+@permission_classes([IsMember])
+@parser_classes([JSONParser, MultiPartParser])
+def me_signature(request):
+    """The member's own mark: drawn once on screen, kept privately, and stamped on the forms they sign."""
+    import base64
+    import io as _io
+
+    from django.core.files.base import ContentFile
+    from PIL import Image
+
+    m = _member(request)
+    if request.method == "GET":
+        if not m.signature:
+            raise Http404
+        r = FileResponse(m.signature.open("rb"), content_type="image/png")
+        r["Cache-Control"] = "private, no-store"
+        return r
+    if request.method == "DELETE":
+        if m.signature:
+            m.signature.delete(save=False)
+            m.signature = None
+            m.save(update_fields=["signature"])
+        return Response(status=204)
+    raw = request.data.get("image") or ""
+    if hasattr(request.data, "get") and request.FILES.get("file"):
+        data = request.FILES["file"].read()
+    else:
+        try:
+            data = base64.b64decode(raw.split(",", 1)[-1])
+        except Exception:
+            return bad("That signature could not be read.")
+    if not data or len(data) > 1_500_000:
+        return bad("That signature image is empty or too large.")
+    try:
+        img = Image.open(_io.BytesIO(data))
+        img.load()
+    except Exception:
+        return bad("That signature could not be read. Draw it again or upload a PNG.")
+    img = img.convert("RGBA")
+    if img.getbbox() is None or not img.getchannel("A").getbbox():
+        return bad("The signature is blank. Draw it with your finger or mouse.")
+    img = img.crop(img.getchannel("A").getbbox()) if img.getchannel("A").getextrema()[0] < 255 else img
+    img.thumbnail((900, 300))
+    out = _io.BytesIO()
+    img.save(out, "PNG", optimize=True)
+    if m.signature:
+        m.signature.delete(save=False)
+    m.signature.save(f"{m.pk}.png", ContentFile(out.getvalue()), save=False)
+    m.save(update_fields=["signature"])
+    audit.log(request.user, "member.signature", m, "", request)
+    return Response({"has_signature": True})
+
+
+@api_view(["GET"])
+@permission_classes([IsMember])
+def my_deed(request):
+    """Deed of Assignment: the member's mandate to ZAMCOPS on the society's own deed. Needs an active membership and the member's signature;
+    the Society's counter-signature is stamped only if the Board Secretary's signature is on file."""
+    from apps.memberships.models import OfficialSignature
+
+    from . import officialforms as of
+
+    m = _member(request)
+    if m.status != Member.Status.ACTIVE or not m.member_number:
+        return bad("The Deed of Assignment is issued once your membership is approved.", 409)
+    if not m.signature:
+        return bad("Add your signature first (My Membership → Your signature). It is signed on the deed.", 409)
+    off = OfficialSignature.get(OfficialSignature.Office.BOARD_SECRETARY)
+    audit.log(request.user, "deed.download", m, m.member_number, request, society_signed=bool(off))
+    pdf = of.deed_of_assignment(m, m.registered_on or timezone.localdate(), _data_url(m.signature), off.image if off else "", off.officer_name if off else "")
+    r = HttpResponse(pdf, content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-deed-of-assignment-{m.member_number}.pdf"'
+    r["X-Society-Signed"] = "1" if off else "0"
+    return r
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([JSONParser])
+def staff_official_signatures(request):
+    """Super administrators keep the Society's signatures (General Manager, Board Secretary). The images are never returned."""
+    from apps.memberships.models import OfficialSignature
+
+    u = request.user
+    if not (u.is_staff and u.is_superuser and getattr(u, "is_2fa_enabled", False)):
+        return bad("Only a super administrator with two-factor sign-in can manage official signatures.", 403)
+    if request.method == "POST":
+        import base64
+        import io as _io
+
+        from PIL import Image
+
+        office = request.data.get("office")
+        if office not in OfficialSignature.Office.values:
+            return bad("Choose the General Manager or the Board Secretary.")
+        name = (request.data.get("officer_name") or "").strip()
+        if not name:
+            return bad("The officer's name is required; it is printed under the signature.")
+        try:
+            img = Image.open(_io.BytesIO(base64.b64decode((request.data.get("image") or "").split(",", 1)[-1])))
+            img.load()
+            img = img.convert("RGBA")
+        except Exception:
+            return bad("That signature image could not be read. Upload a transparent PNG.")
+        img.thumbnail((1200, 400))
+        out = _io.BytesIO()
+        img.save(out, "PNG", optimize=True)
+        OfficialSignature.objects.update_or_create(office=office, defaults={"officer_name": name, "officer_title": (request.data.get("officer_title") or "").strip(),
+                                                   "image": "data:image/png;base64," + base64.b64encode(out.getvalue()).decode(), "updated_by": u.email})
+        audit.log(u, "official_signature.set", None, office, request)
+    return Response([{"office": o.office, "office_label": o.get_office_display(), "officer_name": o.officer_name, "officer_title": o.officer_title, "updated_at": o.updated_at, "updated_by": o.updated_by}
+                     for o in OfficialSignature.objects.all()])

@@ -5,7 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { BackCover, bustCover, Cover } from "@/components/Cover";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
-import { api, ApiError, post, upload } from "@/lib/api";
+import { api, ApiError, download, post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import type { Contribution, Invite, MemberHit, WorkDetail } from "@/lib/types";
@@ -317,7 +317,7 @@ function Body({ id }: { id: string }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="eyebrow">{w.reference}</div>
         <h1 style={{ fontSize: "clamp(24px,4vw,34px)", margin: "2px 0", lineHeight: 1.1 }}>{w.title}</h1>
-        <div className="row" style={{ gap: 8 }}><Badge status={w.status} label={w.status_label} />{w.editable && !w.album && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}</div>
+        <div className="row" style={{ gap: 8 }}><Badge status={w.status} label={w.status_label} />{w.status === "APPROVED" && <button type="button" className="btn small copper" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => say("red", e.message))}>Download clearance letter</button>}{w.editable && !w.album && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}</div>
       </div>
     </div>
   );

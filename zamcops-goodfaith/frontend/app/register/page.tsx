@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthFrame } from "@/components/AuthFrame";
 import { Alert, Field } from "@/components/ui";
-import { ApiError, post } from "@/lib/api";
+import { ApiError, download, post } from "@/lib/api";
 import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { SessionProvider, useSession } from "@/lib/session";
@@ -34,10 +34,13 @@ function Form() {
     try {
       const r = await post<{ token: string }>("/register/", f);
       await adopt(r.token);
+      // the application form is filled in from what they just entered, and handed over straight away
+      await download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch(() => {});
       router.replace("/membership");
     } catch (err) {
       if (err instanceof ApiError) {
         setErrs(err.fields);
+        if (/Sign in|Claim your account/.test(err.fields.email ?? "")) setGeneral(err.fields.email);
         if (!Object.keys(err.fields).length) setGeneral(err.message);
       } else setGeneral("Could not reach the server. Check your connection and try again.");
     } finally {
@@ -49,7 +52,7 @@ function Form() {
     <form onSubmit={submit} noValidate>
       <h2 style={{ fontSize: 28, margin: "0 0 4px" }}>Register as a member</h2>
       <p className="muted" style={{ marginTop: 0 }}>Start now — you can finish your profile and pay afterwards.</p>
-      {general && <Alert kind="red">{general}</Alert>}
+      {general && <Alert kind="red">{general}{/Sign in|Claim your account/.test(general) && <> <Link href="/login"><b>Sign in</b></Link> · <Link href="/claim"><b>Claim your account</b></Link></>}</Alert>}
       <fieldset style={{ border: 0, padding: 0, margin: "16px 0" }}>
         <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>I am a…</legend>
         <div className="seg">
@@ -72,6 +75,10 @@ function Form() {
       </div>
       <button className="btn copper" style={{ width: "100%" }} disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
       <p className="muted small" style={{ marginTop: 18 }}>Already a member? <Link href="/login"><b>Sign in</b></Link></p>
+      <p className="muted small" style={{ marginTop: 6 }}>Prefer paper? Download the printable form:{" "}
+        {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l], i) => (
+          <span key={k}>{i > 0 && " · "}<a href="#" onClick={(e) => { e.preventDefault(); download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}><b>{l}</b></a></span>))}
+      </p>
     </form>
   );
 }

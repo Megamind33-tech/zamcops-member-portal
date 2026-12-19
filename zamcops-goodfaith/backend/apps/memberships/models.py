@@ -222,3 +222,26 @@ class Representative(models.Model):
 
     def __str__(self):
         return self.full_name
+
+
+class OfficialSignature(models.Model):
+    """The Society's reusable signatures (transparent PNG data URLs), applied when documents are generated: the General Manager on letters and
+    certificates, the Board Secretary counter-signing Deeds of Assignment. Uploaded by a super administrator only; never exposed to members."""
+
+    class Office(models.TextChoices):
+        GENERAL_MANAGER = "GENERAL_MANAGER", "General Manager"
+        BOARD_SECRETARY = "BOARD_SECRETARY", "Board Secretary"
+
+    office = models.CharField(max_length=20, choices=Office.choices, unique=True)
+    officer_name = models.CharField(max_length=120)
+    officer_title = models.CharField(max_length=120, blank=True)
+    image = models.TextField()
+    updated_by = models.CharField(max_length=160, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.get_office_display()} — {self.officer_name}"
+
+    @classmethod
+    def get(cls, office: str):
+        return cls.objects.filter(office=office).first()

@@ -5,24 +5,48 @@ import { download } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
-import type { MemberDoc, Payment } from "@/lib/types";
+import type { MemberDoc, Payment, Work } from "@/lib/types";
+import Link from "next/link";
 
 export default function Documents() {
   const { member } = useSession();
   const docs = useApi<MemberDoc[]>("/me/documents/");
   const pays = useApi<Payment[]>("/payments/");
+  const works = useApi<Work[]>(member?.status === "ACTIVE" ? "/works/" : null);
   const [err, setErr] = useState("");
   if (docs.loading || pays.loading) return <Loading />;
   if (docs.error || pays.error) return <LoadError message={docs.error || pays.error} retry={() => { void docs.reload(); void pays.reload(); }} />;
   const receipts = (pays.data ?? []).filter((p) => p.has_receipt);
   return (
     <>
-      <PageHead title="Documents" lead="Your certificate, receipts and the documents you have supplied." />
+      <PageHead title="Documents" lead="Your four ZAMCOPS documents, filled in for you, and the receipts and files you have supplied." />
       {err && <Alert kind="red">{err}</Alert>}
       <div className="grid g2" style={{ alignItems: "start" }}>
         <section className="card">
-          <h2>Certificate</h2>
+          <h2>1 · Application form</h2>
+          <p className="muted small" style={{ marginTop: -6 }}>The society&apos;s own form, filled in from your details{member?.has_signature ? " and signed" : ""}.</p>
+          <button className="btn copper" onClick={() => download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch((e) => setErr(e.message))}>Download application form</button>
+          {!member?.has_signature && <p className="small muted" style={{ marginBottom: 0 }}>Add your signature in <Link href="/membership"><b>My Membership</b></Link> to have it signed.</p>}
+        </section>
+        <section className="card">
+          <h2>2 · Membership certificate</h2>
           {member?.status === "ACTIVE" ? <button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download membership certificate</button> : <p className="muted">Issued once your membership is approved.</p>}
+        </section>
+        <section className="card">
+          <h2>3 · Deed of Assignment</h2>
+          <p className="muted small" style={{ marginTop: -6 }}>Your mandate to ZAMCOPS, on the society&apos;s own deed, with your signature.</p>
+          {member?.status !== "ACTIVE" ? <p className="muted">Issued once your membership is approved.</p> : !member.has_signature ? <p className="muted">Add your signature first in <Link href="/membership"><b>My Membership</b></Link>.</p> :
+            <button className="btn copper" onClick={() => download("/me/deed.pdf", "ZAMCOPS-deed-of-assignment.pdf").catch((e) => setErr(e.message))}>Download Deed of Assignment</button>}
+        </section>
+        <section className="card">
+          <h2>4 · Clearance letters</h2>
+          <p className="muted small" style={{ marginTop: -6 }}>One for each work ZAMCOPS has approved.</p>
+          {(works.data ?? []).filter((w) => w.status === "APPROVED").length === 0 ? <p className="muted">Appears when a work you registered is approved.</p> :
+            (works.data ?? []).filter((w) => w.status === "APPROVED").map((w) => (
+              <div key={w.id} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+                <div><b>{w.title}</b><div className="small muted num">{w.reference}</div></div>
+                <button className="btn small ghost" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => setErr(e.message))}>Download</button>
+              </div>))}
         </section>
         <section className="card">
           <h2>Receipts</h2>

@@ -70,3 +70,14 @@ Staff (membership or publisher officers, within their own scope) upload a **meta
 - The only fee is the **K50 activation fee** (`Purpose.ACTIVATION`, no tech fee). Paying it does **not** activate anyone: a staff member presses *Activate* on `/staff/imports`, which is refused unless a successful K50 payment exists. Activation assigns the member number, starts a 12-month term, and registers the held works (approval note: "Registered from the ZAMCOPS legacy register (staff import)").
 - The member takes over the account at `/claim` by giving the email and mobile number on the list, then choosing a password. A second claim is refused.
 - Limits: nothing sends email or SMS, so members must be told by other means; payments use the mock gateway until a real provider is wired; imported works are not reviewed one by one.
+
+## Step 8 — Member ID card, clearance letter, official forms
+
+Four documents are downloadable from **Documents**: (1) the application form, (2) the membership certificate, (3) the Deed of Assignment, (4) a clearance letter per approved work. A membership ID card (with photo) is on **My Membership**.
+
+- **Official forms, not new ones.** The application forms and the deed are the society's own PDFs, copied from the live portal's `assets/forms/` together with its `slots.json` coordinate map. `apps/zamapi/officialforms.py` is a Python port of that portal's stamping engine (`lib/formOverlay.ts`, `lib/officialForms/*`). Office boxes (internal number, IPI name/base number, file, subscription) are left empty for the office.
+- **Signatures.** Members draw their own once (private file); it is stamped on their application form and the deed. The Society's signatures (General Manager, Board Secretary) are uploaded by a super administrator at `/staff/signatures`; they are never invented. The deed template prints **BOARD SECRETARY** as the Society's signatory, so the deed carries that office's mark; the General Manager's mark goes on certificates and clearance letters. Without an uploaded signature the document is issued without it.
+- **Clearance letter.** Issued only for APPROVED works; states the title, writers and declared shares, and the ISWC only if allocated. Public check at `/verify/work/<reference>`.
+- **ID card.** Needs the member's photo (private). Shows the ZAMCOPS number and IPI number (or "not yet assigned"). The on-screen card is rendered from the same PDF that is printed.
+- **Fonts and patterns.** Barlow and IBM Plex Mono (SIL OFL, bundled with licence), guilloche patterns generated in `guilloche.py`.
+- **Re-registering.** An email that already exists is told to sign in (or, for members added by ZAMCOPS, to claim the account); no details are shown before sign-in.
