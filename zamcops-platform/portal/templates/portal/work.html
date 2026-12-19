@@ -12,11 +12,11 @@
 
 <div class="card"><h2 style="margin-top:0">2 · Who owns and administers it</h2>
 <p class="help">Ownership shares of each right must add up to 100%. A publisher who only <em>administers</em> a work is not an owner — declare that as an administration mandate.</p>
-<div class="table-wrap"><table><tr><th>Holder</th><th>Share</th><th>Status</th><th></th></tr>
-{% for c in claims %}<tr {% if not c.is_current %}style="opacity:.55;text-decoration:line-through"{% endif %}><td>{{ c.holder.name }}<div class="help">{{ c.get_kind_display }} · {{ c.get_rights_category_display }} · {{ c.territory }}</div></td><td>{{ c.percentage|floatformat:"-2" }}%</td>
-<td><span class="pill {% if c.verification == 'VERIFIED' %}ok{% elif c.verification == 'DISPUTED' or c.conflict %}bad{% endif %}">{% if c.conflict %}Conflict{% else %}{{ c.get_verification_display }}{% endif %}</span>{% if not c.is_current %} history{% endif %}</td>
-<td>{% if editable and c.is_current and c.verification != 'VERIFIED' %}<form method="post">{% csrf_token %}<input type="hidden" name="_do" value="claim_delete"><input type="hidden" name="id" value="{{ c.pk }}"><button class="alt small">Remove</button></form>{% endif %}</td></tr>
-{% empty %}<tr><td colspan="4" class="muted">Nothing declared yet.</td></tr>{% endfor %}</table></div>
+<div class="table-wrap"><table class="stack"><tr><th>Holder</th><th>Share</th><th>Status</th><th></th></tr>
+{% for c in claims %}<tr {% if not c.is_current %}style="opacity:.55;text-decoration:line-through"{% endif %}><td data-label="Holder">{{ c.holder.name }}<div class="help">{{ c.get_kind_display }} · {{ c.get_rights_category_display }} · {{ c.territory }}</div></td><td data-label="Share">{{ c.percentage|floatformat:"-2" }}%</td>
+<td data-label="Status"><span class="pill {% if c.verification == 'VERIFIED' %}ok{% elif c.verification == 'DISPUTED' or c.conflict %}bad{% endif %}">{% if c.conflict %}Conflict{% else %}{{ c.get_verification_display }}{% endif %}</span>{% if not c.is_current %} history{% endif %}</td>
+<td data-label="">{% if editable and c.is_current and c.verification != 'VERIFIED' %}<form method="post">{% csrf_token %}<input type="hidden" name="_do" value="claim_delete"><input type="hidden" name="id" value="{{ c.pk }}"><button class="alt small">Remove</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td data-label="Holder" colspan="4" class="muted">Nothing declared yet.</td></tr>{% endfor %}</table></div>
 <p><span class="pill {% if recon.status == 'complete' %}ok{% elif recon.status == 'incomplete' %}warn{% else %}bad{% endif %}">{{ recon.status|title }}</span> {% for i in recon.issues %}<span class="help">{{ i }}. </span>{% endfor %}</p>
 {% if editable %}{% include "portal/_inline_form.html" with form=forms.claim act="claim" label="Add ownership / mandate" %}{% endif %}</div>
 

@@ -8,5 +8,5 @@
 <form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "portal/_form.html" %}<button name="_do" value="import" class="alt">Upload and check</button></form>
 {% if result %}{% if result.errors %}<div class="msg error"><strong>{{ result.errors|length }} row(s) had problems</strong> and were not added.
 <a href="{% url 'portal:catalogue_errors' %}">Download the problem report</a><ul>{% for r, t, e in result.errors|slice:":8" %}<li>Row {{ r }}{% if t %} “{{ t }}”{% endif %}: {{ e }}</li>{% endfor %}</ul></div>{% endif %}{% endif %}</div>
-<div class="card table-wrap"><h2 style="margin-top:0">Songs</h2><table><tr><th>Ref</th><th>Title</th><th>Status</th></tr>
-{% for w in works %}<tr><td>{{ w.reference }}</td><td><a href="{% url 'portal:work' w.pk %}">{{ w.title }}</a></td><td>{{ w.get_status_display }}</td></tr>{% empty %}<tr><td colspan="3" class="muted">No songs yet.</td></tr>{% endfor %}</table></div>{% endblock %}
+<div class="card table-wrap"><h2 style="margin-top:0">Songs</h2><table class="stack"><tr><th>Ref</th><th>Title</th><th>Status</th></tr>
+{% for w in works %}<tr><td data-label="Ref">{{ w.reference }}</td><td data-label="Title"><a href="{% url 'portal:work' w.pk %}">{{ w.title }}</a></td><td data-label="Status">{{ w.get_status_display }}</td></tr>{% empty %}<tr><td data-label="Ref" colspan="3" class="muted">No songs yet.</td></tr>{% endfor %}</table></div>{% endblock %}

@@ -51,7 +51,7 @@ class JourneyTests(TestCase):
         self.assertEqual(p.status, "SUCCEEDED")
         m.refresh_from_db()
         self.assertEqual(m.status, "SUBMITTED")
-        self.assertContains(c.get(reverse("portal:dashboard")), "Under review")
+        self.assertContains(c.get(reverse("portal:dashboard")), "reviewing your application")
         self.assertEqual(c.get(reverse("portal:works")).status_code, 302)  # not active yet
 
     def test_registration_blocks_duplicates_and_weak_passwords(self):

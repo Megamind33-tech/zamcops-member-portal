@@ -1,6 +1,6 @@
 {% extends "portal/base.html" %}{% block title %}My works{% endblock %}{% block content %}
 <h1>My works</h1><a class="btn small" href="{% url 'portal:work_new' %}">Register a work</a>
-<div class="card table-wrap" style="margin-top:1rem">{% if works %}<table><tr><th>Ref</th><th>Title</th><th>Status</th><th>ISWC</th></tr>
-{% for w in works %}<tr><td>{{ w.reference }}</td><td><a href="{% url 'portal:work' w.pk %}">{{ w.title }}</a></td>
-<td><span class="pill {% if w.status == 'APPROVED' %}ok{% elif w.status == 'REJECTED' %}bad{% elif w.status == 'SUBMITTED' %}warn{% endif %}">{{ w.get_status_display }}</span></td>
-<td>{% if w.iswc %}{{ w.iswc.get_state_display }}{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">You have not registered any works yet.</p>{% endif %}</div>{% endblock %}
+<div class="card table-wrap" style="margin-top:1rem">{% if works %}<table class="stack"><tr><th>Ref</th><th>Title</th><th>Status</th><th>ISWC</th></tr>
+{% for w in works %}<tr><td data-label="Ref">{{ w.reference }}</td><td data-label="Title"><a href="{% url 'portal:work' w.pk %}">{{ w.title }}</a></td>
+<td data-label="Status"><span class="pill {% if w.status == 'APPROVED' %}ok{% elif w.status == 'REJECTED' %}bad{% elif w.status == 'SUBMITTED' %}warn{% endif %}">{{ w.get_status_display }}</span></td>
+<td data-label="ISWC">{% if w.iswc %}{{ w.iswc.get_state_display }}{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">You have not registered any works yet.</p>{% endif %}</div>{% endblock %}

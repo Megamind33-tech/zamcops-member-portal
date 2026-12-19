@@ -117,16 +117,30 @@ def register(request, slug):
 @member_required
 def dashboard(request):
     m = request.member
+    today = timezone.localdate()
+    counts = {r["status"]: r["n"] for r in m.submitted_works.values("status").annotate(n=Count("id"))}
+    total = sum(counts.values())
+    bar = [(k, label, counts.get(k, 0), round(100 * counts.get(k, 0) / total) if total else 0)
+           for k, label in (("APPROVED", "Approved"), ("SUBMITTED", "In review"), ("DRAFT", "Draft"), ("REJECTED", "Needs changes"))]
+    days_left = term_pct = None
+    if m.expires_on and m.registered_on:
+        days_left = (m.expires_on - today).days
+        span = max((m.expires_on - (m.periods.first().starts_on if m.periods.exists() else m.registered_on)).days, 1)
+        term_pct = max(0, min(100, round(100 * (span - max(days_left, 0)) / span)))
+    # one merged, newest-first activity feed built from real records
+    feed = [(n.created_at, "bell", n.title, n.body) for n in m.user.notifications.all()[:8]]
+    feed += [(p.created_at, "pay", f"{p.get_purpose_display()} — K{p.amount:.0f} {p.get_status_display().lower()}", p.reference) for p in m.payments.all()[:6]]
+    feed += [(w.created_at, "music", f"{w.title} — {w.get_status_display().lower()}", w.reference) for w in m.submitted_works.all()[:6]]
+    feed.sort(key=lambda x: x[0], reverse=True)
     ctx = {
-        "m": m, "phase": ms.current_status(m),
-        "payments": m.payments.all()[:10],
-        "works": m.submitted_works.all()[:8],
-        "work_counts": {r["status"]: r["n"] for r in m.submitted_works.values("status").annotate(n=Count("id"))},
-        "notifications": m.user.notifications.order_by("-created_at")[:6],
+        "m": m, "phase": ms.current_status(m), "days_left": days_left, "term_pct": term_pct,
+        "payments": m.payments.all()[:5], "works": m.submitted_works.all()[:5], "work_total": total, "work_bar": bar,
+        "counts": counts, "activity": feed[:8],
         "open_payment": m.payments.filter(status="PENDING").first(),
         "catalogues": m.catalogues.all()[:5] if m.is_publisher else [],
         "iswcs": [w for w in m.submitted_works.select_related("iswc").all()[:50] if hasattr(w, "iswc")][:6],
         "missing": ms.missing_fields(m) if m.status == Member.Status.DRAFT else [],
+        "paid_total": sum(p.amount for p in m.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"])),
     }
     return render(request, "portal/dashboard.html", ctx)
 
