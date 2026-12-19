@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
@@ -49,6 +50,7 @@ function Form() {
   return (
     <>
       <PageHead eyebrow="Step 1 of 4 · The work" title="Register a work" lead="Name it and add its front and back cover. Next you will say who worked on it." />
+      <Alert>Releasing an album or EP of up to 10 tracks? <Link href="/albums"><b>Start an album</b></Link> instead — you add the front and back cover and the studio receipt once for all tracks.</Alert>
       {general && <Alert kind="red">{general}</Alert>}
       <form onSubmit={submit} noValidate>
         <section className="card" style={{ marginBottom: 14 }}>

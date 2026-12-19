@@ -57,4 +57,5 @@ Not done: catalogue works have no per-work studio receipt or cover art; the "on 
 - **Separation:** repertoire officers review composers'/authors' works only; publisher officers review publisher members' works only (works, claims, ISWC, files, covers, exports all use `permissions.work_scope`). Super admin sees all.
 - **Publisher officer console:** `/staff/catalogues` (list, per-catalogue review by Submitted / Registered / Sent back, CSV downloads of each list; each export is audit-logged).
 - **Staff accounts are not members:** `manage.py create_officer --email … --name … --role PUBLISHER_OFFICER` (refuses an email that belongs to a member). Officers set up 2FA on first sign-in.
-- Not built: albums (a release of up to 10 tracks sharing covers and a receipt); a paid cover-maker; per-work receipts/covers for CSV-imported catalogue works; audio playback in the console.
+- **Albums (step 6):** an album holds up to 10 tracks. Front cover, back cover and studio receipt are uploaded ONCE on the album; tracks inherit them (members and staff both see the album's). Tracks keep their own writers/shares/review; submitting the album submits every track; album is locked after submit. A track cannot be submitted alone or given its own cover.
+- Not built: a paid cover-maker; per-work receipts/covers for CSV-imported catalogue works; audio playback in the console.

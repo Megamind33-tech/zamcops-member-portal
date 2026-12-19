@@ -524,3 +524,62 @@ class OnBehalfOfTests(TestCase):
         self.assertEqual(post(999999).status_code, 409)
         r = post(party_for_member(self.writer).id)
         self.assertEqual((r.status_code, r.data["on_behalf_of"]), (201, self.writer.legal_name))
+
+
+class AlbumTests(TestCase):
+    """Covers and the studio receipt are uploaded once per album, never per track."""
+
+    def setUp(self):
+        self.m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.c = client_for(self.m.user)
+        self.a = self.c.post(f"{API}/albums/", {"title": "Kopala Nights"}, format="json").data
+        self.u = f"{API}/albums/{self.a['id']}"
+
+    def track(self, title):
+        return self.c.post(f"{self.u}/tracks/", {"title": title}, format="json")
+
+    def provide(self):
+        for side in ("front", "back"):
+            self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
+        return self.c.post(f"{self.u}/receipt/", {"file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+
+    def test_at_most_ten_tracks(self):
+        for i in range(10):
+            self.assertEqual(self.track(f"Track {i}").status_code, 201)
+        r = self.track("One too many")
+        self.assertEqual((r.status_code, "10" in r.data["detail"]), (409, True))
+
+    def test_submit_needs_covers_receipt_and_tracks_once_for_the_whole_album(self):
+        r = self.c.post(f"{self.u}/submit/")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("front cover", r.data["detail"])
+        t = self.track("Opener").data["tracks"][0]
+        # a track cannot be submitted on its own, and takes no cover of its own
+        self.assertEqual(self.c.post(f"{API}/works/{t['id']}/submit/").status_code, 409)
+        self.assertEqual(self.c.post(f"{API}/works/{t['id']}/artwork/", {"file": SimpleUploadedFile("c.png", png())}, format="multipart").status_code, 409)
+        d = self.provide().data
+        self.assertEqual((d["has_artwork"], d["has_artwork_back"], d["has_receipt"], d["can_submit"]), (True, True, True, True))
+        # the track now shows the album's covers and receipt without any upload of its own
+        w = self.c.get(f"{API}/works/{t['id']}/").data
+        self.assertEqual((w["has_artwork"], w["has_artwork_back"], w["studio_receipt"], w["needs_receipt"]), (True, True, True, False))
+        self.assertEqual(self.c.get(f"{API}/works/{t['id']}/artwork/").status_code, 200)
+        self.track("Closer")
+        r = self.c.post(f"{self.u}/submit/")
+        self.assertEqual((r.status_code, r.data["status"]), (200, "SUBMITTED"))
+        self.assertEqual({x["status"] for x in r.data["tracks"]}, {"SUBMITTED"})
+        # locked after submit
+        self.assertEqual(self.track("Late").status_code, 409)
+        self.assertEqual(self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png())}, format="multipart").status_code, 409)
+
+    def test_a_track_without_writers_blocks_the_album(self):
+        from apps.repertoire.models import Contribution
+
+        t = self.track("Instrumental").data["tracks"][0]
+        Contribution.objects.filter(work_id=t["id"]).delete()
+        self.provide()
+        self.assertIn("writers for", self.c.post(f"{self.u}/submit/").data["detail"])
+
+    def test_only_the_owner_sees_the_album(self):
+        other = client_for(activate(make_member("COMPOSER", Member.Status.DRAFT)).user)
+        self.assertEqual(other.get(f"{self.u}/").status_code, 404)
+        self.assertEqual(other.post(f"{self.u}/tracks/", {"title": "x"}, format="json").status_code, 404)

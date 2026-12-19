@@ -350,7 +350,7 @@ def work_dict(w: Work, detail=False) -> dict:
     iswc = getattr(w, "iswc", None)
     d = {"id": w.id, "reference": w.reference, "title": w.title, "work_type": w.work_type, "status": w.status, "status_label": w.get_status_display(),
          "language": w.language, "created_at": w.created_at, "rejection_reason": w.rejection_reason, "duplicate_flag": w.duplicate_flag,
-         "catalogue": w.catalogue_id, "has_artwork": bool(w.artwork_thumb), "has_artwork_back": bool(w.artwork_back), "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
+         "catalogue": w.catalogue_id, "has_artwork": w.has_front, "has_artwork_back": w.has_back, "album": {"id": w.album_id, "title": w.album.title, "submitted": bool(w.album.submitted_at)} if w.album_id else None, "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
     if detail:
         r = svc.reconcile(w)
         d.update({
@@ -361,7 +361,7 @@ def work_dict(w: Work, detail=False) -> dict:
                                "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(), "dispute_note": c.dispute_note,
                                "share": str(sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))),
                                "invite": None if c.party.is_member else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
-            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.documents.filter(doc_type="STUDIO_RECEIPT").exists(), "needs_receipt": w.work_type in ("SONG", "INSTRUMENTAL"),
+            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_receipt": w.work_type in ("SONG", "INSTRUMENTAL") and not w.album_id,
             "claims": [{"id": c.id, "holder": c.holder.name, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
                         "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
@@ -511,10 +511,12 @@ def work_add_recording(request, pk):
 @_guard
 def work_submit(request, pk):
     w = _own_work(request, pk)
+    if w.album_id and not w.album.submitted_at:
+        return bad("This track belongs to an album. Submit the whole album from its page — its covers and receipt are added once there.", 409)
     if w.work_type in ("SONG", "INSTRUMENTAL"):
-        if not w.documents.filter(doc_type="STUDIO_RECEIPT").exists():
+        if not w.has_receipt:
             return bad("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.", 409)
-        if not (w.artwork and w.artwork_back):
+        if not (w.has_front and w.has_back):
             return bad("Add the front and back cover you will use to market this work. Generic or placeholder covers are not accepted.", 409)
     svc.submit_work(w)
     svc.notify_collaborators(w)
@@ -684,7 +686,22 @@ def staff_recording(request, pk):
 def staff_artwork(request, pk):
     """Front or back cover (?side=back) for officers whose scope includes the work."""
     w = get_object_or_404(Work.objects.filter(work_scope(request.user)), pk=pk)
-    return _serve(request, w, "repertoire.view_work", "artwork_back" if request.query_params.get("side") == "back" else "artwork")
+    back = request.query_params.get("side") == "back"
+    if w.album_id and not (w.artwork_back if back else w.artwork):
+        return _serve(request, w.album, "repertoire.view_work", "artwork_back" if back else "artwork")
+    return _serve(request, w, "repertoire.view_work", "artwork_back" if back else "artwork")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_album_receipt(request, pk):
+    """The studio receipt uploaded once for an album, for officers whose scope includes one of its tracks."""
+    from apps.repertoire.models import Album
+
+    a = get_object_or_404(Album, pk=pk)
+    if not Work.objects.filter(work_scope(request.user), album=a).exists():
+        raise Http404
+    return _serve(request, a, "repertoire.view_work", "receipt")
 
 
 # ------------------------------------------------------------------ co-writers, cover art
@@ -789,19 +806,20 @@ def work_artwork(request, pk):
         raise Http404
     side = "back" if (request.data.get("side") or request.query_params.get("side")) == "back" else "front"
     if request.method == "GET":
-        if side == "back":
-            if not w.artwork_back:
-                raise Http404
-            r = FileResponse(w.artwork_back.open("rb"), content_type="image/jpeg")
-        else:
-            if not w.artwork_thumb:
-                raise Http404
-            r = FileResponse(w.artwork_thumb.open("rb"), content_type="image/jpeg")
+        src = w.album if w.album_id else w
+        f = src.artwork_back if side == "back" else src.artwork_thumb
+        if not f and w.album_id:
+            f = w.artwork_back if side == "back" else w.artwork_thumb
+        if not f:
+            raise Http404
+        r = FileResponse(f.open("rb"), content_type="image/jpeg")
         r["Cache-Control"] = "private, max-age=3600"
         return r
     if not mine:
         raise Http404
     _editable(w)
+    if w.album_id:
+        return bad("This track is on an album. Covers are set once, on the album.", 409)
     if request.method == "DELETE":
         if side == "back":
             w.artwork_back.delete(save=False)

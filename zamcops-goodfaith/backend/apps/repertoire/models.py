@@ -85,6 +85,32 @@ class CatalogueSubmission(models.Model):
         return max(self.fee_total - self.paid_total, Decimal("0.00"))
 
 
+class Album(models.Model):
+    """A release of up to 10 tracks. The front and back cover and the studio receipt are provided ONCE here,
+    not per track. Each track is still its own Work with its own writers, shares and review."""
+
+    MAX_TRACKS = 10
+
+    member = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="albums")
+    title = models.CharField(max_length=250)
+    artwork = models.ImageField(storage=private_storage, upload_to="album_art/", null=True, blank=True, editable=False)
+    artwork_thumb = models.ImageField(storage=private_storage, upload_to="album_art_thumbs/", null=True, blank=True, editable=False)
+    artwork_back = models.ImageField(storage=private_storage, upload_to="album_art_back/", null=True, blank=True, editable=False)
+    receipt = models.FileField(storage=private_storage, upload_to="album_receipts/", null=True, blank=True, validators=[validator_for("document")])
+    created_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.reference} · {self.title}"
+
+    @property
+    def reference(self):
+        return f"ZA-{self.pk:06d}" if self.pk else "ZA-new"
+
+
 class Work(models.Model):
     class WorkType(models.TextChoices):
         SONG = "SONG", "Song (music and lyrics)"
@@ -110,6 +136,7 @@ class Work(models.Model):
     submitted_by = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="submitted_works")
     on_behalf_of = models.ForeignKey(Party, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Rights holder a publisher is submitting for.")
     catalogue = models.ForeignKey(CatalogueSubmission, null=True, blank=True, on_delete=models.SET_NULL, related_name="works")
+    album = models.ForeignKey("Album", null=True, blank=True, on_delete=models.SET_NULL, related_name="tracks")
     duplicate_flag = models.TextField(blank=True)
     artwork = models.ImageField(storage=private_storage, upload_to="artwork/", null=True, blank=True, validators=[validator_for("image")])
     artwork_thumb = models.ImageField(storage=private_storage, upload_to="artwork_thumbs/", null=True, blank=True, editable=False)
@@ -130,6 +157,19 @@ class Work(models.Model):
     def save(self, *args, **kwargs):
         self.title_key = normalize_name(self.title)
         super().save(*args, **kwargs)
+
+    # Covers and receipt: a track on an album inherits the album's, so they are only ever uploaded once.
+    @property
+    def has_front(self) -> bool:
+        return bool(self.artwork_thumb or (self.album_id and self.album.artwork_thumb))
+
+    @property
+    def has_back(self) -> bool:
+        return bool(self.artwork_back or (self.album_id and self.album.artwork_back))
+
+    @property
+    def has_receipt(self) -> bool:
+        return self.documents.filter(doc_type="STUDIO_RECEIPT").exists() or bool(self.album_id and self.album.receipt)
 
 
 class AlternativeTitle(models.Model):

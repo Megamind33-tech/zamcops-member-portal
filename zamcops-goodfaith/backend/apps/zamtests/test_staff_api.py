@@ -338,3 +338,33 @@ class PublisherSeparationTests(TestCase):
         doc = self.pw.documents.first()
         self.assertEqual(self.ro.get(f"{S}/files/work-document/{doc.id}/").status_code, 200)
         self.assertEqual(self.po.get(f"{S}/files/work-document/{doc.id}/").status_code, 404)
+
+
+class AlbumStaffTests(TestCase):
+    def test_staff_see_the_albums_covers_and_receipt_once(self):
+        from io import BytesIO
+
+        from django.core.files.base import ContentFile
+        from PIL import Image
+
+        from apps.repertoire.models import Album
+
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        a = Album.objects.create(member=m, title="Kopala Nights")
+        buf = BytesIO()
+        Image.new("RGB", (40, 40), "red").save(buf, "JPEG")
+        a.artwork.save("f.jpg", ContentFile(buf.getvalue()))
+        a.artwork_thumb.save("t.jpg", ContentFile(buf.getvalue()))
+        a.artwork_back.save("b.jpg", ContentFile(buf.getvalue()))
+        a.receipt.save("r.pdf", ContentFile(PDF))
+        w = svc.create_work(m, "Opener", album=a)
+        svc.add_contribution(w, svc.party_for_member(m), "COMPOSER")
+        svc.submit_work(w)
+        ro, po = cl(officer("REPERTOIRE_OFFICER")), cl(officer("PUBLISHER_OFFICER"))
+        d = ro.get(f"{S}/works/{w.id}/").data
+        self.assertEqual((d["has_artwork"], d["has_artwork_back"], d["studio_receipt"], d["album_receipt"], d["album"]["title"]), (True, True, True, True, "Kopala Nights"))
+        self.assertEqual(ro.get(f"{S}/files/artwork/{w.id}/").status_code, 200)
+        self.assertEqual(ro.get(f"{S}/files/artwork/{w.id}/?side=back").status_code, 200)
+        self.assertEqual(ro.get(f"{S}/files/album-receipt/{a.id}/").status_code, 200)
+        self.assertEqual(po.get(f"{S}/files/album-receipt/{a.id}/").status_code, 404)  # out of scope
+        self.assertEqual(ro.get(f"{S}/works/export.csv?status=ALL").content.decode().splitlines()[1].split(",")[1], "Kopala Nights")

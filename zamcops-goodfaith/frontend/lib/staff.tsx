@@ -13,7 +13,7 @@ export function StaffProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!tokenStore.get()) { setMe(null); setLoading(false); return; }
     try { setMe(await api<StaffMe>("/staff/me/")); setDenied(false); }
-    catch (e) { if (e instanceof ApiError && e.status === 403) setDenied(true); else tokenStore.clear(); setMe(null); }
+    catch (e) { if (e instanceof ApiError && e.status === 403) setDenied(true); else if (e instanceof ApiError && e.status === 401) tokenStore.clear(); setMe(null); }
     finally { setLoading(false); }
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect

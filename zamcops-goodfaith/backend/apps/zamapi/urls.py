@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import albums as al
 from . import staff as st
 from . import views as v
 
@@ -24,6 +25,13 @@ urlpatterns = [
     path("payments/<str:reference>/verify/", v.payment_verify),
     path("payments/<str:reference>/mock-settle/", v.payment_mock_settle),
     path("payments/<str:reference>/receipt.pdf", v.payment_receipt_pdf),
+    path("albums/", al.albums),
+    path("albums/<int:pk>/", al.album_detail),
+    path("albums/<int:pk>/tracks/", al.album_add_track),
+    path("albums/<int:pk>/tracks/<int:work_id>/remove/", al.album_remove_track),
+    path("albums/<int:pk>/artwork/", al.album_artwork),
+    path("albums/<int:pk>/receipt/", al.album_receipt),
+    path("albums/<int:pk>/submit/", al.album_submit),
     path("works/", v.works),
     path("works/<int:pk>/", v.work_detail),
     path("works/<int:pk>/contributions/", v.work_add_contribution),
@@ -69,4 +77,5 @@ urlpatterns = [
     path("staff/files/work-document/<int:pk>/", v.staff_work_document),
     path("staff/files/recording/<int:pk>/", v.staff_recording),
     path("staff/files/artwork/<int:pk>/", v.staff_artwork),
+    path("staff/files/album-receipt/<int:pk>/", v.staff_album_receipt),
 ]

@@ -17,7 +17,7 @@ function List() {
   const { data, error, loading, reload } = useApi<Work[]>(`/works/${qs ? `?${qs}` : ""}`);
   return (
     <>
-      <PageHead title="My Works" lead="Every work you have registered, and where it stands." actions={<LinkBtn href="/works/new" kind="copper">Register a work</LinkBtn>} />
+      <PageHead title="My Works" lead="Every work you have registered, and where it stands." actions={<><LinkBtn href="/albums">Albums</LinkBtn><LinkBtn href="/works/new" kind="copper">Register a work</LinkBtn></>} />
       <div className="row" style={{ marginBottom: 14 }}>
         <input className="input" style={{ maxWidth: 320 }} type="search" placeholder="Search title, reference or writer" aria-label="Search works" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="row" role="group" aria-label="Filter by status">

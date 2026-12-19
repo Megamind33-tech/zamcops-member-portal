@@ -177,7 +177,7 @@ def document_review(request, pk):
 def _work_row(w: Work):
     disputed = w.claims.filter(verification="DISPUTED", superseded_at__isnull=True).exists()
     return {"id": w.id, "reference": w.reference, "title": w.title, "status": w.status, "status_label": w.get_status_display(), "submitted_by": w.submitted_by.display_name,
-            "submitted_at": w.submitted_at, "duplicate": bool(w.duplicate_flag), "disputed": disputed, "has_artwork": bool(w.artwork_thumb),
+            "submitted_at": w.submitted_at, "duplicate": bool(w.duplicate_flag), "disputed": disputed, "has_artwork": w.has_front, "album": w.album.title if w.album_id else None,
             "ownership": svc.reconcile(w)["status"], "catalogue": w.catalogue.name if w.catalogue_id else None}
 
 
@@ -199,6 +199,7 @@ def work_detail(request, pk):
     d.pop("editable", None)
     d["documents"] = [{"id": x.id, "doc_type": x.doc_type, "label": x.get_doc_type_display(), "description": x.description, "uploaded_at": x.uploaded_at} for x in w.documents.all()]
     d["recordings"] = [{"id": x.id, "format": x.format} for x in w.recordings.all()]
+    d["album_receipt"] = bool(w.album_id and w.album.receipt)
     d["submitted_by_name"] = w.submitted_by.display_name
     d["submitted_by_number"] = w.submitted_by.member_number
     d["override_note"] = w.ownership_override_note
@@ -320,15 +321,15 @@ def audit_log(request):
 
 
 # ------------------------------------------------------------------ exports and publisher catalogues
-EXPORT_COLUMNS = ["reference", "title", "alternative_titles", "type", "language", "status", "ownership", "writers_and_shares", "iswc", "submitted_by", "member_number", "catalogue", "submitted_at"]
+EXPORT_COLUMNS = ["reference", "album", "title", "alternative_titles", "type", "language", "status", "ownership", "writers_and_shares", "iswc", "submitted_by", "member_number", "catalogue", "submitted_at"]
 
 
 def _export_rows(qs):
-    for w in qs.select_related("submitted_by", "catalogue", "iswc").prefetch_related("alt_titles", "contributions__party"):
+    for w in qs.select_related("submitted_by", "catalogue", "iswc", "album").prefetch_related("alt_titles", "contributions__party"):
         shares = {}
         for k in w.claims.filter(kind="COPYRIGHT_OWNERSHIP", superseded_at__isnull=True).select_related("holder"):
             shares[k.holder.name] = shares.get(k.holder.name, Decimal("0")) + k.percentage
-        yield [w.reference, w.title, " | ".join(a.title for a in w.alt_titles.all()), w.work_type, w.language, w.status, svc.reconcile(w)["status"],
+        yield [w.reference, w.album.title if w.album_id else "", w.title, " | ".join(a.title for a in w.alt_titles.all()), w.work_type, w.language, w.status, svc.reconcile(w)["status"],
                " | ".join(f"{c.party.name} ({c.get_role_display()}) {shares.get(c.party.name, 0)}%" for c in w.contributions.all()),
                w.iswc.iswc if getattr(w, "iswc", None) else "", w.submitted_by.display_name, w.submitted_by.member_number or "", w.catalogue.name if w.catalogue_id else "",
                w.submitted_at.date().isoformat() if w.submitted_at else ""]

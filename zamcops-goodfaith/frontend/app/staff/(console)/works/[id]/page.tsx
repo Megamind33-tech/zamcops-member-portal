@@ -15,7 +15,7 @@ type D = {
   contributions: { id: number; name: string; is_member: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
   claims: Claim[]; ownership: { status: string; issues: string[] };
   documents: { id: number; label: string; description: string; uploaded_at: string }[]; recordings: { id: number; format: string }[];
-  has_artwork: boolean; has_artwork_back: boolean;
+  has_artwork: boolean; has_artwork_back: boolean; album: { id: number; title: string } | null; album_receipt: boolean;
   superseded: { holder: string; kind: string; percentage: string }[]; iswc: { state: string; state_label: string; iswc: string } | null;
 };
 
@@ -32,7 +32,7 @@ export default function WorkReview() {
   const blocked = own.status === "conflict" || own.status === "disputed";
   return (
     <>
-      <PageHead eyebrow={`Work · ${d.reference}`} title={d.title} lead={`${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`} actions={<><Link className="btn small ghost" href="/staff/works">← All works</Link><Badge status={d.status} label={d.status_label} /></>} />
+      <PageHead eyebrow={`Work · ${d.reference}`} title={d.title} lead={`${d.album ? `Track on “${d.album.title}” · ` : ""}${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`} actions={<><Link className="btn small ghost" href="/staff/works">← All works</Link><Badge status={d.status} label={d.status_label} /></>} />
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {d.duplicate_flag && <Alert kind="red"><b>Possible duplicate.</b> {d.duplicate_flag}</Alert>}
       {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
@@ -77,7 +77,8 @@ export default function WorkReview() {
       </section>
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>Files</h2>
-        {d.documents.length + d.recordings.length === 0 && <p className="muted">No files.</p>}
+        {d.documents.length + d.recordings.length === 0 && !d.album_receipt && <p className="muted">No files.</p>}
+        {d.album && d.album_receipt && <div className="row spread" style={{ padding: "6px 0" }}><span><b>Studio receipt</b> <span className="muted">once for the album “{d.album.title}”</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/album-receipt/${d.album!.id}/`), "Opened in a new tab (logged).")}>View</button></div>}
         {d.documents.map((x) => <div key={`d${x.id}`} className="row spread" style={{ padding: "6px 0" }}><span><b>{x.label}</b> <span className="muted">{x.description}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/work-document/${x.id}/`), "Opened in a new tab (logged).")}>View</button></div>)}
         {d.recordings.map((x) => <div key={`r${x.id}`} className="row spread" style={{ padding: "6px 0" }}><span><b>Recording</b> <span className="muted">{x.format}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/recording/${x.id}/`), "Opened in a new tab (logged).")}>Open</button></div>)}
         {d.lyrics && <details style={{ marginTop: 8 }}><summary>Lyrics</summary><pre style={{ whiteSpace: "pre-wrap" }}>{d.lyrics}</pre></details>}

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { BackCover, bustCover, Cover } from "@/components/Cover";
@@ -216,6 +217,15 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
     const fd = new FormData(); fd.set("file", f); fd.set("side", which);
     try { const r = await upload<WorkDetail>(`/works/${w.id}/artwork/`, fd); bustCover(w.id); setW(r); say("green", `${which === "front" ? "Front" : "Back"} cover added.`); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
   };
+  if (w.album) {
+    return (
+      <section className="card">
+        <h2>Covers and receipt are on the album</h2>
+        <p className="muted">This track is on <b>{w.album.title}</b>. The front and back cover and the studio receipt are added once, for the whole album — nothing to upload here.</p>
+        <Link className="btn copper" href={`/albums/${w.album.id}`}>Go to the album</Link>
+      </section>
+    );
+  }
   return (
     <>
       <section className="card" style={{ marginBottom: 14 }}>
@@ -290,7 +300,7 @@ function Body({ id }: { id: string }) {
   const go = (n: number) => router.replace(`/works/${id}?step=${n}`, { scroll: true });
   const sum = total(w);
   const shares = Math.abs(sum - 100) < 0.005;
-  const canSubmit = w.contributions.length > 0 && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
+  const canSubmit = w.contributions.length > 0 && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
 
   async function submit() {
     try { setW(await post<WorkDetail>(`/works/${id}/submit/`)); say("green", "Submitted. ZAMCOPS will review this work."); } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }
@@ -307,7 +317,7 @@ function Body({ id }: { id: string }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="eyebrow">{w.reference}</div>
         <h1 style={{ fontSize: "clamp(24px,4vw,34px)", margin: "2px 0", lineHeight: 1.1 }}>{w.title}</h1>
-        <div className="row" style={{ gap: 8 }}><Badge status={w.status} label={w.status_label} />{w.editable && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}</div>
+        <div className="row" style={{ gap: 8 }}><Badge status={w.status} label={w.status_label} />{w.editable && !w.album && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}</div>
       </div>
     </div>
   );
@@ -359,7 +369,7 @@ function Body({ id }: { id: string }) {
 
       <div className="actionbar">
         <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
-        {step < 4 ? <button className="btn copper" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>Submit work</button>}
+        {step < 4 ? <button className="btn copper" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : "Submit work"}</button>}
       </div>
       <div className="actionspace" style={{ height: 70 }} aria-hidden />
     </>
