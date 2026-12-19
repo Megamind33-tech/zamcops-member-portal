@@ -35,6 +35,7 @@ class Tariff(models.Model):
         MEMBERSHIP_RENEWAL = "MEMBERSHIP_RENEWAL", "Annual renewal"
         CATALOGUE_BLOCK = "CATALOGUE_BLOCK", "Publisher catalogue (per block of songs)"
         ISWC_SERVICE = "ISWC_SERVICE", "ISWC service charge"
+        ACTIVATION = "ACTIVATION", "Activation fee (members added by ZAMCOPS staff)"
 
     kind = models.CharField(max_length=24, choices=Kind.choices)
     category = models.CharField(max_length=12, choices=Category.choices, blank=True)
@@ -111,6 +112,7 @@ class Member(models.Model):
 
     # Publisher-specific
     is_legal_entity = models.BooleanField(default=False)
+    legacy_import = models.BooleanField(default=False, help_text="Added from a staff CSV import; becomes active only after the activation fee is paid and staff activate them.")
     registration_number = models.CharField(max_length=60, blank=True)
     contact_person = models.CharField(max_length=160, blank=True)
     publisher_identifier = models.CharField(max_length=60, blank=True, help_text="Existing society/publisher identifier, if any.")

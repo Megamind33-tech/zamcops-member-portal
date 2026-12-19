@@ -20,6 +20,7 @@ class Payment(models.Model):
         MEMBERSHIP_FIRST = "MEMBERSHIP_FIRST", "Membership registration"
         MEMBERSHIP_RENEWAL = "MEMBERSHIP_RENEWAL", "Membership renewal"
         CATALOGUE = "CATALOGUE", "Publisher catalogue registration"
+        ACTIVATION = "ACTIVATION", "Activation fee"
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"

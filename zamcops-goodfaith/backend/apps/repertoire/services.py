@@ -45,8 +45,8 @@ def find_or_create_party(name: str, ipi: str = "") -> Party:
 
 
 @transaction.atomic
-def create_work(member: Member, title: str, **fields) -> Work:
-    if member.status != Member.Status.ACTIVE:
+def create_work(member: Member, title: str, imported: bool = False, **fields) -> Work:
+    if member.status != Member.Status.ACTIVE and not imported:
         raise RepertoireError("Only active members can register works.")
     w = Work.objects.create(reference=f"ZW-{Sequence.next('work'):07d}", title=title.strip(), submitted_by=member, **fields)
     flag_duplicates(w)

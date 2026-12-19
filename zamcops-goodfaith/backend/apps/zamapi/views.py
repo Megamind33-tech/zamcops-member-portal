@@ -162,6 +162,56 @@ def my_representatives(request):
 
 
 @api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([])
+def claim_account(request):
+    """A member ZAMCOPS added from a CSV import takes over their account: same email AND phone as on the list, then they choose a password."""
+    from django.contrib.auth.password_validation import validate_password
+
+    from apps.memberships.normalize import normalize_phone
+    from apps.zcore.ratelimit import hit
+
+    email = (request.data.get("email") or "").strip().lower()
+    phone = normalize_phone(request.data.get("phone") or "")
+    pw = request.data.get("password") or ""
+    if not hit(f"claim:{request.META.get('REMOTE_ADDR', '')}", 10, 3600):
+        return bad("Too many attempts. Try again later.", 429)
+    if not request.data.get("consent"):
+        return bad("You need to agree to the privacy notice to continue.")
+    m = Member.objects.select_related("user").filter(email__iexact=email, legacy_import=True, phone_normalized=phone).first()
+    if not m or m.user.has_usable_password():
+        return bad("We could not match those details to an account ZAMCOPS prepared for you. Check the email and phone number, or register as a new member.", 404)
+    try:
+        validate_password(pw, m.user)
+    except DjangoValidationError as e:
+        return bad(" ".join(e.messages))
+    m.user.set_password(pw)
+    m.user.save(update_fields=["password"])
+    ms.record_consent(m)
+    audit.log(m.user, "member.claim_account", m, "", request)
+    token, _ = Token.objects.get_or_create(user=m.user)
+    return Response({"token": token.key, "member": S.MemberSerializer(m).data})
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def activation_pay(request):
+    from apps.payments.models import Payment as P
+    from apps.payments.services import PaymentError, start_payment
+
+    m = _member(request)
+    if not m.legacy_import or m.status != Member.Status.PENDING_PAYMENT:
+        return bad("There is no activation fee to pay on this account.", 409)
+    if m.payments.filter(purpose="ACTIVATION", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists():
+        return bad("The activation fee is already paid. A ZAMCOPS officer will activate your account.", 409)
+    try:
+        p, _ = start_payment(m, P.Purpose.ACTIVATION)
+    except PaymentError as e:
+        return bad(str(e), 409)
+    return Response(payment_dict(p), status=201)
+
+
+@api_view(["POST"])
 @permission_classes([IsMember])
 def submit_application(request):
     m = _member(request)

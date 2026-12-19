@@ -84,7 +84,7 @@ def staff_me(request):
     names = role_names(u)
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
-                     "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
+                     "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
                                "payments": _can(u, FINANCE), "audit": _can(u)}})
 
 
@@ -94,6 +94,8 @@ def overview(request):
     out = {}
     if _can(u, MEMBERSHIP, PUBLISHER):
         out["applications_waiting"] = Member.objects.filter(_member_scope(u), status="SUBMITTED").count()
+        out["imports_ready_to_activate"] = Member.objects.filter(_member_scope(u), legacy_import=True, status="PENDING_PAYMENT", payments__purpose="ACTIVATION",
+                                                                 payments__status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).distinct().count()
     if _can(u, REPERTOIRE, PUBLISHER):
         sc = _work_scope(u)
         out["works_waiting"] = Work.objects.filter(sc, status="SUBMITTED").count()
@@ -398,3 +400,87 @@ def catalogue_export(request, pk):
     c = get_object_or_404(CatalogueSubmission, pk=pk)
     qs = _status_filter(c.works.all(), request).order_by("id")
     return _csv_response(f"catalogue-{c.pk}.csv", qs, request, f"catalogue {c.name} {request.query_params.get('status', 'ALL')}")
+
+
+# ------------------------------------------------------------------ CSV import of existing members and works (staff only, metadata only)
+def _import_scope(user):
+    names = set(role_names(user))
+    if "SUPER_ADMIN" in names or {MEMBERSHIP, PUBLISHER} <= names:
+        return lambda category: True
+    if PUBLISHER in names:
+        return lambda category: category == "PUBLISHER"
+    return lambda category: category != "PUBLISHER"
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def import_template(request):
+    from django.http import HttpResponse
+
+    from apps.repertoire import legacy
+
+    r = HttpResponse(legacy.template_csv(), content_type="text/csv")
+    r["Content-Disposition"] = 'attachment; filename="zamcops-member-import-template.csv"'
+    return r
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def import_upload(request):
+    from django.core.cache import cache
+
+    from apps.repertoire import legacy
+
+    if request.method != "POST":
+        return bad("POST a .csv or .xlsx file.", 405)
+    f = request.FILES.get("file")
+    if not f:
+        return bad("Choose a .csv or .xlsx file.")
+    if f.size > 5 * 1024 * 1024:
+        return bad("That file is over 5 MB. Split it into smaller batches.", 413)
+    res = legacy.import_csv(f.name, f.read(), request.user, request, _import_scope(request.user))
+    cache.set(f"imp_staff_err:{request.user.id}", res.error_csv() if res.errors else "", 3600)
+    return Response({"members_created": res.members_created, "members_linked": res.members_linked, "works_held": res.works_held, "works_registered": res.works_registered,
+                     "errors": [{"row": r, "title": t, "problem": e} for r, t, e in res.errors]})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def import_errors(request):
+    from django.core.cache import cache
+    from django.http import Http404, HttpResponse
+
+    data = cache.get(f"imp_staff_err:{request.user.id}")
+    if not data:
+        raise Http404
+    r = HttpResponse(data, content_type="text/csv")
+    r["Content-Disposition"] = 'attachment; filename="import-problems.csv"'
+    return r
+
+
+def _awaiting_row(m: Member):
+    paid = m.payments.filter(purpose="ACTIVATION", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).order_by("-verified_at").first()
+    return {"id": m.id, "name": m.legal_name, "category": m.category, "category_label": m.get_category_display(), "email": m.email, "phone": m.phone,
+            "works": m.submitted_works.filter(status="IMPORTED").count(), "paid": bool(paid), "paid_at": paid.verified_at if paid else None, "payment_reference": paid.reference if paid else None,
+            "signed_in_once": m.user.has_usable_password()}
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def import_awaiting(request):
+    qs = Member.objects.filter(_member_scope(request.user), legacy_import=True, status="PENDING_PAYMENT").select_related("user")
+    paid = request.query_params.get("paid")
+    ok = Q(payments__purpose="ACTIVATION", payments__status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"])
+    if paid == "1":
+        qs = qs.filter(ok).distinct()
+    elif paid == "0":
+        qs = qs.exclude(pk__in=Member.objects.filter(ok).values("pk"))
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(legal_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q))
+    return _page(request, qs.order_by("-id"), _awaiting_row)
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def import_activate(request, pk):
+    m = get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
+    try:
+        m, n = ms.activate_imported(m, request.user, request)
+    except ms.MembershipError as e:
+        return bad(str(e), 409)
+    return Response({"id": m.id, "member_number": m.member_number, "works_registered": n})

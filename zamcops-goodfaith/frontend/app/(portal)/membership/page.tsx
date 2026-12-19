@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { ActivationCard } from "@/components/ActivationCard";
 import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
 import { ApiError, download, patch, post, upload } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -86,6 +87,7 @@ export default function Membership() {
   const [docType, setDocType] = useState(member?.category === "PUBLISHER" ? "BUSINESS_REG" : "ID");
 
   if (!member) return <Loading />;
+  if (member.legacy_import && member.status === "PENDING_PAYMENT") return <><PageHead title="My membership" /><ActivationCard /></>;
   const editable = member.status === "DRAFT" || member.status === "PENDING_PAYMENT";
   const fields = fieldsFor(member.category);
 

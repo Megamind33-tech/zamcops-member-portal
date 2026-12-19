@@ -97,6 +97,37 @@ def on_membership_paid(payment):
         _extend(m, payment)
 
 
+def on_activation_paid(payment):
+    """The activation fee was confirmed by the provider. The member stays inactive until staff activate them."""
+    Notification.objects.create(user=payment.member.user, title="Payment received", body="Your activation fee was received. A ZAMCOPS officer will activate your account shortly.")
+
+
+@transaction.atomic
+def activate_imported(member: Member, officer, request=None):
+    """Staff activate a member who was added from a CSV import — only once their activation fee is confirmed paid.
+    Their imported works are then registered (approved) in the same step."""
+    from apps.repertoire.legacy import release_works
+
+    member = Member.objects.select_for_update().get(pk=member.pk)
+    if not member.legacy_import or member.status != Member.Status.PENDING_PAYMENT:
+        raise MembershipError("Only members added by ZAMCOPS staff and awaiting activation can be activated here.")
+    paid = member.payments.filter(purpose="ACTIVATION", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).first()
+    if not paid:
+        raise MembershipError("The activation fee has not been paid. Accounts are activated only after a confirmed payment.")
+    today = timezone.localdate()
+    member.member_number = f"ZAMC-{CATEGORY_PREFIX[member.category]}-{Sequence.next('member_' + member.category):05d}"
+    member.status = Member.Status.ACTIVE
+    member.registered_on = today
+    member.expires_on = add_months(today, settings.MEMBERSHIP_TERM_MONTHS)
+    member.reviewed_by, member.reviewed_at = officer, timezone.now()
+    member.save()
+    MembershipPeriod.objects.create(member=member, starts_on=today, ends_on=member.expires_on, payment=paid)
+    n = release_works(member, officer, request)
+    audit.log(officer, "member.activate", member, f"{member.member_number}; {n} imported works registered", request)
+    Notification.objects.create(user=member.user, title="Your account is active", body=f"Your membership number is {member.member_number}. {n} of your works are now registered.")
+    return member, n
+
+
 def _extend(member: Member, payment=None):
     today = timezone.localdate()
     grace = settings.MEMBERSHIP_GRACE_DAYS

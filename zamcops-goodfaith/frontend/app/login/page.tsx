@@ -37,6 +37,7 @@ function Form() {
       <Field label="Password" htmlFor="pw"><input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
       <button className="btn copper" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Sign in"}</button>
       <p className="muted small" style={{ marginTop: 18 }}>New to ZAMCOPS? <Link href="/register"><b>Register as a member</b></Link></p>
+      <p className="muted small" style={{ marginTop: 6 }}>Already added by ZAMCOPS? <Link href="/claim"><b>Claim your account</b></Link></p>
     </form>
   );
 }

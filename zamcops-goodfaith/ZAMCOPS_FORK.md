@@ -60,3 +60,13 @@ Not done: catalogue works have no per-work studio receipt or cover art; the "on 
 - **Albums (step 6):** an album holds up to 10 tracks. Front cover, back cover and studio receipt are uploaded ONCE on the album; tracks inherit them (members and staff both see the album's). Tracks keep their own writers/shares/review; submitting the album submits every track; album is locked after submit. A track cannot be submitted alone or given its own cover.
 - **Shares rule:** nothing can be submitted unless ownership shares total exactly 100% (single works and every album track; server-enforced, the submit button is also off). Staff can still meet incomplete ownership only on catalogue-imported works.
 - Not built: a paid cover-maker; per-work receipts/covers for CSV-imported catalogue works; audio playback in the console.
+
+## Step 7 — Staff CSV import and K50 activation
+
+Staff (membership or publisher officers, within their own scope) upload a **metadata-only** CSV at `/staff/imports`. No audio is accepted.
+
+- Columns: `member_email, member_name, member_phone, member_category, member_nrc, title, alternative_titles, work_type, language, existing_iswc, writers`. Writers are `Name:COMPOSER|AUTHOR:share|…` and must total exactly 100. Each row is atomic; bad rows are listed and downloadable as a CSV.
+- New members are created as `legacy_import`, `PENDING_PAYMENT`, with an unusable password. Their works are held as `IMPORTED`. Members who are already ACTIVE get the works registered immediately.
+- The only fee is the **K50 activation fee** (`Purpose.ACTIVATION`, no tech fee). Paying it does **not** activate anyone: a staff member presses *Activate* on `/staff/imports`, which is refused unless a successful K50 payment exists. Activation assigns the member number, starts a 12-month term, and registers the held works (approval note: "Registered from the ZAMCOPS legacy register (staff import)").
+- The member takes over the account at `/claim` by giving the email and mobile number on the list, then choosing a password. A second claim is refused.
+- Limits: nothing sends email or SMS, so members must be told by other means; payments use the mock gateway until a real provider is wired; imported works are not reviewed one by one.

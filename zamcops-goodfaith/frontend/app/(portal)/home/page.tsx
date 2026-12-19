@@ -1,4 +1,5 @@
 "use client";
+import { ActivationCard } from "@/components/ActivationCard";
 import Link from "next/link";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
@@ -29,6 +30,7 @@ export default function Home() {
     <>
       <PageHead eyebrow={m.category_label} title={`Welcome, ${m.name.split(" ")[0]}`} />
       {err && <Alert kind="red">{err}</Alert>}
+      {member?.legacy_import && m.status === "PENDING_PAYMENT" && <ActivationCard />}
 
       <section className="hero" aria-label="Membership">
         <div className="row spread">

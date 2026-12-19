@@ -63,8 +63,8 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
         fields = ["id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
-                  "rejection_reason", "duplicate_flag"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER))
-        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag"]
+                  "rejection_reason", "duplicate_flag", "legacy_import"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER))
+        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)

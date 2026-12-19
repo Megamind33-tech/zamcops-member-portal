@@ -30,6 +30,10 @@ def amount_for(member: Member, purpose: str, song_count: int = 0) -> Decimal:
         return membership_fee(member.category, renewal=False).amount
     if purpose == Payment.Purpose.MEMBERSHIP_RENEWAL:
         return membership_fee(member.category, renewal=True).amount
+    if purpose == Payment.Purpose.ACTIVATION:
+        from apps.memberships.models import Tariff
+
+        return Tariff.current(Tariff.Kind.ACTIVATION).amount
     return catalogue_fee(song_count)
 
 
@@ -117,6 +121,10 @@ def _fulfil(p: Payment):
         from apps.memberships.services import on_membership_paid
 
         on_membership_paid(p)
+    elif p.purpose == Payment.Purpose.ACTIVATION:
+        from apps.memberships.services import on_activation_paid
+
+        on_activation_paid(p)
     elif p.purpose == Payment.Purpose.CATALOGUE:
         from apps.repertoire.services import on_catalogue_paid
 

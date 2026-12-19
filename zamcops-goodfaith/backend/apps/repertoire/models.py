@@ -124,6 +124,7 @@ class Work(models.Model):
         SUBMITTED = "SUBMITTED", "Submitted"
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
+        IMPORTED = "IMPORTED", "Added by ZAMCOPS — awaiting owner activation"
 
     reference = models.CharField(max_length=16, unique=True, editable=False)
     title = models.CharField(max_length=250)
