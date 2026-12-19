@@ -33,7 +33,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return m;
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) setNotMember(true);
-      else tokenStore.clear();
+      else if (e instanceof ApiError && (e.status === 401 || e.status === 404)) tokenStore.clear();
+      // A dropped connection (or leaving the page mid-request) must not sign anyone out.
       setMember(null);
       return null;
     } finally {

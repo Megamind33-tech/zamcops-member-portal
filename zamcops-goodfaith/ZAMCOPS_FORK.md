@@ -42,3 +42,10 @@ Not done: staff screens (staff use the Django admin at `/admin/`), real payment 
 - Not done: staff cannot see cover art (artwork endpoint is member-only); no "information requested" status; no email notifications.
 - Member side: the work wizard no longer asks for an NRC. NRC lives in Account → Identity verification (KYC).
 - Tests: `apps.zamtests.test_staff_api` (21). Full suite: 190.
+
+## Step 4 — Publisher journey (browser-verified)
+
+Verified end to end against a real backend: publisher registers (company name, registration number, contact person), adds a representative, uploads the business document, pays the K1,000 fee through the mock gateway, staff approve, then the publisher creates a catalogue, imports a CSV (12 good rows and 1 bad row reported with its problem), pays K500 (`ceil(12/10) × K250`), the catalogue becomes "Paid & submitted" and each work enters staff review individually. A single work can be registered "on behalf of" a writer. Mobile catalogue screens checked.
+
+Fixed: a dropped connection or navigating away during the session check used to clear the saved sign-in; only a 401/404 now does.
+Not done: catalogue works have no per-work studio receipt or cover art; the "on behalf of" name is recorded but is not matched to a member account.
