@@ -1,0 +1,65 @@
+import itertools
+from datetime import date
+from decimal import Decimal
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+
+from core.models import User
+from memberships.models import Category, Member, MemberDocument, Representative
+from payments import services as pay
+from payments.models import Payment
+from payments.providers.mock import MockProvider
+
+_n = itertools.count(1)
+PDF = b"%PDF-1.4 test"
+
+
+def make_member(category=Category.COMPOSER, status=Member.Status.ACTIVE, **kw) -> Member:
+    n = next(_n)
+    u = User.objects.create_user(email=f"m{n}@example.zm", password="x" * 12)
+    m = Member.objects.create(
+        user=u, category=category, status=status, legal_name=kw.pop("legal_name", f"Member Number{n}"),
+        date_of_birth=date(1990, 1, 1), national_id_type="NRC", national_id_number=f"{100000 + n}/10/1",
+        phone=f"097{1000000 + n}", email=u.email, physical_address="Lusaka", author_category="LYRICIST" if category == "AUTHOR" else "",
+        registration_number="PACRA1" if category == "PUBLISHER" else "", contact_person="Contact" if category == "PUBLISHER" else "",
+        is_legal_entity=category == "PUBLISHER", **kw,
+    )
+    return m
+
+
+def complete_application(m: Member):
+    from memberships.services import record_consent
+
+    record_consent(m)
+    if m.is_publisher:
+        Representative.objects.create(member=m, full_name="Director One", is_authorised_signatory=True)
+        MemberDocument.objects.create(member=m, doc_type="BUSINESS_REG", file=SimpleUploadedFile("reg.pdf", PDF))
+    else:
+        MemberDocument.objects.create(member=m, doc_type="ID", file=SimpleUploadedFile("id.pdf", PDF))
+
+
+def settle(payment: Payment, ok=True) -> Payment:
+    """Drive the mock gateway, then confirm the way the app does: by asking the provider."""
+    MockProvider.settle(payment.reference, succeed=ok)
+    return pay.verify_and_confirm(payment)
+
+
+def activate(m: Member):
+    """Take a member through the real flow to ACTIVE."""
+    from memberships import services as ms
+
+    complete_application(m)
+    m.status = Member.Status.DRAFT
+    m.save()
+    p = ms.submit_application(m)
+    settle(p)
+    m.refresh_from_db()
+    officer = User.objects.create_superuser(email=f"o{next(_n)}@example.zm", password="x" * 12)
+    ms.approve(m, officer)
+    m.refresh_from_db()
+    return m
+
+
+class Base(TestCase):
+    pass

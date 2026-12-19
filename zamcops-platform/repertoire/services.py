@@ -1,0 +1,268 @@
+"""Works, contributions and the rights-ownership engine."""
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils import timezone
+
+from core import audit
+from core.models import Notification, Sequence
+from memberships.models import Member
+
+from .models import Contribution, Party, RightsClaim, Work
+
+HUNDRED = Decimal("100")
+C = RightsClaim
+
+
+def models_q_not_current():
+    from django.db.models import Q
+
+    return Q(superseded_at__isnull=False) | Q(verification=C.Verification.REJECTED)
+
+
+class RepertoireError(Exception):
+    pass
+
+
+def party_for_member(member: Member) -> Party:
+    p, _ = Party.objects.get_or_create(
+        member=member,
+        defaults={"name": member.legal_name, "ipi_number": member.ipi_number, "is_publisher": member.is_publisher, "email": member.email},
+    )
+    return p
+
+
+def find_or_create_party(name: str, ipi: str = "") -> Party:
+    """Re-use a party with the same name key (and IPI if given); never silently merge two different IPIs."""
+    from memberships.normalize import normalize_name
+
+    key = normalize_name(name)
+    qs = Party.objects.filter(name_key=key)
+    if ipi:
+        qs = qs.filter(ipi_number=ipi) | qs.filter(ipi_number="")
+    hit = qs.order_by("-member_id").first()
+    return hit or Party.objects.create(name=name.strip(), ipi_number=ipi)
+
+
+@transaction.atomic
+def create_work(member: Member, title: str, **fields) -> Work:
+    if member.status != Member.Status.ACTIVE:
+        raise RepertoireError("Only active members can register works.")
+    w = Work.objects.create(reference=f"ZW-{Sequence.next('work'):07d}", title=title.strip(), submitted_by=member, **fields)
+    flag_duplicates(w)
+    return w
+
+
+def flag_duplicates(work: Work):
+    """Probable duplicates: same title key AND a shared contributor, or same ISWC. Flag, never merge."""
+    others = Work.objects.filter(title_key=work.title_key).exclude(pk=work.pk)
+    names = []
+    for o in others:
+        shared = set(o.contributions.values_list("party_id", flat=True)) & set(work.contributions.values_list("party_id", flat=True))
+        if shared or not work.contributions.exists():
+            names.append(o.reference)
+    work.duplicate_flag = ("Same title as: " + ", ".join(names[:5])) if names else ""
+    work.save(update_fields=["duplicate_flag"])
+
+
+def add_contribution(work: Work, party: Party, role: str) -> Contribution:
+    c, _ = Contribution.objects.get_or_create(work=work, party=party, role=role)
+    flag_duplicates(work)
+    return c
+
+
+@transaction.atomic
+def add_claim(work: Work, kind: str, holder: Party, percentage, rights_category=C.RightsCategory.PERFORMING,
+              territory="WORLD", source=C.Source.MEMBER, actor=None, **extra) -> RightsClaim:
+    pct = Decimal(str(percentage))
+    if not Decimal("0") < pct <= HUNDRED:
+        raise RepertoireError("A share must be between 0 and 100%.")
+    if kind == C.Kind.PUBLISHER_OWNERSHIP and not holder.is_publisher:
+        raise RepertoireError("Publisher ownership must be held by a publisher.")
+    claim = RightsClaim.objects.create(
+        work=work, kind=kind, holder=holder, percentage=pct, rights_category=rights_category,
+        territory=territory.upper(), source=source, created_by=actor, **extra,
+    )
+    reconcile(work)
+    return claim
+
+
+def _groups(work: Work):
+    """Current claims grouped by (rights_category, territory)."""
+    out: dict = {}
+    for c in work.claims.select_related("holder"):
+        if c.is_current:
+            out.setdefault((c.rights_category, c.territory), []).append(c)
+    return out
+
+
+def reconcile(work: Work) -> dict:
+    """Check ownership per rights category and territory.
+
+    * OWNERSHIP (copyright + publisher ownership) must total 100.
+    * An administration mandate is NOT ownership and never counts toward it,
+      but admin shares may not exceed 100 either.
+    * Any disputed claim blocks the group.
+    Also (re)sets `conflict` on claims in over-allocated groups."""
+    issues, status = [], "complete"
+    # a claim that is no longer current (rejected / superseded) cannot be in conflict
+    work.claims.filter(conflict=True).filter(models_q_not_current()).update(conflict=False)
+    for (cat, terr), claims in _groups(work).items():
+        owned = sum((c.percentage for c in claims if c.counts_as_ownership), Decimal("0"))
+        admin = sum((c.percentage for c in claims if not c.counts_as_ownership), Decimal("0"))
+        label = f"{cat.title()} / {terr}"
+        over = owned > HUNDRED or admin > HUNDRED
+        for c in claims:
+            want = over and ((c.counts_as_ownership and owned > HUNDRED) or (not c.counts_as_ownership and admin > HUNDRED))
+            if c.conflict != want:
+                C.objects.filter(pk=c.pk).update(conflict=want)
+        if owned > HUNDRED:
+            issues.append(f"{label}: ownership adds up to {owned}% (over 100%) — conflict")
+            status = "conflict"
+        elif owned < HUNDRED:
+            issues.append(f"{label}: ownership adds up to {owned}% — incomplete")
+            status = status if status == "conflict" else "incomplete"
+        if admin > HUNDRED:
+            issues.append(f"{label}: administration mandates add up to {admin}% — conflict")
+            status = "conflict"
+        if any(c.verification == C.Verification.DISPUTED for c in claims):
+            issues.append(f"{label}: has a disputed claim")
+            status = "disputed"
+    if not _groups(work):
+        issues.append("No ownership has been declared")
+        status = "incomplete"
+    return {"status": status, "issues": issues}
+
+
+def _check_claim_actionable(claim):
+    if not claim.is_current:
+        raise RepertoireError("That claim is no longer current.")
+
+
+@transaction.atomic
+def verify_claim(claim: RightsClaim, officer, request=None):
+    _check_claim_actionable(claim)
+    if claim.verification == C.Verification.DISPUTED:
+        raise RepertoireError("A disputed claim cannot be verified until the dispute is resolved.")
+    claim.verification, claim.approved_by, claim.approved_at = C.Verification.VERIFIED, officer, timezone.now()
+    claim.save(update_fields=["verification", "approved_by", "approved_at"])
+    audit.log(officer, "claim.verify", claim, str(claim), request)
+    reconcile(claim.work)
+
+
+@transaction.atomic
+def dispute_claim(claim: RightsClaim, officer, note: str, request=None):
+    if not note.strip():
+        raise RepertoireError("Explain the dispute.")
+    claim.verification, claim.dispute_note = C.Verification.DISPUTED, note
+    claim.save(update_fields=["verification", "dispute_note"])
+    audit.log(officer, "claim.dispute", claim, note, request)
+    reconcile(claim.work)
+
+
+@transaction.atomic
+def reject_claim(claim: RightsClaim, officer, note: str, request=None):
+    if not note.strip():
+        raise RepertoireError("Give a reason.")
+    claim.verification, claim.dispute_note = C.Verification.REJECTED, note
+    claim.save(update_fields=["verification", "dispute_note"])
+    audit.log(officer, "claim.reject", claim, note, request)
+    reconcile(claim.work)
+
+
+@transaction.atomic
+def resolve_dispute(claim: RightsClaim, officer, note: str, request=None):
+    if claim.verification != C.Verification.DISPUTED:
+        raise RepertoireError("That claim is not disputed.")
+    claim.verification, claim.dispute_note = C.Verification.UNVERIFIED, f"{claim.dispute_note}\nResolved: {note}"
+    claim.save(update_fields=["verification", "dispute_note"])
+    audit.log(officer, "claim.resolve", claim, note, request)
+    reconcile(claim.work)
+
+
+@transaction.atomic
+def assign_claim(claim: RightsClaim, to: Party, percentage, officer, agreement=None, note="", request=None) -> RightsClaim:
+    """Transfer (all or part of) a claim. The old claim is superseded — kept for history — and the
+    new holder's claim points back via assigned_from. A partial transfer leaves the remainder with the assignor."""
+    _check_claim_actionable(claim)
+    if claim.kind == C.Kind.ADMIN_MANDATE:
+        raise RepertoireError("A mandate is not assignable ownership; end the mandate and create a new one.")
+    pct = Decimal(str(percentage))
+    if not Decimal("0") < pct <= claim.percentage:
+        raise RepertoireError("Cannot assign more than the claim holds.")
+    now = timezone.now()
+    kind = C.Kind.PUBLISHER_OWNERSHIP if to.is_publisher else C.Kind.COPYRIGHT_OWNERSHIP
+    new = C.objects.create(
+        work=claim.work, kind=kind, holder=to, percentage=pct, rights_category=claim.rights_category,
+        territory=claim.territory, source=C.Source.ASSIGNMENT, agreement=agreement, assigned_from=claim,
+        created_by=officer, note=note,
+    )
+    rest = claim.percentage - pct
+    remainder = None
+    if rest > 0:
+        remainder = C.objects.create(
+            work=claim.work, kind=claim.kind, holder=claim.holder, percentage=rest, rights_category=claim.rights_category,
+            territory=claim.territory, source=claim.source, created_by=officer, verification=claim.verification,
+            approved_by=claim.approved_by, approved_at=claim.approved_at, note="Remainder after assignment",
+        )
+    claim.superseded_at, claim.superseded_by = now, new
+    claim.save(update_fields=["superseded_at", "superseded_by"])
+    audit.log(officer, "claim.assign", claim, f"{pct}% to {to.name}", request)
+    reconcile(claim.work)
+    return new
+
+
+@transaction.atomic
+def approve_work(work: Work, officer, override_note: str = "", request=None):
+    """Approval requires: a creator on the work, no conflicts or disputes, and ownership at 100%.
+    An officer may approve INCOMPLETE ownership only with a written note; conflicts and disputes never."""
+    work = Work.objects.select_for_update().get(pk=work.pk)
+    if work.status != Work.Status.SUBMITTED:
+        raise RepertoireError("Only a submitted work can be approved.")
+    if not work.contributions.exists():
+        raise RepertoireError("A work needs at least one creator.")
+    r = reconcile(work)
+    if r["status"] in {"conflict", "disputed"}:
+        raise RepertoireError("Resolve first: " + "; ".join(r["issues"]))
+    if r["status"] == "incomplete":
+        if not override_note.strip():
+            raise RepertoireError("Ownership is incomplete: " + "; ".join(r["issues"]) + ". Add a note to approve anyway.")
+        work.ownership_override_note = override_note
+    work.status, work.reviewed_by, work.reviewed_at, work.rejection_reason = Work.Status.APPROVED, officer, timezone.now(), ""
+    work.save()
+    # claims the officer saw and accepted become verified (never a disputed/rejected one)
+    work.claims.filter(superseded_at__isnull=True, verification=C.Verification.UNVERIFIED).update(
+        verification=C.Verification.VERIFIED, approved_by=officer, approved_at=timezone.now()
+    )
+    audit.log(officer, "work.approve", work, work.reference, request, override=bool(override_note))
+    Notification.objects.create(user=work.submitted_by.user, title="Work approved", body=f"{work.title} ({work.reference}) was approved.")
+
+
+@transaction.atomic
+def reject_work(work: Work, officer, reason: str, request=None):
+    if not reason.strip():
+        raise RepertoireError("A reason is required.")
+    if work.status != Work.Status.SUBMITTED:
+        raise RepertoireError("Only a submitted work can be rejected.")
+    work.status, work.rejection_reason, work.reviewed_by, work.reviewed_at = Work.Status.REJECTED, reason, officer, timezone.now()
+    work.save()
+    audit.log(officer, "work.reject", work, reason, request)
+    Notification.objects.create(user=work.submitted_by.user, title="Work needs changes", body=f"{work.title}: {reason}")
+
+
+def submit_work(work: Work):
+    """A member sends a single work for review. (Catalogue works are submitted by paying for the catalogue.)"""
+    if work.status not in {Work.Status.DRAFT, Work.Status.REJECTED}:
+        raise RepertoireError("Already submitted.")
+    if work.catalogue_id and work.catalogue.status != "SUBMITTED":
+        raise RepertoireError("Works in a catalogue are submitted when the catalogue fee is paid.")
+    if not work.contributions.exists():
+        raise RepertoireError("Add at least one creator first.")
+    work.status, work.submitted_at = Work.Status.SUBMITTED, timezone.now()
+    work.save(update_fields=["status", "submitted_at"])
+
+
+def on_catalogue_paid(payment):
+    from .catalogue import on_paid
+
+    on_paid(payment)

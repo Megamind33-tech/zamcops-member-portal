@@ -15,3 +15,10 @@ __pycache__/
 
 # WIPO Connect export files — personal data, never commit
 import-data/
+
+# Django platform
+zamcops-platform/.venv/
+zamcops-platform/staticfiles/
+zamcops-platform/private_media/
+zamcops-platform/**/__pycache__/
+zamcops-platform/.env

@@ -1,0 +1,169 @@
+"""Membership lifecycle: draft → pay → officer review → active → renew."""
+import calendar
+from datetime import timedelta
+from datetime import date
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from core import audit
+from core.models import Notification, Sequence
+
+from .models import CATEGORY_PREFIX, Category, Member, MembershipPeriod
+
+
+class MembershipError(Exception):
+    pass
+
+
+def add_months(d: date, months: int) -> date:
+    m = d.month - 1 + months
+    y, m = d.year + m // 12, m % 12 + 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+# ---- duplicate prevention ------------------------------------------------
+def find_duplicates(member: Member):
+    """Exact matches (same ID / phone / email) are already blocked by DB
+    constraints. This finds the *probable* duplicates: same name (any order) and
+    date of birth, or same name and phone. Staff decide; nothing is auto-merged."""
+    from django.db.models import Q
+
+    q = Q(name_key=member.name_key)
+    if member.date_of_birth:
+        q &= Q(date_of_birth=member.date_of_birth)
+    else:
+        q &= Q(phone_normalized=member.phone_normalized)
+    return Member.objects.filter(q).exclude(pk=member.pk).exclude(status__in=[Member.Status.DRAFT, Member.Status.REJECTED])
+
+
+REQUIRED = {
+    Category.COMPOSER: ["legal_name", "date_of_birth", "national_id_number", "phone", "email", "physical_address"],
+    Category.AUTHOR: ["legal_name", "date_of_birth", "national_id_number", "phone", "email", "physical_address", "author_category"],
+    Category.PUBLISHER: ["legal_name", "registration_number", "contact_person", "phone", "email", "physical_address"],
+}
+
+
+def missing_fields(member: Member) -> list[str]:
+    out = [f for f in REQUIRED[member.category] if not getattr(member, f)]
+    if not member.privacy_consent_at:
+        out.append("privacy_consent_at")
+    if member.is_publisher:
+        if not member.representatives.exists():
+            out.append("representatives")
+        if not member.documents.filter(doc_type="BUSINESS_REG").exists():
+            out.append("business_registration_document")
+    elif not member.documents.filter(doc_type="ID").exists():
+        out.append("id_document")
+    return out
+
+
+def record_consent(member: Member):
+    member.privacy_consent_at = timezone.now()
+    member.privacy_notice_version = settings.PRIVACY_NOTICE_VERSION
+    member.save(update_fields=["privacy_consent_at", "privacy_notice_version"])
+
+
+@transaction.atomic
+def submit_application(member: Member):
+    """Draft → awaiting payment. Returns the payment to take."""
+    from payments.models import Payment
+    from payments.services import start_payment
+
+    if member.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}:
+        raise MembershipError("This application has already been submitted.")
+    gaps = missing_fields(member)
+    if gaps:
+        raise MembershipError("Incomplete: " + ", ".join(gaps))
+    dups = find_duplicates(member)
+    if dups.exists():
+        member.duplicate_flag = "Possible duplicate of: " + ", ".join(d.member_number or f"#{d.pk}" for d in dups[:5])
+    member.status = Member.Status.PENDING_PAYMENT
+    member.save()
+    payment, _ = start_payment(member, Payment.Purpose.MEMBERSHIP_FIRST)
+    return payment
+
+
+def on_membership_paid(payment):
+    """Called by payments.confirm_payment after a verified charge."""
+    m = payment.member
+    if payment.purpose == "MEMBERSHIP_FIRST":
+        m.status = Member.Status.SUBMITTED
+        m.submitted_at = timezone.now()
+        m.save(update_fields=["status", "submitted_at"])
+        Notification.objects.create(user=m.user, title="Payment received", body="Your registration fee was received. A ZAMCOPS officer will review your application.")
+    else:
+        _extend(m, payment)
+
+
+def _extend(member: Member, payment=None):
+    today = timezone.localdate()
+    grace = settings.MEMBERSHIP_GRACE_DAYS
+    old = member.expires_on
+    start = old if old and (today - old).days <= grace else today
+    end = add_months(start, settings.MEMBERSHIP_TERM_MONTHS)
+    MembershipPeriod.objects.create(member=member, starts_on=start, ends_on=end, payment=payment, is_renewal=True)
+    member.expires_on = end
+    if member.status in {Member.Status.LAPSED, Member.Status.ACTIVE}:
+        member.status = Member.Status.ACTIVE
+    member.save(update_fields=["expires_on", "status"])
+    Notification.objects.create(user=member.user, title="Membership renewed", body=f"Your membership runs until {end:%d %B %Y}.")
+
+
+@transaction.atomic
+def approve(member: Member, officer, request=None):
+    member = Member.objects.select_for_update().get(pk=member.pk)
+    if member.status != Member.Status.SUBMITTED:
+        raise MembershipError("Only a paid, submitted application can be approved.")
+    if member.documents.filter(review="REJECTED").exists():
+        raise MembershipError("A document was rejected — resolve it before approving.")
+    today = timezone.localdate()
+    member.member_number = f"ZAMC-{CATEGORY_PREFIX[member.category]}-{Sequence.next('member_' + member.category):05d}"
+    member.status = Member.Status.ACTIVE
+    member.registered_on = today
+    member.expires_on = add_months(today, settings.MEMBERSHIP_TERM_MONTHS)
+    member.reviewed_by, member.reviewed_at, member.rejection_reason = officer, timezone.now(), ""
+    member.save()
+    first = member.payments.filter(purpose="MEMBERSHIP_FIRST", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).first()
+    MembershipPeriod.objects.create(member=member, starts_on=today, ends_on=member.expires_on, payment=first)
+    audit.log(officer, "member.approve", member, member.member_number, request)
+    Notification.objects.create(user=member.user, title="Welcome to ZAMCOPS", body=f"Your membership number is {member.member_number}.")
+    return member
+
+
+@transaction.atomic
+def reject(member: Member, officer, reason: str, request=None):
+    if not reason.strip():
+        raise MembershipError("A reason is required.")
+    if member.status != Member.Status.SUBMITTED:
+        raise MembershipError("Only a submitted application can be rejected.")
+    member.status = Member.Status.REJECTED
+    member.rejection_reason, member.reviewed_by, member.reviewed_at = reason, officer, timezone.now()
+    member.save()
+    audit.log(officer, "member.reject", member, reason, request)
+    Notification.objects.create(user=member.user, title="Application not approved", body=reason)
+
+
+def start_renewal(member: Member):
+    from payments.models import Payment
+    from payments.services import start_payment
+
+    if member.status not in {Member.Status.ACTIVE, Member.Status.LAPSED}:
+        raise MembershipError("Only active or lapsed members can renew.")
+    return start_payment(member, Payment.Purpose.MEMBERSHIP_RENEWAL)[0]
+
+
+def current_status(member: Member) -> str:
+    """Active / due / grace / lapsed, from the dates (no scheduler needed)."""
+    if member.status not in {Member.Status.ACTIVE, Member.Status.LAPSED} or not member.expires_on:
+        return member.status
+    days = (member.expires_on - timezone.localdate()).days
+    if days >= 0:
+        return "DUE_SOON" if days <= 60 else "ACTIVE"
+    return "GRACE" if -days <= settings.MEMBERSHIP_GRACE_DAYS else "LAPSED"
+
+
+def sweep_lapsed() -> int:
+    cutoff = timezone.localdate() - timedelta(days=settings.MEMBERSHIP_GRACE_DAYS)
+    return Member.objects.filter(status=Member.Status.ACTIVE, expires_on__lt=cutoff).update(status=Member.Status.LAPSED)

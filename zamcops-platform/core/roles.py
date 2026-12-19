@@ -1,0 +1,82 @@
+"""ZAMCOPS officer roles, as Django groups with explicit model permissions.
+
+SUPER_ADMIN is simply `is_superuser`. The other four are groups created (and kept
+in line with this table) after every migration, so a deployment can never drift
+from what is written here. Add a permission here, deploy, and it is applied.
+"""
+from django.contrib.auth.models import Group, Permission
+
+MEMBERSHIP_OFFICER = "MEMBERSHIP_OFFICER"
+REPERTOIRE_OFFICER = "REPERTOIRE_OFFICER"
+FINANCE_OFFICER = "FINANCE_OFFICER"
+PUBLISHER_OFFICER = "PUBLISHER_OFFICER"
+
+ROLE_LABELS = {
+    "SUPER_ADMIN": "Super administrator",
+    MEMBERSHIP_OFFICER: "Membership officer",
+    REPERTOIRE_OFFICER: "Repertoire officer",
+    FINANCE_OFFICER: "Finance officer",
+    PUBLISHER_OFFICER: "Publisher officer",
+}
+
+# role -> {app_label.model: [actions]}
+ROLE_PERMISSIONS = {
+    MEMBERSHIP_OFFICER: {
+        "memberships.member": ["view", "change"],
+        "memberships.memberdocument": ["view", "change"],
+        "memberships.membershipperiod": ["view"],
+        "payments.payment": ["view"],
+        "core.notification": ["add"],
+    },
+    PUBLISHER_OFFICER: {
+        "memberships.member": ["view", "change"],
+        "memberships.memberdocument": ["view", "change"],
+        "memberships.representative": ["view"],
+        "repertoire.cataloguesubmission": ["view", "change"],
+        "repertoire.work": ["view", "change"],
+        "repertoire.party": ["view"],
+        "repertoire.rightsclaim": ["view", "change"],
+        "payments.payment": ["view"],
+    },
+    REPERTOIRE_OFFICER: {
+        "repertoire.work": ["view", "change"],
+        "repertoire.alternativetitle": ["view", "change"],
+        "repertoire.party": ["view", "add", "change"],
+        "repertoire.contribution": ["view", "add", "change"],
+        "repertoire.rightsclaim": ["view", "add", "change"],
+        "repertoire.workdocument": ["view"],
+        "repertoire.recordingreference": ["view"],
+        "repertoire.iswcrecord": ["view", "add", "change"],
+        "repertoire.iswcevent": ["view"],
+        "repertoire.cataloguesubmission": ["view"],
+        "memberships.member": ["view"],
+    },
+    FINANCE_OFFICER: {
+        "payments.payment": ["view"],
+        "payments.transaction": ["view", "change"],
+        "payments.refund": ["view", "add"],
+        "payments.receipt": ["view"],
+        "payments.techfeeentry": ["view"],
+        "memberships.tariff": ["view"],
+        "memberships.member": ["view"],
+    },
+}
+
+
+def _perms(spec):
+    wanted = []
+    for label, actions in spec.items():
+        app, model = label.split(".")
+        wanted += [f"{a}_{model}" for a in actions]
+    return wanted, {label.split(".")[0] for label in spec}
+
+
+def sync_roles():
+    for role, spec in ROLE_PERMISSIONS.items():
+        group, _ = Group.objects.get_or_create(name=role)
+        perms = []
+        for label, actions in spec.items():
+            app, model = label.split(".")
+            codenames = [f"{a}_{model}" for a in actions]
+            perms += list(Permission.objects.filter(content_type__app_label=app, codename__in=codenames))
+        group.permissions.set(perms)

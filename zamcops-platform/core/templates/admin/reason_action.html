@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<form method="post">{% csrf_token %}
+  <p>{{ queryset.count }} selected:</p>
+  <ul>{% for o in queryset %}<li>{{ o }}</li>{% endfor %}</ul>
+  {{ form.non_field_errors }}
+  {{ form._selected_action }}{{ form.action }}
+  <p><label for="id_reason"><strong>{{ reason_label }}{% if required %} (required){% endif %}</strong></label><br>
+  {{ form.reason.errors }}{{ form.reason }}</p>
+  <input type="hidden" name="apply" value="1">
+  <input type="submit" class="default" value="Confirm">
+  <a href="javascript:history.back()" class="button">Cancel</a>
+</form>
+{% endblock %}
