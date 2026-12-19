@@ -1,0 +1,6 @@
+{% extends "portal/base.html" %}{% block content %}<div class="card" style="max-width:34rem;margin:auto"><h1>Receipt {{ payment.receipt.number }}</h1>
+<table><tr><th>Received from</th><td>{{ payment.member.legal_name }}{% if payment.member.member_number %} ({{ payment.member.member_number }}){% endif %}</td></tr>
+<tr><th>For</th><td>{{ payment.get_purpose_display }}{% if payment.catalogue %} — {{ payment.catalogue.name }}{% endif %}</td></tr>
+<tr><th>Amount</th><td>K{{ payment.amount|floatformat:2 }} {{ payment.currency }}</td></tr>
+<tr><th>Date</th><td>{{ payment.verified_at|date:"j F Y H:i" }}</td></tr><tr><th>Payment reference</th><td>{{ payment.reference }}</td></tr></table>
+<p class="noprint"><button class="alt" onclick="window.print()">Print</button></p></div>{% endblock %}

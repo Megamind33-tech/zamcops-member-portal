@@ -1,0 +1,20 @@
+{% extends "portal/base.html" %}{% block content %}
+<section class="hero">
+  <h1>Register as a rights holder. Register your works.</h1>
+  <p>ZAMCOPS is the home for Zambian composers, authors and music publishers to join, keep their membership current, and register the works they create or publish.</p>
+  {% if not user.is_authenticated %}<a class="btn" href="{% url 'portal:login' %}">Sign in</a>{% else %}<a class="btn" href="{% url 'portal:dashboard' %}">Go to your dashboard</a>{% endif %}
+</section>
+<div class="grid g3">
+  <div class="card"><h3>Composer</h3><p class="muted">You write music.</p>
+    {% if fees.COMPOSER %}<p><span class="price">K{{ fees.COMPOSER.first|floatformat:"-2" }}</span> to join<br><span class="muted">K{{ fees.COMPOSER.renewal|floatformat:"-2" }} each year after</span></p>{% endif %}
+    <a class="btn" href="{% url 'portal:register' 'composer' %}">Join as a composer</a></div>
+  <div class="card"><h3>Author</h3><p class="muted">You write lyrics or text.</p>
+    {% if fees.AUTHOR %}<p><span class="price">K{{ fees.AUTHOR.first|floatformat:"-2" }}</span> to join<br><span class="muted">K{{ fees.AUTHOR.renewal|floatformat:"-2" }} each year after</span></p>{% endif %}
+    <a class="btn" href="{% url 'portal:register' 'author' %}">Join as an author</a></div>
+  <div class="card"><h3>Music publisher</h3><p class="muted">You publish and administer works.</p>
+    {% if fees.PUBLISHER %}<p><span class="price">K{{ fees.PUBLISHER.first|floatformat:"-2" }}</span> to join<br><span class="muted">K{{ fees.PUBLISHER.renewal|floatformat:"-2" }} each year after</span></p>{% endif %}
+    {% if block %}<p class="help">Catalogue registration: K{{ block.amount|floatformat:"-2" }} for every {{ block.block_size }} songs.</p>{% endif %}
+    <a class="btn" href="{% url 'portal:register' 'publisher' %}">Join as a publisher</a></div>
+</div>
+<p class="help">Membership is for composers, authors and music publishers. Fees are set by ZAMCOPS and shown before you pay.</p>
+{% endblock %}

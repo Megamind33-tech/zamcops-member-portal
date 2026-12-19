@@ -1,0 +1,1 @@
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="_do" value="{{ act }}">{% include "portal/_form.html" %}<button class="alt">{{ label }}</button></form>

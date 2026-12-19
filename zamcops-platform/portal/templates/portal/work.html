@@ -1,0 +1,37 @@
+{% extends "portal/base.html" %}{% block title %}{{ w.title }}{% endblock %}{% block content %}
+<p class="muted">{{ w.reference }} · {{ w.get_work_type_display }}{% if w.language %} · {{ w.language }}{% endif %}</p>
+<h1>{{ w.title }} <span class="pill {% if w.status == 'APPROVED' %}ok{% elif w.status == 'REJECTED' %}bad{% elif w.status == 'SUBMITTED' %}warn{% endif %}">{{ w.get_status_display }}</span></h1>
+{% for a in alts %}<span class="pill">{{ a.title }}</span> {% endfor %}
+{% if w.status == 'REJECTED' %}<div class="msg error"><strong>Needs changes:</strong> {{ w.rejection_reason }}</div>{% endif %}
+{% if w.duplicate_flag %}<div class="msg info">⚠ {{ w.duplicate_flag }}. An officer will check this is not a duplicate.</div>{% endif %}
+
+<div class="card"><h2 style="margin-top:0">1 · Who created it</h2>
+<p class="help">Authorship — the people who wrote the music or the words. They do not have to be ZAMCOPS members.</p>
+<table>{% for c in contribs %}<tr><td>{{ c.party.name }}{% if not c.party.member_id %} <span class="pill">not a member</span>{% endif %}</td><td>{{ c.get_role_display }}</td></tr>{% empty %}<tr><td class="muted">No creators yet.</td></tr>{% endfor %}</table>
+{% if editable %}{% include "portal/_inline_form.html" with form=forms.contrib act="contrib" label="Add creator" %}{% endif %}</div>
+
+<div class="card"><h2 style="margin-top:0">2 · Who owns and administers it</h2>
+<p class="help">Ownership shares of each right must add up to 100%. A publisher who only <em>administers</em> a work is not an owner — declare that as an administration mandate.</p>
+<div class="table-wrap"><table><tr><th>Holder</th><th>Share</th><th>Status</th><th></th></tr>
+{% for c in claims %}<tr {% if not c.is_current %}style="opacity:.55;text-decoration:line-through"{% endif %}><td>{{ c.holder.name }}<div class="help">{{ c.get_kind_display }} · {{ c.get_rights_category_display }} · {{ c.territory }}</div></td><td>{{ c.percentage|floatformat:"-2" }}%</td>
+<td><span class="pill {% if c.verification == 'VERIFIED' %}ok{% elif c.verification == 'DISPUTED' or c.conflict %}bad{% endif %}">{% if c.conflict %}Conflict{% else %}{{ c.get_verification_display }}{% endif %}</span>{% if not c.is_current %} history{% endif %}</td>
+<td>{% if editable and c.is_current and c.verification != 'VERIFIED' %}<form method="post">{% csrf_token %}<input type="hidden" name="_do" value="claim_delete"><input type="hidden" name="id" value="{{ c.pk }}"><button class="alt small">Remove</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">Nothing declared yet.</td></tr>{% endfor %}</table></div>
+<p><span class="pill {% if recon.status == 'complete' %}ok{% elif recon.status == 'incomplete' %}warn{% else %}bad{% endif %}">{{ recon.status|title }}</span> {% for i in recon.issues %}<span class="help">{{ i }}. </span>{% endfor %}</p>
+{% if editable %}{% include "portal/_inline_form.html" with form=forms.claim act="claim" label="Add ownership / mandate" %}{% endif %}</div>
+
+<div class="card"><h2 style="margin-top:0">3 · Supporting files</h2>
+{% for d in docs %}<p>📄 {{ d.get_doc_type_display }} {{ d.description }}</p>{% endfor %}{% for a in audio %}<p>🎧 Audio reference ({{ a.format }})</p>{% endfor %}
+{% if editable %}<div class="grid g2"><div>{% include "portal/_inline_form.html" with form=forms.doc act="doc" label="Upload document" %}</div><div>{% include "portal/_inline_form.html" with form=forms.audio act="audio" label="Upload audio reference" %}</div></div>
+<p class="help">The audio is only so officers can hear the work. It does not say who owns a recording.</p>{% endif %}</div>
+
+<div class="card"><h2 style="margin-top:0">ISWC</h2>
+{% if iswc %}<p><span class="pill {% if iswc.state == 'ASSIGNED' %}ok{% elif iswc.state == 'REJECTED' %}bad{% else %}warn{% endif %}">{{ iswc.get_state_display }}</span> {{ iswc.iswc }}</p>
+{% if iswc.duplicate_flag %}<p class="help">⚠ {{ iswc.duplicate_flag }}</p>{% endif %}{% if iswc.rejection_reason %}<p class="help">Reason: {{ iswc.rejection_reason }}</p>{% endif %}
+{% if iswc.state == 'REJECTED' and w.status == 'APPROVED' %}<form method="post">{% csrf_token %}<button name="_do" value="request_iswc" class="alt">Request again</button></form>{% endif %}
+{% else %}<p class="help">If this work already has an ISWC, enter it. Otherwise, once the work is approved you can ask ZAMCOPS to request one — we never make numbers up; the official one comes from the ISWC agency.</p>
+{% include "portal/_inline_form.html" with form=forms.iswc act="iswc" label="Record existing ISWC" %}
+{% if w.status == 'APPROVED' %}<form method="post">{% csrf_token %}<button name="_do" value="request_iswc">Request an ISWC</button></form>{% endif %}{% endif %}</div>
+
+{% if editable %}<form method="post">{% csrf_token %}<button name="_do" value="submit">Submit for review</button></form>{% endif %}
+{% endblock %}

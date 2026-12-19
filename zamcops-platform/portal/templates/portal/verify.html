@@ -1,0 +1,6 @@
+{% extends "portal/base.html" %}{% block title %}Verify{% endblock %}{% block content %}
+<div class="card" style="max-width:30rem;margin:auto"><h1>Card verification</h1>
+{% if not m %}<p><span class="pill bad">Not found</span></p><p>No ZAMCOPS member has the number {{ number }}.</p>
+{% else %}<p>{% if valid %}<span class="pill ok">Valid</span>{% else %}<span class="pill bad">Not current</span>{% endif %}</p>
+<h2>{{ m.legal_name }}</h2><p>{{ m.get_category_display }} · {{ m.member_number }}</p>
+<p class="muted">{% if valid %}Valid until {{ m.expires_on|date:"j F Y" }}.{% else %}This membership is not currently active.{% endif %}</p>{% endif %}</div>{% endblock %}

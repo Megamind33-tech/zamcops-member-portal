@@ -1,0 +1,2 @@
+{% extends "portal/base.html" %}{% block content %}<h1>Notifications</h1>
+{% for n in items %}<div class="card"><strong>{{ n.title }}</strong> <span class="muted">{{ n.created_at|date:"j M Y H:i" }}</span><p>{{ n.body }}</p></div>{% empty %}<p class="muted">Nothing yet.</p>{% endfor %}{% endblock %}

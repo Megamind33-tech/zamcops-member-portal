@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}{% block content %}<h1>{{ c.name }}</h1>
+<div class="grid g3"><div class="card"><div class="muted">Songs</div><div class="stat">{{ c.song_count }}</div></div>
+<div class="card"><div class="muted">Fee for {{ c.song_count }} songs</div><div class="stat">K{{ c.fee_total|floatformat:"-2" }}</div><div class="help">Next price step at {{ next_block_at|add:1 }} songs</div></div>
+<div class="card"><div class="muted">Still to pay</div><div class="stat">K{{ c.fee_outstanding|floatformat:"-2" }}</div></div></div>
+{% if c.fee_outstanding > 0 %}<form method="post">{% csrf_token %}<button name="_do" value="pay">Pay K{{ c.fee_outstanding|floatformat:"-2" }} and submit songs</button></form>{% elif c.song_count %}<p><span class="pill ok">Paid — songs are with the repertoire team</span></p>{% endif %}
+<div class="card"><h2 style="margin-top:0">Add songs from a spreadsheet</h2>
+<p><a href="{% url 'portal:catalogue_template' %}">Download the template (.csv)</a>. Fill one row per song; separate several names with “ | ”. Upload .csv or .xlsx.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "portal/_form.html" %}<button name="_do" value="import" class="alt">Upload and check</button></form>
+{% if result %}{% if result.errors %}<div class="msg error"><strong>{{ result.errors|length }} row(s) had problems</strong> and were not added.
+<a href="{% url 'portal:catalogue_errors' %}">Download the problem report</a><ul>{% for r, t, e in result.errors|slice:":8" %}<li>Row {{ r }}{% if t %} “{{ t }}”{% endif %}: {{ e }}</li>{% endfor %}</ul></div>{% endif %}{% endif %}</div>
+<div class="card table-wrap"><h2 style="margin-top:0">Songs</h2><table><tr><th>Ref</th><th>Title</th><th>Status</th></tr>
+{% for w in works %}<tr><td>{{ w.reference }}</td><td><a href="{% url 'portal:work' w.pk %}">{{ w.title }}</a></td><td>{{ w.get_status_display }}</td></tr>{% empty %}<tr><td colspan="3" class="muted">No songs yet.</td></tr>{% endfor %}</table></div>{% endblock %}

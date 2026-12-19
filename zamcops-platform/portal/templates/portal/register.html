@@ -1,0 +1,7 @@
+{% extends "portal/base.html" %}{% block title %}Join{% endblock %}{% block content %}
+<div class="card" style="max-width:34rem;margin:auto">
+<h1>Join as {% if category == 'COMPOSER' %}a composer{% elif category == 'AUTHOR' %}an author{% else %}a music publisher{% endif %}</h1>
+<p class="muted">Step 1 of 3 — create your account. Then complete your details and upload your documents (you can stop and continue later), then pay{% if fees %} the registration fee of <strong>K{{ fees.first|floatformat:"-2" }}</strong>{% endif %}.</p>
+<form method="post">{% csrf_token %}{% include "portal/_form.html" %}<p class="help"><a href="{% url 'portal:privacy' %}" target="_blank">Read the privacy notice</a></p><button type="submit">Create account</button></form>
+<p class="help">Already registered? <a href="{% url 'portal:login' %}">Sign in</a>.</p></div>
+{% endblock %}

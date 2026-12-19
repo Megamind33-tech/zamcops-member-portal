@@ -24,7 +24,7 @@ class UserAdmin(AuditedAdminMixin, DjangoUserAdmin):
 
     @admin.display(description="Roles")
     def roles(self, obj):
-        return ", ".join(obj.role_names) or "—"
+        return ", ".join(obj.role_names()) or "—"
 
     def has_module_permission(self, request):
         return request.user.is_superuser  # only super admins manage users and roles

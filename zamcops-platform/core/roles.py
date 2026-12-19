@@ -49,7 +49,6 @@ ROLE_PERMISSIONS = {
         "repertoire.iswcrecord": ["view", "add", "change"],
         "repertoire.iswcevent": ["view"],
         "repertoire.cataloguesubmission": ["view"],
-        "memberships.member": ["view"],
     },
     FINANCE_OFFICER: {
         "payments.payment": ["view"],
@@ -58,7 +57,6 @@ ROLE_PERMISSIONS = {
         "payments.receipt": ["view"],
         "payments.techfeeentry": ["view"],
         "memberships.tariff": ["view"],
-        "memberships.member": ["view"],
     },
 }
 
@@ -72,11 +70,23 @@ def _perms(spec):
 
 
 def sync_roles():
+    """Make each role's permissions exactly match ROLE_PERMISSIONS. Safe to run repeatedly.
+
+    Permissions for later apps are created by Django on *their* post_migrate turn, which comes
+    after ours, so create them here first; otherwise a fresh database gets empty roles."""
+    from django.apps import apps
+    from django.contrib.auth.management import create_permissions
+
+    for cfg in apps.get_app_configs():
+        create_permissions(cfg, verbosity=0)
     for role, spec in ROLE_PERMISSIONS.items():
         group, _ = Group.objects.get_or_create(name=role)
         perms = []
         for label, actions in spec.items():
             app, model = label.split(".")
             codenames = [f"{a}_{model}" for a in actions]
-            perms += list(Permission.objects.filter(content_type__app_label=app, codename__in=codenames))
+            found = list(Permission.objects.filter(content_type__app_label=app, content_type__model=model, codename__in=codenames))
+            if len(found) != len(codenames):
+                raise RuntimeError(f"Role {role}: permission(s) missing for {label} {actions}")
+            perms += found
         group.permissions.set(perms)

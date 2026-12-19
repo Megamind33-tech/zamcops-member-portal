@@ -1,0 +1,8 @@
+{% for f in form %}
+  {% if f.field.widget.input_type == 'checkbox' %}
+  <p><label style="font-weight:400"><input type="checkbox" name="{{ f.html_name }}" {% if f.value %}checked{% endif %}> {{ f.label }}</label>{{ f.errors }}</p>
+  {% else %}
+  <label for="{{ f.id_for_label }}">{{ f.label }}{% if not f.field.required %} <span class="muted" style="font-weight:400">(optional)</span>{% endif %}</label>
+  {{ f }}{% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}{{ f.errors }}
+  {% endif %}
+{% endfor %}{{ form.non_field_errors }}

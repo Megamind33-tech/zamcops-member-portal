@@ -1,0 +1,48 @@
+{% extends "portal/base.html" %}{% block title %}Dashboard{% endblock %}{% block content %}
+<h1>{{ m.display_name }}</h1>
+<p class="muted">{{ m.get_category_display }}{% if m.member_number %} · <span class="num">{{ m.member_number }}</span>{% endif %}</p>
+
+{% if m.status == 'DRAFT' %}
+<div class="card"><h2 style="margin-top:0">Finish your application</h2>
+  {% if missing %}<p>Still needed: {% for x in missing %}<span class="pill warn">{{ x|cut:"_at"|cut:"_"|title }}</span> {% endfor %}</p>{% endif %}
+  <a class="btn" href="{% url 'portal:application' %}">Continue application</a></div>
+{% elif m.status == 'PENDING_PAYMENT' %}
+<div class="card"><h2 style="margin-top:0">Payment needed</h2><p>Your application is complete. It goes to a ZAMCOPS officer once the fee is paid.</p>
+  {% if open_payment %}<a class="btn" href="{% url 'payments:pay' open_payment.reference %}">Pay K{{ open_payment.amount|floatformat:"-2" }}</a>{% else %}<a class="btn" href="{% url 'portal:application' %}">Review and pay</a>{% endif %}</div>
+{% elif m.status == 'SUBMITTED' %}
+<div class="card"><h2 style="margin-top:0">Under review</h2><p>We have your payment and application. A ZAMCOPS officer is checking your details. You will get a notification when it is decided.</p></div>
+{% elif m.status == 'REJECTED' %}
+<div class="card"><h2 style="margin-top:0">Application not approved</h2><p>{{ m.rejection_reason }}</p><p class="muted">Contact ZAMCOPS if you would like to discuss this.</p></div>
+{% elif m.status == 'SUSPENDED' %}
+<div class="card"><h2 style="margin-top:0">Membership suspended</h2><p>Please contact ZAMCOPS.</p></div>
+{% else %}
+<div class="grid g3">
+  <div class="card"><div class="muted">Membership</div><div class="stat">{% if phase == 'LAPSED' %}Lapsed{% elif phase == 'GRACE' %}Overdue{% elif phase == 'DUE_SOON' %}Renew soon{% else %}Active{% endif %}</div>
+    <div class="muted">Paid until {{ m.expires_on|date:"j F Y" }}</div>
+    {% if phase != 'ACTIVE' %}<a class="btn small" href="{% url 'portal:renew' %}">Renew now</a>{% endif %}</div>
+  <div class="card"><div class="muted">My works</div><div class="stat">{{ works|length }}{% if works|length >= 8 %}+{% endif %}</div>
+    <div class="muted">{{ work_counts.APPROVED|default:0 }} approved · {{ work_counts.SUBMITTED|default:0 }} in review · {{ work_counts.REJECTED|default:0 }} need changes</div></div>
+  <div class="card"><div class="muted">Membership card</div><a class="btn small" href="{% url 'portal:card' %}">View card</a></div>
+</div>
+{% if phase == 'LAPSED' or phase == 'GRACE' %}<div class="msg info">Your membership {% if phase == 'LAPSED' %}has lapsed{% else %}is past its renewal date{% endif %}. <a href="{% url 'portal:renew' %}">Renew</a> to keep registering works.</div>{% endif %}
+
+<h2>Works</h2>
+<div class="card table-wrap">{% if works %}<table><tr><th>Ref</th><th>Title</th><th>Status</th></tr>
+{% for w in works %}<tr><td>{{ w.reference }}</td><td><a href="{% url 'portal:work' w.pk %}">{{ w.title }}</a></td>
+<td><span class="pill {% if w.status == 'APPROVED' %}ok{% elif w.status == 'REJECTED' %}bad{% elif w.status == 'SUBMITTED' %}warn{% endif %}">{{ w.get_status_display }}</span>{% if w.status == 'REJECTED' %}<div class="help">{{ w.rejection_reason }}</div>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No works yet.</p>{% endif %}
+<a class="btn small" href="{% url 'portal:work_new' %}">Register a work</a> <a class="btn small alt" href="{% url 'portal:works' %}">All works</a></div>
+
+{% if m.category == 'PUBLISHER' %}<h2>Catalogues</h2><div class="card">
+{% for c in catalogues %}<p><a href="{% url 'portal:catalogue' c.pk %}">{{ c.name }}</a> — {{ c.song_count }} songs · {{ c.get_status_display }}</p>{% empty %}<p class="muted">No catalogues yet.</p>{% endfor %}
+<a class="btn small" href="{% url 'portal:catalogues' %}">Manage catalogues</a></div>{% endif %}
+
+{% if iswcs %}<h2>ISWC</h2><div class="card"><table><tr><th>Work</th><th>State</th><th>ISWC</th></tr>
+{% for w in iswcs %}<tr><td>{{ w.title }}</td><td>{{ w.iswc.get_state_display }}</td><td>{{ w.iswc.iswc|default:"—" }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endif %}
+
+<h2>Notifications</h2><div class="card">{% for n in notifications %}<p><strong>{{ n.title }}</strong> <span class="muted">{{ n.created_at|date:"j M" }}</span><br>{{ n.body }}</p>{% empty %}<p class="muted">Nothing yet.</p>{% endfor %}</div>
+<h2>Payments</h2><div class="card table-wrap">{% if payments %}<table><tr><th>Date</th><th>For</th><th>Amount</th><th>Status</th><th></th></tr>
+{% for p in payments %}<tr><td>{{ p.created_at|date:"j M Y" }}</td><td>{{ p.get_purpose_display }}</td><td>K{{ p.amount|floatformat:"-2" }}</td><td>{{ p.get_status_display }}</td>
+<td>{% if p.status == 'PENDING' %}<a href="{% url 'payments:pay' p.reference %}">Pay</a>{% elif p.receipt %}<a href="{% url 'payments:receipt' p.reference %}">Receipt</a>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No payments yet.</p>{% endif %}</div>
+{% endblock %}

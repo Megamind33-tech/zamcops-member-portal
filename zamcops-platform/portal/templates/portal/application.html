@@ -1,0 +1,21 @@
+{% extends "portal/base.html" %}{% block title %}Application{% endblock %}{% block content %}
+<ol class="steps"><li>1 Account</li><li class="on">2 Details &amp; documents</li><li>3 Pay</li><li>4 Review</li></ol>
+<h1>Your application — {{ m.get_category_display }}</h1>
+<p class="muted">Save at any point and come back later. When everything below is ticked, you can pay the registration fee (K{{ fee|floatformat:"-2" }}).</p>
+<div class="card"><h3>Checklist</h3>{% if missing %}<ul>{% for x in missing %}<li>{{ x|cut:"_at"|cut:"_"|title }}</li>{% endfor %}</ul>{% else %}<p>✔ Everything is in. Press “Save and pay”.</p>{% endif %}</div>
+
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+<h2 style="margin-top:0">Your details</h2>{% include "portal/_form.html" %}
+<button name="_do" value="save" class="alt">Save and continue later</button>
+<button name="_do" value="submit">Save and pay K{{ fee|floatformat:"-2" }}</button></form>
+
+{% if m.category == 'PUBLISHER' %}
+<div class="card"><h2 style="margin-top:0">Directors / authorised representatives</h2>
+{% for r in reps %}<p>{{ r.full_name }} — {{ r.position }}{% if r.is_authorised_signatory %} <span class="pill">signatory</span>{% endif %}</p>{% endfor %}
+<form method="post">{% csrf_token %}{% include "portal/_form.html" with form=rep_form %}<button name="_do" value="rep" class="alt">Add representative</button></form></div>{% endif %}
+
+<div class="card"><h2 style="margin-top:0">Documents</h2>
+<p class="help">{% if m.category == 'PUBLISHER' %}Upload your business registration (required). Agreements and mandates help us verify you.{% else %}Upload a clear photo or scan of your NRC or passport (required).{% endif %} PDF, JPG or PNG. Documents are private: only the ZAMCOPS officers who review applications can open them.</p>
+{% for d in docs %}<p>✔ {{ d.get_doc_type_display }} <span class="pill {% if d.review == 'VERIFIED' %}ok{% elif d.review == 'REJECTED' %}bad{% endif %}">{{ d.get_review_display }}</span> {{ d.description }}</p>{% endfor %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "portal/_form.html" with form=doc_form %}<button name="_do" value="doc" class="alt">Upload document</button></form></div>
+{% endblock %}

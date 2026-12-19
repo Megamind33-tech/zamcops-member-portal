@@ -1,0 +1,11 @@
+{% extends "portal/base.html" %}{% block title %}Sign in{% endblock %}{% block content %}
+<div class="card" style="max-width:26rem;margin:auto"><h1>Sign in</h1>
+<form method="post">{% csrf_token %}
+<label for="id_username">Email</label><input id="id_username" type="email" name="username" autocomplete="email" required autofocus>
+<label for="id_password">Password</label><input id="id_password" type="password" name="password" autocomplete="current-password" required>
+{{ form.non_field_errors }}
+<input type="hidden" name="next" value="{{ next }}">
+<button type="submit">Sign in</button></form>
+<p><a href="{% url 'portal:password_reset' %}">Forgot your password?</a></p>
+<p class="help">New here? <a href="{% url 'portal:home' %}">Choose a membership category</a>.</p></div>
+{% endblock %}

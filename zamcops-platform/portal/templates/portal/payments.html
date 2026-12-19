@@ -1,0 +1,5 @@
+{% extends "portal/base.html" %}{% block content %}<h1>Payments</h1><div class="card table-wrap">
+{% if payments %}<table><tr><th>Date</th><th>Reference</th><th>For</th><th>Amount</th><th>Status</th><th></th></tr>
+{% for p in payments %}<tr><td>{{ p.created_at|date:"j M Y" }}</td><td>{{ p.reference }}</td><td>{{ p.get_purpose_display }}</td><td>K{{ p.amount|floatformat:"-2" }}</td><td>{{ p.get_status_display }}{% if p.failure_reason %}<div class="help">{{ p.failure_reason }}</div>{% endif %}</td>
+<td>{% if p.status == 'PENDING' %}<a href="{% url 'payments:pay' p.reference %}">Pay</a>{% elif p.receipt %}<a href="{% url 'payments:receipt' p.reference %}">Receipt</a>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No payments yet.</p>{% endif %}</div>{% endblock %}

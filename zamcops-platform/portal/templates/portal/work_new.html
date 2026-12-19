@@ -1,0 +1,3 @@
+{% extends "portal/base.html" %}{% block content %}<div class="card" style="max-width:40rem"><h1>Register a work</h1>
+<p class="muted">Start with the basics. Next you add the creators, then who owns it.</p>
+<form method="post">{% csrf_token %}{% include "portal/_form.html" %}<button>Create and continue</button></form></div>{% endblock %}

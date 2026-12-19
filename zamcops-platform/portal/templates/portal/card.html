@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}{% block title %}Membership card{% endblock %}{% block content %}
+<h1>Membership card</h1>
+<div class="mcard"><div class="qr" aria-label="QR code to verify this card">{{ qr|safe }}</div>
+<div class="muted">ZAMCOPS · {{ m.get_category_display }}</div>
+<h2 style="margin:.3rem 0">{{ m.legal_name }}</h2>
+<div class="num">{{ m.member_number }}</div>
+<p class="muted" style="margin:.5rem 0 0">Member since {{ m.registered_on|date:"j M Y" }}<br>Valid until <strong>{{ m.expires_on|date:"j M Y" }}</strong></p>
+{% if phase == 'LAPSED' or phase == 'GRACE' %}<p><span class="pill bad">Renewal overdue</span></p>{% endif %}
+<div style="clear:both"></div></div>
+<p class="noprint"><button onclick="window.print()" class="alt">Print card</button></p>
+<p class="help">Anyone can scan the code to confirm the card is genuine. They see your name, category and whether it is current — nothing else.</p>
+{% endblock %}

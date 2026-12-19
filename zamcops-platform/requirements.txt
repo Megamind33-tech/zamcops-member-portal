@@ -1,0 +1,4 @@
+django-music-publisher==26.9.1
+openpyxl
+segno
+gunicorn

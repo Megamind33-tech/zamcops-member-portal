@@ -1,0 +1,4 @@
+{% extends "portal/base.html" %}{% block content %}<div class="card" style="max-width:32rem"><h1>Renew your membership</h1>
+<p>Your membership{% if m.expires_on %} {% if phase == 'LAPSED' or phase == 'GRACE' %}ended{% else %}runs{% endif %} on {{ m.expires_on|date:"j F Y" }}{% endif %}. Renewal is an annual fee{% if fee %} of <strong>K{{ fee|floatformat:"-2" }}</strong>{% endif %}.</p>
+<p class="help">Renewing before the date continues your current year; the new year starts when the old one ends.</p>
+<form method="post">{% csrf_token %}<button>Pay and renew</button></form></div>{% endblock %}

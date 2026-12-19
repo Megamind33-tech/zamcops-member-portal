@@ -1,0 +1,46 @@
+:root{--ink:#1c1b18;--muted:#6a665d;--paper:#faf8f4;--card:#fff;--line:#e4dfd4;--brand:#e8590c;--brand-d:#b94509;--green:#1f6f43;--red:#b3261e;--amber:#9a6700;font-size:17px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper);line-height:1.5}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.2;margin:0 0 .5rem}
+h1{font-size:1.8rem}h2{font-size:1.3rem;margin-top:1.6rem}h3{font-size:1.05rem}
+a{color:var(--brand-d)}
+.wrap{max-width:62rem;margin:0 auto;padding:0 1rem}
+header.top{background:var(--card);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.6rem 1rem}
+header.top img{height:42px;display:block}
+nav{display:flex;gap:.25rem 1rem;flex-wrap:wrap;margin-left:auto;font-size:.95rem}
+nav a{text-decoration:none;color:var(--ink);padding:.25rem 0;border-bottom:2px solid transparent}
+nav a:hover{border-color:var(--brand)}
+main{padding:1.5rem 0 3rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1rem 1.1rem;margin:0 0 1rem}
+.grid{display:grid;gap:1rem}.g2{grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}
+label{display:block;font-weight:600;margin:.8rem 0 .2rem;font-size:.95rem}
+input,select,textarea{width:100%;font:inherit;padding:.6rem .65rem;border:1px solid #bdb7a8;border-radius:4px;background:#fff}
+input[type=checkbox]{width:auto;margin-right:.5rem}
+input:focus,select:focus,textarea:focus,button:focus,a:focus{outline:3px solid #f6b78b;outline-offset:1px}
+.help{color:var(--muted);font-size:.85rem;margin:.15rem 0}
+.errorlist{color:var(--red);list-style:none;padding:0;margin:.2rem 0;font-size:.9rem}
+button,.btn{display:inline-block;font:inherit;font-weight:600;background:var(--brand);color:#fff;border:0;border-radius:4px;padding:.65rem 1.1rem;cursor:pointer;text-decoration:none;margin-top:.8rem}
+button:hover,.btn:hover{background:var(--brand-d)}
+.btn.alt,button.alt{background:#fff;color:var(--ink);border:1px solid #bdb7a8}
+.btn.small,button.small{padding:.3rem .65rem;font-size:.85rem;margin-top:0}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.table-wrap{overflow-x:auto}
+.pill{display:inline-block;font-size:.78rem;font-weight:600;padding:.1rem .55rem;border-radius:99px;background:#eee;color:#444}
+.pill.ok{background:#dff1e6;color:var(--green)}.pill.warn{background:#fdf0cf;color:var(--amber)}.pill.bad{background:#fbdedb;color:var(--red)}
+.msg{padding:.7rem 1rem;border-radius:4px;margin:0 0 1rem;border:1px solid var(--line);background:#fff}
+.msg.success{border-color:#9fd0b2;background:#eef8f1}.msg.error{border-color:#e9a8a2;background:#fdf0ef}.msg.info{border-color:#f0c9a8;background:#fff6ee}
+.hero{padding:2rem 0 1rem}.hero p{max-width:40rem;color:var(--muted);font-size:1.05rem}
+.price{font-size:1.7rem;font-family:Georgia,serif}
+.stat{font-size:1.6rem;font-family:Georgia,serif}
+.muted{color:var(--muted)}
+.mcard{background:linear-gradient(135deg,#fff 60%,#fdeee3);border:2px solid var(--brand);border-radius:12px;padding:1.2rem;max-width:26rem;position:relative}
+.mcard .qr{width:110px;height:110px;float:right;margin-left:1rem}.mcard .qr svg{width:100%;height:auto}
+.mcard .num{font-family:ui-monospace,monospace;font-size:1.1rem;letter-spacing:.05em}
+.steps{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 1rem;padding:0;list-style:none;font-size:.85rem}
+.steps li{padding:.2rem .6rem;border-radius:99px;background:#eee}.steps li.on{background:var(--brand);color:#fff}
+footer{border-top:1px solid var(--line);padding:1.2rem 0;color:var(--muted);font-size:.85rem}
+@media (max-width:30rem){:root{font-size:16px}nav{margin-left:0}}
+@media print{header.top,footer,nav,.noprint{display:none}body{background:#fff}}

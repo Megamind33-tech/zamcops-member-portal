@@ -1,0 +1,1 @@
+{% extends "portal/base.html" %}{% block content %}<div class="card" style="max-width:32rem;margin:auto"><h1>Complete your payment</h1><p>Amount: <strong>K{{ payment.amount|floatformat:"-2" }}</strong> · Reference {{ payment.reference }}</p><p>{{ init.instructions }}</p><a class="btn" href="{% url 'payments:status' payment.reference %}">I have paid — check</a></div>{% endblock %}
