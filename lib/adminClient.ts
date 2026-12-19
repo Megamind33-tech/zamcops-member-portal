@@ -169,6 +169,15 @@ function useAdminDataState() {
     [load]
   );
 
+  // Sets (or clears, with "") the date a member is paid up until.
+  const setMemberExpiry = useCallback(
+    async (id: string, expiresAt: string) => {
+      await mutate("/api/admin/members", { id, expiresAt }, "PATCH", "Could not save the paid-up date.");
+      await load();
+    },
+    [load]
+  );
+
   // Confirms a member's email on their behalf (code never arrived).
   const verifyMemberEmail = useCallback(
     async (id: string) => {
@@ -308,6 +317,7 @@ function useAdminDataState() {
     setLicenseRequestStatus,
     resetMemberPassword,
     verifyMemberEmail,
+    setMemberExpiry,
     setTicketStatus,
     sendNotice,
     logLicenseEnquiry,

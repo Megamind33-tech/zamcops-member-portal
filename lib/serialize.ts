@@ -18,6 +18,7 @@ import type {
   LicenseUsageType,
   SupportTicket,
   MembershipApplication,
+  MembershipRenewal,
 } from "@/types";
 import { parseThread } from "@/lib/support";
 import { normalizeWorkType } from "@/lib/works";
@@ -58,6 +59,7 @@ export function memberDTO(m: any): Member {
     notificationPrefs: m.notificationPrefs,
     membershipStatus: m.membershipStatus,
     joinedAt: iso(m.joinedAt),
+    membershipExpiresAt: m.membershipExpiresAt ? iso(m.membershipExpiresAt) : undefined,
     hasSignature: !!m.signature,
     emailVerified: !!m.emailVerifiedAt,
   };
@@ -339,5 +341,23 @@ export function supportTicketDTO(t: any): SupportTicket {
     }),
     createdAt,
     resolvedAt,
+  };
+}
+
+export function renewalDTO(r: any): MembershipRenewal {
+  return {
+    id: r.id,
+    ownerId: r.ownerId,
+    amount: r.amount,
+    currency: r.currency,
+    method: r.method,
+    reference: r.reference,
+    note: r.note || undefined,
+    status: r.status,
+    rejectionReason: r.rejectionReason || undefined,
+    periodStart: r.periodStart ? iso(r.periodStart) : undefined,
+    periodEnd: r.periodEnd ? iso(r.periodEnd) : undefined,
+    submittedAt: iso(r.submittedAt),
+    decidedAt: r.decidedAt ? iso(r.decidedAt) : undefined,
   };
 }

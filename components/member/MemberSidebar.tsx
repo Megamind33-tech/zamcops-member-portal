@@ -16,6 +16,7 @@ import {
   LifeBuoy,
   Settings,
   X,
+  CalendarClock,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { useApp } from "@/lib/store";
@@ -29,6 +30,7 @@ const nav = [
   { to: "/royalties", label: "Royalties", icon: Coins },
   { to: "/statements", label: "Statements", icon: ReceiptText },
   { to: "/application", label: "Membership", icon: ClipboardList },
+  { to: "/renewal", label: "Renew membership", icon: CalendarClock },
   { to: "/documents", label: "Documents", icon: FileText },
   { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/profile", label: "Profile", icon: User },

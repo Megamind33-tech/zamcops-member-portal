@@ -33,7 +33,7 @@ export default function AdminMemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const {
     members, singles, works, albums, uploads, memberDocuments,
-    setMemberStatus, attachDocument, removeDocument, resetMemberPassword, verifyMemberEmail, sendNotice, loading, reload,
+    setMemberStatus, attachDocument, removeDocument, resetMemberPassword, verifyMemberEmail, setMemberExpiry, sendNotice, loading, reload,
   } = useAdminData();
 
   const member = members.find((m) => m.id === id);
@@ -195,6 +195,23 @@ export default function AdminMemberDetailPage() {
             <Row label="Account" value={member.bankAccount} />
             <Row label="Mobile money" value={member.mobileMoneyNumber} />
             <Row label="Joined" value={formatDate(member.joinedAt)} />
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-zam-muted">Paid up until</span>
+              <span className="inline-flex flex-wrap items-center justify-end gap-2 text-right font-medium text-zam-ink">
+                <span>{member.membershipExpiresAt ? formatDate(member.membershipExpiresAt) : "Not recorded"}</span>
+                <input
+                  type="date"
+                  aria-label="Set paid-up date"
+                  defaultValue={member.membershipExpiresAt?.slice(0, 10) ?? ""}
+                  onBlur={async (e) => {
+                    if (e.target.value === (member.membershipExpiresAt?.slice(0, 10) ?? "")) return;
+                    setBusy(true);
+                    try { await setMemberExpiry(member.id, e.target.value); } finally { setBusy(false); }
+                  }}
+                  className="rounded-lg border border-zam-line px-2 py-1 text-xs"
+                />
+              </span>
+            </div>
           </Group>
           <Group icon={<Users size={14} />} title="Next of kin">
             <Row label="Name" value={member.nextOfKinName} />

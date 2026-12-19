@@ -21,6 +21,8 @@
 // naming ten works rather than ten letters.
 
 import { prisma } from "@/lib/db";
+import { getRenewalSettings } from "@/lib/renewal";
+import { addMonths } from "@/lib/renewalShared";
 import {
   generateApplicationFormPdf,
   generateDeedPdf,
@@ -265,7 +267,12 @@ export async function issueOnWorkApproval(workId: string): Promise<WorkApprovalR
       },
     });
     await issueMemberDocuments(member.id);
-    await prisma.member.update({ where: { id: member.id }, data: { membershipStatus: "Active" } });
+    // Admission starts the member's first year.
+    const { termMonths } = await getRenewalSettings();
+    await prisma.member.update({
+      where: { id: member.id },
+      data: { membershipStatus: "Active", membershipExpiresAt: addMonths(new Date(), termMonths) },
+    });
     documents.push(...MEMBERSHIP_DOC_TYPES);
   }
 

@@ -24,6 +24,7 @@ const MEMBER_PATHS = [
   "/support",
   "/settings",
   "/licensing",
+  "/renewal",
 ];
 
 async function sessionRole(req: NextRequest): Promise<string | null> {
@@ -84,5 +85,6 @@ export const config = {
     "/support/:path*",
     "/settings/:path*",
     "/licensing/:path*",
+    "/renewal/:path*",
   ],
 };

@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 // Ownership is enforced here: an id that does not belong to the member is ignored,
 // so one member cannot claim — or expose to staff under their own work — another's file.
 
-export type UploadSubject = "work" | "album" | "single";
+export type UploadSubject = "work" | "album" | "single" | "renewal";
 
 export interface UploadLink {
   id: unknown; // as sent by the browser: anything, so it is validated

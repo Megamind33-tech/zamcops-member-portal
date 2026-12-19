@@ -9,10 +9,12 @@ import { MemberSidebar } from "@/components/member/MemberSidebar";
 import { MemberTopbar } from "@/components/member/MemberTopbar";
 import { MemberBottomBar } from "@/components/member/MemberBottomBar";
 import { InstallAppBanner } from "@/components/member/InstallApp";
+import { RenewalBanner } from "@/components/member/RenewalBanner";
 
 const titles: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/application": "Membership Application",
+  "/renewal": "Membership renewal",
   "/documents": "Documents",
   "/works": "My catalogue",
   "/submit": "Register a work",
@@ -70,6 +72,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
             </Link>
           </div>
         )}
+        <RenewalBanner status={currentMember.membershipStatus} />
         <InstallAppBanner />
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 pt-6 lg:px-8 lg:pb-10">{children}</main>
         <MemberBottomBar />

@@ -88,6 +88,7 @@ export interface Member {
   // Membership
   membershipStatus: MembershipStatus;
   joinedAt: string;
+  membershipExpiresAt?: string; // paid up until (ISO); absent when not recorded
   hasSignature?: boolean; // a reusable signature image is stored on file
   emailVerified?: boolean; // email confirmed via OTP
   password?: string; // demo-only, never do this in production
@@ -402,4 +403,22 @@ export interface AdminReviewItem {
   submittedBy: string;
   submittedAt: string;
   status: ReviewStatus | UploadStatus | MembershipStatus;
+}
+
+export type RenewalStatus = "Submitted" | "Approved" | "Rejected";
+
+export interface MembershipRenewal {
+  id: string;
+  ownerId: string;
+  amount: number;
+  currency: string;
+  method: string;
+  reference: string;
+  note?: string;
+  status: RenewalStatus;
+  rejectionReason?: string;
+  periodStart?: string;
+  periodEnd?: string;
+  submittedAt: string;
+  decidedAt?: string;
 }

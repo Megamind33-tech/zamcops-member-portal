@@ -3,6 +3,8 @@ import { requireAdmin } from "@/lib/auth";
 import { json, bad } from "@/lib/server";
 import { memberDTO } from "@/lib/serialize";
 import { notifyMember } from "@/lib/notify";
+import { getRenewalSettings } from "@/lib/renewal";
+import { addMonths } from "@/lib/renewalShared";
 import { logAudit } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -59,12 +61,33 @@ export async function PATCH(req: Request) {
     return json({ member: memberDTO(member) });
   }
 
+  // Staff correct a member's "paid up until" date — for members who pre-date
+  // renewals, or whose payment was taken at the office. Empty clears it.
+  if (id && "expiresAt" in b) {
+    let when: Date | null = null;
+    if (b.expiresAt) {
+      when = new Date(`${String(b.expiresAt).slice(0, 10)}T23:59:59.000Z`);
+      if (Number.isNaN(when.getTime())) return bad("Enter a valid date.");
+    }
+    const m = await prisma.member.update({ where: { id }, data: { membershipExpiresAt: when, renewalRemindedAt: null } });
+    await logAudit(session.sub, "member.expiry", {
+      targetType: "Member",
+      targetId: id,
+      summary: `Paid-up date for ${m.fullName} (${m.memberNumber}) set to ${when ? when.toISOString().slice(0, 10) : "none"}`,
+    });
+    return json({ member: memberDTO(m) });
+  }
+
   if (!id || !STATUSES.includes(status)) return bad("Invalid member status payload.");
 
-  const member = await prisma.member.update({
-    where: { id },
-    data: { membershipStatus: status },
-  });
+  // Making a member Active starts (or restarts) their year when none is running —
+  // otherwise a reactivated lapsed member would lapse again on the next sweep.
+  const before = await prisma.member.findUnique({ where: { id }, select: { membershipExpiresAt: true } });
+  const data: { membershipStatus: string; membershipExpiresAt?: Date } = { membershipStatus: status };
+  if (status === "Active" && (!before?.membershipExpiresAt || before.membershipExpiresAt.getTime() < Date.now())) {
+    data.membershipExpiresAt = addMonths(new Date(), (await getRenewalSettings()).termMonths);
+  }
+  const member = await prisma.member.update({ where: { id }, data });
 
   const notice = NOTICE[status];
   if (notice) {

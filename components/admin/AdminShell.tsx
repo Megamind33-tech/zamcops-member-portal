@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
+import { CalendarClock,
   LayoutDashboard,
   Users,
   Contact,
@@ -135,6 +135,7 @@ const sections = [
     items: [
       { href: "/admin/members", label: "Member Applications", icon: Users },
       { href: "/admin/directory", label: "All Members", icon: Contact },
+      { href: "/admin/renewals", label: "Renewals", icon: CalendarClock },
       { href: "/admin/songs", label: "Song Submissions", icon: Music2 },
       { href: "/admin/albums", label: "Album Submissions", icon: Disc3 },
       { href: "/admin/files", label: "Uploaded Files", icon: FolderOpen },

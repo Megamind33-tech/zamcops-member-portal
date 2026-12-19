@@ -129,6 +129,10 @@ model Member {
 
   membershipStatus String   @default("Pending")
   joinedAt         DateTime @default(now())
+  // Annual membership: paid up until this moment. Null on members who pre-date
+  // renewals (their expiry is "not recorded" until staff set it or they renew).
+  membershipExpiresAt DateTime?
+  renewalRemindedAt   DateTime? // last "renewal due" notice, so reminders are not sent daily
 
   // Email verification (OTP sent via Resend at registration).
   emailVerifiedAt DateTime?
@@ -149,6 +153,7 @@ model Member {
   documents           MemberDocument[]
   supportTickets      SupportTicket[]
   application         MembershipApplication?
+  renewals            MembershipRenewal[]
   rightHolder         RightHolder?
 }
 
@@ -1057,4 +1062,29 @@ model UsageMatchHistory {
   createdAt DateTime @default(now())
 
   @@unique([sourceId, key])
+}
+
+// One year's renewal of membership. The member pays ZAMCOPS outside the portal
+// (mobile money, bank, or at the office) and lodges the reference and, ideally, a
+// proof of payment; staff confirm it and the membership is extended. The proof is
+// an UploadFile linked by id (subjectType "renewal", slot "proof").
+model MembershipRenewal {
+  id              String    @id @default(cuid())
+  owner           Member    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId         String
+  amount          Float     @default(0)
+  currency        String    @default("ZMW")
+  method          String    @default("") // Mobile money | Bank deposit | Paid at ZAMCOPS office
+  reference       String    @default("") // transaction / receipt number
+  note            String    @default("")
+  status          String    @default("Submitted") // Submitted | Approved | Rejected
+  rejectionReason String    @default("")
+  periodStart     DateTime? // set on approval: the year this renewal covers
+  periodEnd       DateTime?
+  submittedAt     DateTime  @default(now())
+  decidedAt       DateTime?
+  decidedBy       String    @default("") // staff account id
+
+  @@index([ownerId])
+  @@index([status])
 }
