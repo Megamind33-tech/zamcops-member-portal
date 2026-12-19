@@ -275,3 +275,15 @@ class StaffFileAPITests(TestCase):
         for role, spec in ROLE_PERMISSIONS.items():
             g = Group.objects.get(name=role)
             self.assertEqual(g.permissions.count(), sum(len(a) for a in spec.values()), role)
+
+
+class RightsAPITests(TestCase):
+    def test_my_rights_marks_own_share_and_is_scoped(self):
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        other = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        c, co = client_for(m.user), client_for(other.user)
+        w = c.post(f"{API}/works/", {"title": "Mine"}, format="json").data
+        c.post(f"{API}/works/{w['id']}/claims/", {"holder": m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "100"}, format="json")
+        r = c.get(f"{API}/me/rights/").data
+        self.assertEqual((len(r), r[0]["ownership"], r[0]["claims"][0]["mine"]), (1, "complete", True))
+        self.assertEqual(co.get(f"{API}/me/rights/").data, [])

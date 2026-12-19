@@ -1,39 +1,11 @@
-export function formatDate(value: string | null): string {
-  if (!value) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(value));
-}
+export const kwacha = (v: string | number, currency = "ZMW") =>
+  `${currency === "ZMW" ? "K" : currency + " "}${Number(v).toLocaleString("en-ZM", { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+export const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+export const dateTime = (v?: string | null) => (v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 
-export function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-export function formatDuration(seconds: number | null): string {
-  if (!seconds) return "—";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-export function formatMoney(amount: string | null, currency = "USD"): string {
-  if (!amount) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-  }).format(Number(amount));
-}
-
-export function titleCase(value: string): string {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+const TONE: Record<string, string> = {
+  ACTIVE: "green", APPROVED: "green", SUCCEEDED: "green", VERIFIED: "green", complete: "green", EXISTING: "green", ASSIGNED: "green",
+  SUBMITTED: "blue", PENDING: "gold", PENDING_PAYMENT: "gold", DRAFT: "", incomplete: "gold", DUE_SOON: "gold", GRACE: "copper",
+  REJECTED: "red", FAILED: "red", LAPSED: "red", SUSPENDED: "red", conflict: "red", disputed: "red", CANCELLED: "", REFUNDED: "blue",
+};
+export const tone = (s: string) => TONE[s] ?? "";

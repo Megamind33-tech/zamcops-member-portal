@@ -235,6 +235,23 @@ def dashboard(request):
     })
 
 
+@api_view(["GET"])
+@permission_classes([IsActiveMember])
+def my_rights(request):
+    """Current rights claims across the member's works, with the member's own share marked."""
+    m = _member(request)
+    me = svc.party_for_member(m)
+    out = []
+    for w in m.submitted_works.select_related("iswc").prefetch_related("claims__holder"):
+        claims = [c for c in w.claims.all() if c.is_current]
+        out.append({"id": w.id, "reference": w.reference, "title": w.title, "status": w.status, "status_label": w.get_status_display(),
+                    "ownership": svc.reconcile(w)["status"],
+                    "claims": [{"id": c.id, "holder": c.holder.name, "mine": c.holder_id == me.id, "kind": c.kind, "kind_label": c.get_kind_display(),
+                                "rights_category": c.get_rights_category_display(), "territory": c.territory, "percentage": str(c.percentage),
+                                "verification": c.verification, "conflict": c.conflict} for c in claims]})
+    return Response(out)
+
+
 # ------------------------------------------------------------------ payments
 def payment_dict(p: Payment) -> dict:
     return {"reference": p.reference, "purpose": p.purpose, "purpose_label": p.get_purpose_display(), "amount": str(p.amount),

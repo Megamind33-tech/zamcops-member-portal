@@ -1,0 +1,55 @@
+"use client";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { tone } from "@/lib/format";
+
+export function PageHead({ eyebrow, title, lead, actions }: { eyebrow?: string; title: string; lead?: string; actions?: ReactNode }) {
+  return (
+    <header className="page-head">
+      <div>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+        <h1>{title}</h1>
+        {lead && <p>{lead}</p>}
+      </div>
+      {actions && <div className="row">{actions}</div>}
+    </header>
+  );
+}
+
+export const Badge = ({ status, label }: { status: string; label?: string }) => (
+  <span className={`badge ${tone(status)}`}>{label ?? status.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</span>
+);
+
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="card empty">
+      <h3>{title}</h3>
+      {children && <p style={{ margin: "0 auto 14px", maxWidth: 46 + "ch" }}>{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+export function Field({ label, hint, error, children, htmlFor }: { label: string; hint?: string; error?: string; children: ReactNode; htmlFor: string }) {
+  return (
+    <div className="field">
+      <label htmlFor={htmlFor}>{label}</label>
+      {children}
+      {hint && !error && <span className="hint">{hint}</span>}
+      {error && <span className="err" role="alert">{error}</span>}
+    </div>
+  );
+}
+
+export const Alert = ({ kind = "", children }: { kind?: "" | "red" | "green"; children: ReactNode }) => (
+  <div className={`callout ${kind}`} role={kind === "red" ? "alert" : "status"}>{children}</div>
+);
+
+export const LinkBtn = ({ href, children, kind = "" }: { href: string; children: ReactNode; kind?: string }) => (
+  <Link href={href} className={`btn ${kind}`}>{children}</Link>
+);
+
+export const Loading = () => <p className="muted" aria-live="polite">Loading…</p>;
+export const LoadError = ({ message, retry }: { message: string; retry?: () => void }) => (
+  <Alert kind="red">{message} {retry && <button className="btn small ghost" onClick={retry}>Try again</button>}</Alert>
+);

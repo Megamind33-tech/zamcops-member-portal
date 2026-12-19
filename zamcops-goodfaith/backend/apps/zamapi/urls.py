@@ -15,6 +15,7 @@ urlpatterns = [
     path("me/renew/", v.renew),
     path("me/certificate.pdf", v.certificate),
     path("me/notifications/", v.my_notifications),
+    path("me/rights/", v.my_rights),
     path("payments/", v.payments_list),
     path("payments/webhook/", v.payment_webhook),
     path("payments/<str:reference>/", v.payment_detail),

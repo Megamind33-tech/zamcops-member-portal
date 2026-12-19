@@ -1,71 +1,50 @@
 "use client";
-
-import Image from "next/image";
 import Link from "next/link";
-import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { AuthFrame } from "@/components/AuthFrame";
+import { Alert, Field } from "@/components/ui";
+import { SessionProvider, useSession } from "@/lib/session";
 
-import { InstallSignIn } from "@/components/InstallSignIn";
-import { AuthProvider } from "@/lib/auth";
+function Form() {
+  const { login } = useSession();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-const display = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-install-display",
-});
-
-const sans = Manrope({
-  subsets: ["latin"],
-  variable: "--font-install-sans",
-});
-
-function LoginShell() {
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await login(email, password);
+      router.replace("/home");
+    } catch (err) {
+      setError(err instanceof Error && err.message !== "Bad Request" ? err.message : "Email or password is incorrect.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <div className={`${display.variable} ${sans.variable} install-home`}>
-      <section className="install-stage install-stage--login">
-        <div className="install-stage__atmosphere" aria-hidden>
-          <span className="install-orb install-orb--a" />
-          <span className="install-orb install-orb--b" />
-          <span className="install-stage__sparkles" />
-        </div>
-
-        <div className="install-stage__logo animate-logo" aria-hidden>
-          <Image
-            src="/brand/goodfaith-logo.png"
-            alt=""
-            width={1024}
-            height={1024}
-            priority
-            className="install-stage__logo-img"
-          />
-        </div>
-
-        <div className="install-stage__content install-stage__content--login">
-          <header className="install-stage__copy animate-rise">
-            <Link href="/" className="install-back">
-              ← Home
-            </Link>
-            <p className="install-brand">Good Faith</p>
-            <h1 className="install-title animate-rise animate-rise-delay-1">
-              Record Management
-            </h1>
-            <p className="install-lead animate-rise animate-rise-delay-2">
-              Sign in to your self-hosted label portal.
-            </p>
-          </header>
-
-          <div className="install-stage__panel animate-rise animate-rise-delay-2">
-            <InstallSignIn />
-          </div>
-        </div>
-      </section>
-    </div>
+    <form onSubmit={submit} noValidate>
+      <h2 style={{ fontSize: 28, margin: "0 0 4px" }}>Sign in</h2>
+      <p className="muted" style={{ marginTop: 0 }}>Use the email you registered with.</p>
+      {error && <Alert kind="red">{error}</Alert>}
+      <div style={{ height: 14 }} />
+      <Field label="Email" htmlFor="email"><input id="email" className="input" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+      <Field label="Password" htmlFor="pw"><input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+      <button className="btn copper" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Sign in"}</button>
+      <p className="muted small" style={{ marginTop: 18 }}>New to ZAMCOPS? <Link href="/register"><b>Register as a member</b></Link></p>
+    </form>
   );
 }
 
 export default function LoginPage() {
   return (
-    <AuthProvider>
-      <LoginShell />
-    </AuthProvider>
+    <SessionProvider>
+      <AuthFrame title="Your music, on the record."><Form /></AuthFrame>
+    </SessionProvider>
   );
 }
