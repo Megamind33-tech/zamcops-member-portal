@@ -143,6 +143,8 @@ class WorkAPITests(TestCase):
         r = self.c.post(f"{u}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "60"}, format="json").data
         self.assertEqual(r["ownership"]["status"], "complete")
         self.assertFalse([c for c in r["contributions"] if c["name"] == "Mutale Lyric"][0]["is_member"])
+        self.assertEqual(self.c.post(f"{u}/submit/").status_code, 409)  # studio receipt is required
+        self.c.post(f"{u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         self.assertEqual(self.c.post(f"{u}/submit/").data["status"], "SUBMITTED")
         # locked after submission
         self.assertEqual(self.c.post(f"{u}/contributions/", {"name": "Late", "role": "AUTHOR"}, format="json").status_code, 409)
@@ -287,3 +289,181 @@ class RightsAPITests(TestCase):
         r = c.get(f"{API}/me/rights/").data
         self.assertEqual((len(r), r[0]["ownership"], r[0]["claims"][0]["mine"]), (1, "complete", True))
         self.assertEqual(co.get(f"{API}/me/rights/").data, [])
+
+
+
+def png(w=900, h=600):
+    from io import BytesIO
+
+    from PIL import Image
+
+    b = BytesIO()
+    Image.new("RGB", (w, h), (170, 80, 30)).save(b, "PNG")
+    return b.getvalue()
+
+
+class CoWriterTests(TestCase):
+    def setUp(self):
+        self.me = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.mumba = activate(make_member("AUTHOR", Member.Status.DRAFT))
+        self.mumba.legal_name, self.mumba.national_id_type, self.mumba.national_id_number = "Mumba Chanda", "NRC", "445566/10/1"
+        self.mumba.save()
+        self.c, self.cm = client_for(self.me.user), client_for(self.mumba.user)
+        self.w = self.c.post(f"{API}/works/", {"title": "Featuring Mumba"}, format="json").data
+        self.u = f"{API}/works/{self.w['id']}"
+
+    def test_search_by_name_and_by_nrc_finds_members_only(self):
+        r = self.c.get(f"{API}/members/search/", {"q": "mumba chan"}).data
+        self.assertEqual([x["name"] for x in r["results"]], ["Mumba Chanda"])
+        self.assertEqual(set(r["results"][0]), {"party_id", "name", "stage_name", "category", "category_label", "member_number"})  # no NRC/phone/email
+        r = self.c.get(f"{API}/members/search/", {"q": "445566/10/1"}).data
+        self.assertEqual((r["kind"], len(r["results"])), ("nrc", 1))
+        self.assertEqual(self.c.get(f"{API}/members/search/", {"q": "999999/10/1"}).data["results"], [])  # a miss reveals nothing
+        self.assertEqual(self.c.get(f"{API}/members/search/", {"q": "mw"}).data["results"], [])  # too short
+        self.assertNotIn(self.me.legal_name, [x["name"] for x in self.c.get(f"{API}/members/search/", {"q": self.me.legal_name}).data["results"]])  # not yourself
+        self.assertTrue(AuditLog.objects.filter(action="member.nrc_lookup").exists())
+
+    def test_non_active_members_are_not_searchable(self):
+        self.mumba.status = "SUSPENDED"
+        self.mumba.save()
+        self.assertEqual(self.c.get(f"{API}/members/search/", {"q": "Mumba Chanda"}).data["results"], [])
+        self.assertEqual(self.c.get(f"{API}/members/search/", {"q": "445566/10/1"}).data["results"], [])
+
+    def test_nrc_lookup_is_rate_limited(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        codes = [self.c.get(f"{API}/members/search/", {"q": f"{100000 + i}/10/1"}).status_code for i in range(17)]
+        self.assertEqual(codes.count(429), 2)
+
+    def test_credit_a_member_with_share_then_they_confirm_without_any_letter_or_nrc(self):
+        mine = svc_party(self.me)
+        r = self.c.post(f"{self.u}/collaborators/", {"party_id": mine, "role": "COMPOSER", "percentage": 60}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        pid = self.c.get(f"{API}/members/search/", {"q": "445566/10/1"}).data["results"][0]["party_id"]
+        r = self.c.post(f"{self.u}/collaborators/", {"party_id": pid, "role": "AUTHOR", "percentage": 40}, format="json")
+        self.assertIsNone(r.data["advice"])
+        d = r.data
+        self.assertEqual(d["ownership"]["status"], "complete")
+        self.assertEqual({x["name"]: x["share"] for x in d["contributions"]}, {self.me.legal_name: "60.00", "Mumba Chanda": "40.00"})
+        self.assertTrue(next(x for x in d["contributions"] if x["name"] == "Mumba Chanda")["is_member"])
+        # Mumba sees nothing until the work is submitted
+        self.assertEqual(self.cm.get(f"{API}/me/collaborations/").data, [])
+        self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 200)
+        self.assertTrue(self.mumba.user.zam_notifications.filter(title="You were listed on a work").exists())
+        req = self.cm.get(f"{API}/me/collaborations/").data
+        self.assertEqual((len(req), req[0]["share"], req[0]["needs_match"], req[0]["confirmation"]), (1, "40.00", False, "PENDING"))
+        self.assertEqual(self.cm.get(f"{API}/me/dashboard/").data["credit_requests"], 1)
+        self.assertEqual(self.cm.post(f"{API}/me/collaborations/{req[0]['id']}/respond/", {"action": "confirm"}, format="json").status_code, 200)
+        self.assertEqual(self.cm.get(f"{API}/me/collaborations/").data[0]["confirmation"], "CONFIRMED")
+        self.assertEqual(self.cm.get(f"{API}/me/dashboard/").data["credit_requests"], 0)
+        # the submitter sees the confirmation
+        self.assertEqual(next(x for x in self.c.get(f"{self.u}/").data["contributions"] if x["name"] == "Mumba Chanda")["confirmation"], "CONFIRMED")
+
+    def test_dispute_flags_the_claim_and_blocks_approval(self):
+        from apps.repertoire import services as svc
+
+        mine, pid = svc_party(self.me), svc_party(self.mumba)
+        self.c.post(f"{self.u}/collaborators/", {"party_id": mine, "role": "COMPOSER", "percentage": 50}, format="json")
+        self.c.post(f"{self.u}/collaborators/", {"party_id": pid, "role": "AUTHOR", "percentage": 50}, format="json")
+        self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        self.c.post(f"{self.u}/submit/")
+        cid = self.cm.get(f"{API}/me/collaborations/").data[0]["id"]
+        self.assertEqual(self.cm.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "dispute"}, format="json").status_code, 409)  # needs a reason
+        self.assertEqual(self.cm.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "dispute", "note": "I wrote none of this"}, format="json").status_code, 200)
+        with self.assertRaises(svc.RepertoireError):
+            svc.approve_work(Work.objects.get(pk=self.w["id"]), make_super("o@example.zm"))
+
+    def test_only_the_named_person_can_respond(self):
+        mine = svc_party(self.me)
+        other = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.c.post(f"{self.u}/collaborators/", {"party_id": svc_party(self.mumba), "role": "AUTHOR", "percentage": 100}, format="json")
+        self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        self.c.post(f"{self.u}/submit/")
+        cid = self.cm.get(f"{API}/me/collaborations/").data[0]["id"]
+        self.assertEqual(client_for(other.user).post(f"{API}/me/collaborations/{cid}/respond/", {"action": "confirm"}, format="json").status_code, 409)
+        self.assertEqual(mine and self.c.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "confirm"}, format="json").status_code, 409)  # not even the submitter
+
+    def test_non_member_cowriter_gets_invite_advice_and_can_claim_after_registering(self):
+        r = self.c.post(f"{self.u}/collaborators/", {"name": "Bwalya Kasonde", "role": "AUTHOR", "percentage": 30}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertIn("Register as a member", r.data["advice"]["message"])
+        self.assertIn("wa.me", r.data["advice"]["whatsapp"])
+        self.assertFalse(next(x for x in r.data["contributions"] if x["name"] == "Bwalya Kasonde")["is_member"])
+        self.c.post(f"{self.u}/collaborators/", {"party_id": svc_party(self.me), "role": "COMPOSER", "percentage": 70}, format="json")
+        self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        self.c.post(f"{self.u}/submit/")
+        # Bwalya registers later with the same name and is approved
+        b = make_member("AUTHOR", Member.Status.DRAFT)
+        b.legal_name = "Kasonde Bwalya"  # word order differs on purpose
+        b.save()
+        activate(b)
+        cb = client_for(b.user)
+        req = cb.get(f"{API}/me/collaborations/").data
+        self.assertEqual((len(req), req[0]["needs_match"], req[0]["share"]), (1, True, "30.00"))
+        self.assertEqual(cb.post(f"{API}/me/collaborations/{req[0]['id']}/respond/", {"action": "confirm"}, format="json").status_code, 200)
+        after = cb.get(f"{API}/me/collaborations/").data[0]
+        self.assertEqual((after["needs_match"], after["confirmation"], after["share"]), (False, "CONFIRMED", "30.00"))  # credit moved onto their own record
+        rights = cb.get(f"{API}/me/rights/").data
+        self.assertEqual(rights, [])  # rights list is for their own submitted works
+
+    def test_cannot_credit_a_suspended_member_or_bad_input(self):
+        self.mumba.status = "SUSPENDED"
+        self.mumba.save()
+        self.assertEqual(self.c.post(f"{self.u}/collaborators/", {"party_id": svc_party(self.mumba), "role": "AUTHOR", "percentage": 10}, format="json").status_code, 400)
+        for body in ({"name": "Ab", "role": "AUTHOR", "percentage": 10}, {"name": "Valid Name", "role": "NOPE", "percentage": 10},
+                     {"name": "Valid Name", "role": "AUTHOR", "percentage": 0}, {"name": "Valid Name", "role": "AUTHOR", "percentage": "x"}, {"name": "Valid Name", "role": "AUTHOR", "percentage": 101}):
+            self.assertEqual(self.c.post(f"{self.u}/collaborators/", body, format="json").status_code, 400, body)
+
+    def test_re_adding_the_same_person_replaces_not_duplicates(self):
+        for pct in (30, 55):
+            self.c.post(f"{self.u}/collaborators/", {"name": "Bwalya Kasonde", "role": "AUTHOR", "percentage": pct}, format="json")
+        d = self.c.get(f"{self.u}/").data
+        self.assertEqual([x["share"] for x in d["contributions"] if x["name"] == "Bwalya Kasonde"], ["55.00"])
+
+    def test_remove_collaborator_also_removes_their_share(self):
+        d = self.c.post(f"{self.u}/collaborators/", {"name": "Bwalya Kasonde", "role": "AUTHOR", "percentage": 30}, format="json").data
+        cid = next(x["id"] for x in d["contributions"] if x["name"] == "Bwalya Kasonde")
+        d = self.c.delete(f"{self.u}/collaborators/{cid}/").data
+        self.assertNotIn("Bwalya Kasonde", [x["name"] for x in d["contributions"]])
+        self.assertEqual(d["claims"], [])
+
+
+class ArtworkTests(TestCase):
+    def setUp(self):
+        self.m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.c = client_for(self.m.user)
+        self.w = self.c.post(f"{API}/works/", {"title": "Cover"}, format="json").data
+        self.u = f"{API}/works/{self.w['id']}/artwork/"
+
+    def test_upload_makes_a_480px_jpeg_thumbnail_and_is_private(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        r = self.c.post(self.u, {"file": SimpleUploadedFile("cover.png", png())}, format="multipart")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data["has_artwork"])
+        g = self.c.get(self.u)
+        self.assertEqual((g.status_code, g["Content-Type"]), (200, "image/jpeg"))
+        self.assertEqual(Image.open(BytesIO(b"".join(g.streaming_content))).size, (480, 480))
+        other = client_for(activate(make_member("COMPOSER", Member.Status.DRAFT)).user)
+        self.assertEqual(other.get(self.u).status_code, 404)
+        self.assertIn(APIClient().get(self.u).status_code, (401, 403))
+
+    def test_rejects_fake_or_unreadable_images(self):
+        self.assertEqual(self.c.post(self.u, {"file": SimpleUploadedFile("x.png", b"not an image at all")}, format="multipart").status_code, 400)
+        self.assertEqual(self.c.post(self.u, {"file": SimpleUploadedFile("x.exe", b"MZ")}, format="multipart").status_code, 400)
+        self.assertEqual(self.c.post(self.u, {}, format="multipart").status_code, 400)
+
+    def test_remove_artwork(self):
+        self.c.post(self.u, {"file": SimpleUploadedFile("cover.png", png())}, format="multipart")
+        self.assertFalse(self.c.delete(self.u).data["has_artwork"])
+        self.assertEqual(self.c.get(self.u).status_code, 404)
+
+
+def svc_party(member):
+    from apps.repertoire import services as svc
+
+    return svc.party_for_member(member).id

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
+import { Cover } from "@/components/Cover";
 import { Badge, Empty, LinkBtn, Loading, LoadError, PageHead } from "@/components/ui";
-import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Work } from "@/lib/types";
 
@@ -29,20 +29,16 @@ function List() {
           {status || q ? "Try a different filter or search." : "Registered works appear here once you save them."}
         </Empty>
       ) : (
-        <table className="table card" style={{ padding: 8 }}>
-          <thead><tr><th>Title</th><th>Reference</th><th>Status</th><th>ISWC</th><th>Added</th></tr></thead>
-          <tbody>
-            {data.map((w) => (
-              <tr key={w.id}>
-                <td data-label="Title"><Link className="rowlink" href={`/works/${w.id}`}>{w.title}</Link></td>
-                <td data-label="Reference" className="num">{w.reference}</td>
-                <td data-label="Status"><Badge status={w.status} label={w.status_label} /></td>
-                <td data-label="ISWC" className="num">{w.iswc?.iswc || (w.iswc ? w.iswc.state_label : "—")}</td>
-                <td data-label="Added">{date(w.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="shelf">
+          {data.map((w) => (
+            <Link key={w.id} href={`/works/${w.id}`} className="sleeve">
+              <Cover workId={w.id} title={w.title} has={w.has_artwork} label={w.work_type === "SONG" ? "" : w.work_type.toLowerCase()} />
+              <span className="tag"><Badge status={w.status} label={w.status_label} /></span>
+              <h3>{w.title}</h3>
+              <p className="num">{w.reference}{w.iswc?.iswc ? ` · ${w.iswc.iswc}` : ""}</p>
+            </Link>
+          ))}
+        </div>
       )}
     </>
   );

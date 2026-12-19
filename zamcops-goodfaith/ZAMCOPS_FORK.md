@@ -22,3 +22,12 @@ The Good Faith label UI was removed and replaced with a ZAMCOPS member portal (N
 - The wordmark is plain text. No official ZAMCOPS logo has been supplied or invented.
 
 Not done: staff screens (staff use the Django admin at `/admin/`), real payment provider, email/reminders, the `Label` tenant clean-up, browser test of the publisher journey.
+
+## Step 2b — simpler work registration, co-writer matching, cover art
+
+- A member registers a work with: their NRC (already on file from membership — never asked again) and a **studio receipt**. Required for songs and instrumentals; enforced by the API.
+- Co-writers are credited by the submitter with a role and a share. No letters, no NRC copies from the co-writer.
+- Co-writer lookup: `GET /api/zam/members/search/?q=` by name (3+ letters) or exact NRC. Active members only; returns name, category and member number only. NRC lookups are limited to 15 an hour per member and audited. A miss reveals nothing.
+- A member picked from search is linked to their record. When the work is submitted they get a notification and a "Works that list you" card in My Rights, where they confirm or dispute their own credit. A dispute flags the claim and blocks approval.
+- A co-writer who is not a member is stored by name; the submitter gets a ready-to-send invite (WhatsApp / copy). If that person later registers under a matching name (word order ignored), the credit appears for them as "Is this you?"; on confirming, it moves onto their own record. Matching by name is never automatic.
+- Cover art: JPG/PNG/WebP, re-encoded by Pillow (metadata stripped), 480px thumbnail for lists, stored privately and served only to the owner and credited members. Works with no art get a generated flat sleeve from the title (never a fake picture).

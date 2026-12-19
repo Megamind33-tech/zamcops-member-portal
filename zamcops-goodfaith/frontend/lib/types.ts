@@ -23,15 +23,18 @@ export type Dashboard = {
   outstanding_payments: { count: number; total: Money; items: Payment[] };
   activity: { at: string; kind: string; title: string; detail: string }[];
   next_actions: { code: string; label: string; missing?: string[] }[];
-  catalogues: number | null;
+  catalogues: number | null; credit_requests: number; id_on_file: boolean;
 };
 
 export type Iswc = { state: string; state_label: string; iswc: string } | null;
-export type Work = { id: number; reference: string; title: string; work_type: string; status: string; status_label: string; language: string; created_at: string; rejection_reason: string; duplicate_flag: boolean; catalogue: number | null; iswc: Iswc };
-export type Contribution = { id: number; name: string; is_member: boolean; ipi: string; role: string; role_label: string };
+export type Work = { id: number; reference: string; title: string; work_type: string; status: string; status_label: string; language: string; created_at: string; rejection_reason: string; duplicate_flag: boolean; catalogue: number | null; has_artwork: boolean; iswc: Iswc };
+export type Invite = { message: string; whatsapp: string; register_url: string };
+export type Contribution = { id: number; party_id: number; name: string; is_member: boolean; ipi: string; role: string; role_label: string; confirmation: "PENDING" | "CONFIRMED" | "DISPUTED"; confirmation_label: string; dispute_note: string; share: string; invite: Invite | null };
+export type MemberHit = { party_id: number; name: string; stage_name: string; category: Category; category_label: string; member_number: string | null };
+export type CreditRequest = { id: number; work_id: number; title: string; reference: string; has_artwork: boolean; listed_by: string; role: string; role_label: string; share: string; confirmation: string; confirmation_label: string; needs_match: boolean; listed_as: string; dispute_note: string; work_status: string };
 export type Claim = { id: number; holder: string; kind: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; effective_from: string | null; effective_to: string | null; dispute_note: string };
 export type Ownership = { status: "complete" | "incomplete" | "conflict" | "disputed"; issues: string[] };
-export type WorkDetail = Work & { lyrics: string; existing_cwr_reference: string; editable: boolean; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[] };
+export type WorkDetail = Work & { me_party_id: number; studio_receipt: boolean; needs_receipt: boolean; advice?: Invite | null; lyrics: string; existing_cwr_reference: string; editable: boolean; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[] };
 
 export type Catalogue = { id: number; name: string; status: string; status_label: string; song_count: number; fee_total: Money; paid_total: Money; fee_outstanding: Money; calculation: string };
 export type CatalogueDetail = Catalogue & { works: Work[]; status_counts: Record<string, number>; has_import_errors: boolean };

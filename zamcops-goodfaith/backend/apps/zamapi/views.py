@@ -1,5 +1,9 @@
 """ZAMCOPS member API. Business rules live in the services of memberships/payments/repertoire;
 these views only authenticate, authorise (own records only), validate and serialise."""
+import re
+from decimal import Decimal
+from urllib.parse import quote
+
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -219,6 +223,10 @@ def dashboard(request):
         next_actions.append({"code": "renew", "label": "Renew your membership"})
     if m.status == "ACTIVE":
         next_actions.append({"code": "register_work", "label": "Register a work"})
+    if m.status == "ACTIVE":
+        n = sum(1 for c in svc.collaboration_requests(m) if c.confirmation == "PENDING")
+        if n:
+            next_actions.insert(0, {"code": "confirm_credits", "label": f"{n} work{'s' if n != 1 else ''} list{'s' if n == 1 else ''} you as a co-writer — confirm your credit"})
     if counts.get("REJECTED"):
         next_actions.append({"code": "fix_rejected", "label": "Fix works that need changes"})
     return Response({
@@ -232,6 +240,8 @@ def dashboard(request):
         "activity": feed[:10],
         "next_actions": next_actions,
         "catalogues": m.catalogues.count() if m.is_publisher else None,
+        "credit_requests": sum(1 for c in svc.collaboration_requests(m) if c.confirmation == "PENDING") if m.status == "ACTIVE" else 0,
+        "id_on_file": bool(m.identity_hash),
     })
 
 
@@ -328,18 +338,30 @@ def payment_webhook(request):
 
 
 # ------------------------------------------------------------------ works
+def invite_text(name: str) -> dict:
+    """Advice for a co-writer who is not a member yet. Nothing is sent on anyone's behalf; the member shares it themselves."""
+    url = settings.PUBLIC_SITE_URL.rstrip("/") + "/register"
+    msg = (f"Hi {name.split()[0]}, I listed you as a co-writer on a song I registered with ZAMCOPS. "
+           f"Register as a member at {url} using your full name exactly as on your NRC, so you can claim your share and collect your royalties.")
+    return {"message": msg, "whatsapp": "https://wa.me/?text=" + quote(msg), "register_url": url}
+
+
 def work_dict(w: Work, detail=False) -> dict:
     iswc = getattr(w, "iswc", None)
     d = {"id": w.id, "reference": w.reference, "title": w.title, "work_type": w.work_type, "status": w.status, "status_label": w.get_status_display(),
          "language": w.language, "created_at": w.created_at, "rejection_reason": w.rejection_reason, "duplicate_flag": w.duplicate_flag,
-         "catalogue": w.catalogue_id, "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
+         "catalogue": w.catalogue_id, "has_artwork": bool(w.artwork_thumb), "iswc": {"state": iswc.state, "state_label": iswc.get_state_display(), "iswc": iswc.iswc} if iswc else None}
     if detail:
         r = svc.reconcile(w)
         d.update({
             "lyrics": w.lyrics, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
             "alt_titles": [a.title for a in w.alt_titles.all()],
             "on_behalf_of": w.on_behalf_of.name if w.on_behalf_of_id else None,
-            "contributions": [{"id": c.id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display()} for c in w.contributions.select_related("party")],
+            "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
+                               "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(), "dispute_note": c.dispute_note,
+                               "share": str(sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))),
+                               "invite": None if c.party.is_member else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
+            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.documents.filter(doc_type="STUDIO_RECEIPT").exists(), "needs_receipt": w.work_type in ("SONG", "INSTRUMENTAL"),
             "claims": [{"id": c.id, "holder": c.holder.name, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
                         "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
@@ -486,7 +508,10 @@ def work_add_recording(request, pk):
 @_guard
 def work_submit(request, pk):
     w = _own_work(request, pk)
+    if w.work_type in ("SONG", "INSTRUMENTAL") and not w.documents.filter(doc_type="STUDIO_RECEIPT").exists():
+        return bad("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.", 409)
     svc.submit_work(w)
+    svc.notify_collaborators(w)
     w.refresh_from_db()
     return Response(work_dict(w, True))
 
@@ -644,3 +669,155 @@ def staff_recording(request, pk):
     from apps.repertoire.models import RecordingReference
 
     return _serve(request, get_object_or_404(RecordingReference, pk=pk), "repertoire.view_recordingreference")
+
+
+# ------------------------------------------------------------------ co-writers, cover art
+NRC_RE = re.compile(r"^\s*\d{5,6}\s*/\s*\d{2}\s*/\s*\d\s*$")
+
+
+def _member_hit(m: Member) -> dict:
+    return {"party_id": svc.party_for_member(m).id, "name": m.legal_name, "stage_name": m.stage_name, "category": m.category,
+            "category_label": m.get_category_display(), "member_number": m.member_number}
+
+
+@api_view(["GET"])
+@permission_classes([IsActiveMember])
+def member_search(request):
+    """Find ZAMCOPS members to credit. By name (partial, 3+ letters) or by exact NRC number.
+    Active members only; reveals name, category and member number — never the NRC or any contact detail."""
+    from django.db.models import Q
+
+    from apps.memberships.normalize import identity_hash, normalize_name
+
+    from apps.zcore.ratelimit import hit
+
+    q = (request.query_params.get("q") or "").strip()
+    me = _member(request)
+    if len(q) < 3:
+        return Response({"results": [], "kind": "none"})
+    if not hit(f"msearch:{request.user.id}", 60, 600):
+        return bad("Too many searches. Wait a few minutes and try again.", 429)
+    base = Member.objects.filter(status=Member.Status.ACTIVE).exclude(pk=me.pk)
+    if NRC_RE.match(q):
+        if not hit(f"nrclookup:{request.user.id}", 15, 3600):
+            return bad("Too many ID lookups this hour. Search by name instead, or try later.", 429)
+        found = base.filter(identity_hash=identity_hash("NRC", q)).first()
+        audit.log(request.user, "member.nrc_lookup", me, "hit" if found else "miss", request)
+        return Response({"kind": "nrc", "results": [_member_hit(found)] if found else []})
+    key = normalize_name(q)
+    words = [w for w in q.split() if len(w) >= 2]
+    cond = Q()
+    for w in words:
+        cond &= Q(legal_name__icontains=w) | Q(stage_name__icontains=w)
+    hits = base.filter(cond)[:8] if words else base.none()
+    return Response({"kind": "name", "results": [_member_hit(m) for m in hits], "exact_key": key})
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_collaborator(request, pk):
+    """Credit one person and give their share in a single step. party_id = a member found by search; name = someone not yet a member."""
+    w = _own_work(request, pk)
+    me = svc.party_for_member(_member(request))
+    pct = request.data.get("percentage")
+    role = request.data.get("role")
+    if role not in Contribution.Role.values:
+        return bad("Choose what they did on the work.")
+    try:
+        pct = Decimal(str(pct))
+    except Exception:
+        return bad("Enter their share as a number, e.g. 50.")
+    if not Decimal("0") < pct <= Decimal("100"):
+        return bad("A share must be between 0 and 100.")
+    pid = request.data.get("party_id")
+    if pid:
+        from apps.repertoire.models import Party
+
+        party = Party.objects.filter(pk=pid).select_related("member").first()
+        if not party or (party.id != me.id and not (party.member_id and party.member.status == Member.Status.ACTIVE)):
+            return bad("That person is not an active ZAMCOPS member.")
+    else:
+        name = (request.data.get("name") or "").strip()
+        if len(name) < 3:
+            return bad("Enter their full name.")
+        party = svc.nonmember_party(name)
+    c = svc.set_collaborator(w, party, role, pct, request.user)
+    out = work_dict(w, True)
+    adv = None if party.is_member else invite_text(party.name)
+    audit.log(request.user, "work.collaborator", w, f"{party.name} {role} {pct}%", request)
+    return Response({**out, "advice": adv, "added": c.id}, status=201)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_collaborator_delete(request, pk, contribution_id):
+    w = _own_work(request, pk)
+    c = get_object_or_404(Contribution, pk=contribution_id, work=w)
+    svc.remove_collaborator(w, c)
+    return Response(work_dict(w, True))
+
+
+@api_view(["GET", "POST", "DELETE"])
+@permission_classes([IsActiveMember])
+@parser_classes([MultiPartParser])
+@_guard
+def work_artwork(request, pk):
+    from apps.repertoire.models import Work as W
+
+    m = _member(request)
+    w = get_object_or_404(W, pk=pk)
+    mine = w.submitted_by_id == m.id
+    credited = w.contributions.filter(party__member=m).exists() and w.status != "DRAFT"
+    if not (mine or credited):
+        raise Http404
+    if request.method == "GET":
+        if not w.artwork_thumb:
+            raise Http404
+        r = FileResponse(w.artwork_thumb.open("rb"), content_type="image/jpeg")
+        r["Cache-Control"] = "private, max-age=3600"
+        return r
+    if not mine:
+        raise Http404
+    _editable(w)
+    if request.method == "DELETE":
+        w.artwork.delete(save=False)
+        w.artwork_thumb.delete(save=False)
+        w.artwork = w.artwork_thumb = None
+        w.save(update_fields=["artwork", "artwork_thumb"])
+        return Response(work_dict(w, True))
+    f = request.FILES.get("file")
+    if not f:
+        return bad("Choose a picture.")
+    from apps.zcore.uploads import validate_upload
+
+    validate_upload(f, "image")
+    f.seek(0)
+    svc.make_thumbnail(w, f)
+    return Response(work_dict(w, True))
+
+
+@api_view(["GET"])
+@permission_classes([IsActiveMember])
+def collaborations(request):
+    m = _member(request)
+    mine = svc.party_for_member(m)
+    out = []
+    for c in svc.collaboration_requests(m):
+        w = c.work
+        share = sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))
+        out.append({"id": c.id, "work_id": w.id, "title": w.title, "reference": w.reference, "has_artwork": bool(w.artwork_thumb),
+                    "listed_by": w.submitted_by.display_name, "role": c.role, "role_label": c.get_role_display(), "share": str(share),
+                    "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(),
+                    "needs_match": c.party_id != mine.id, "listed_as": c.party.name, "dispute_note": c.dispute_note, "work_status": w.status})
+    return Response(out)
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def collaboration_respond(request, contribution_id):
+    c = get_object_or_404(Contribution, pk=contribution_id)
+    svc.respond_to_credit(_member(request), c, request.data.get("action", ""), request.data.get("note", ""))
+    return Response({"ok": True, "confirmation": Contribution.objects.get(pk=c.pk).confirmation})

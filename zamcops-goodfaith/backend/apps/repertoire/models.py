@@ -111,6 +111,8 @@ class Work(models.Model):
     on_behalf_of = models.ForeignKey(Party, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Rights holder a publisher is submitting for.")
     catalogue = models.ForeignKey(CatalogueSubmission, null=True, blank=True, on_delete=models.SET_NULL, related_name="works")
     duplicate_flag = models.TextField(blank=True)
+    artwork = models.ImageField(storage=private_storage, upload_to="artwork/", null=True, blank=True, validators=[validator_for("image")])
+    artwork_thumb = models.ImageField(storage=private_storage, upload_to="artwork_thumbs/", null=True, blank=True, editable=False)
     ownership_override_note = models.TextField(blank=True, help_text="Set when an officer approves with incomplete ownership.")
     rejection_reason = models.TextField(blank=True)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -144,10 +146,11 @@ class WorkDocument(models.Model):
         SCORE = "SCORE", "Score / lead sheet"
         AGREEMENT = "AGREEMENT", "Agreement / assignment"
         SPLIT_SHEET = "SPLIT_SHEET", "Split sheet"
+        STUDIO_RECEIPT = "STUDIO_RECEIPT", "Studio receipt"
         OTHER = "OTHER", "Other"
 
     work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="documents")
-    doc_type = models.CharField(max_length=12, choices=DocType.choices)
+    doc_type = models.CharField(max_length=14, choices=DocType.choices)
     file = models.FileField(storage=private_storage, upload_to="work_docs/", validators=[validator_for("document")])
     description = models.CharField(max_length=200, blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
@@ -182,9 +185,18 @@ class Contribution(models.Model):
         ARRANGER = "ARRANGER", "Arranger"
         ADAPTER = "ADAPTER", "Adapter / translator"
 
+    class Confirmation(models.TextChoices):
+        PENDING = "PENDING", "Waiting for them to confirm"
+        CONFIRMED = "CONFIRMED", "Confirmed by them"
+        DISPUTED = "DISPUTED", "Disputed by them"
+
     work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="contributions")
     party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="contributions")
     role = models.CharField(max_length=16, choices=Role.choices)
+    # The named person confirms (or disputes) their own credit. The submitter never has to supply their ID or a letter.
+    confirmation = models.CharField(max_length=10, choices=Confirmation.choices, default=Confirmation.PENDING)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    dispute_note = models.TextField(blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["work", "party", "role"], name="uniq_contribution")]

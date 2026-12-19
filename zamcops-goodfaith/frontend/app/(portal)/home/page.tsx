@@ -1,15 +1,17 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { Cover } from "@/components/Cover";
 import { Alert, Badge, LinkBtn, Loading, LoadError, PageHead } from "@/components/ui";
 import { download } from "@/lib/api";
 import { date, dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { startPayment } from "@/lib/pay";
 import { useSession } from "@/lib/session";
-import type { Dashboard } from "@/lib/types";
+import type { Dashboard, Work } from "@/lib/types";
 
 const ACTION_LINK: Record<string, string> = {
+  confirm_credits: "/rights",
   complete_application: "/membership", pay_registration: "/payments", renew: "/membership", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
 };
 
@@ -17,6 +19,7 @@ export default function Home() {
   const { member } = useSession();
   const { data: d, error, loading, reload } = useApi<Dashboard>("/me/dashboard/");
   const [err, setErr] = useState("");
+  const recent = useApi<Work[]>(member?.status === "ACTIVE" ? "/works/" : null).data;
   if (loading) return <Loading />;
   if (error || !d) return <LoadError message={error || "Could not load your dashboard."} retry={reload} />;
   const m = d.member;
@@ -66,6 +69,21 @@ export default function Home() {
           <Link key={l as string} href="/works" className="card stat" style={{ textDecoration: "none" }}><div className="v num">{v}</div><div className="l">{l}</div></Link>
         ))}
       </section>
+
+      {recent && recent.length > 0 && (
+        <section style={{ marginTop: 22 }} aria-label="Recent works">
+          <div className="row spread" style={{ marginBottom: 10 }}><h2 style={{ fontSize: 20, margin: 0 }}>Your works</h2><Link href="/works" className="small"><u>See all</u></Link></div>
+          <div className="rail">
+            {recent.slice(0, 8).map((w) => (
+              <Link key={w.id} href={`/works/${w.id}`} className="sleeve">
+                <Cover workId={w.id} title={w.title} has={w.has_artwork} />
+                <span className="tag"><Badge status={w.status} label={w.status_label} /></span>
+                <h3>{w.title}</h3>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="grid g2" style={{ marginTop: 18, alignItems: "start" }}>
         <section className="card">

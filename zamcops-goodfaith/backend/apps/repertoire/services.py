@@ -266,3 +266,120 @@ def on_catalogue_paid(payment):
     from .catalogue import on_paid
 
     on_paid(payment)
+
+
+# ---------------------------------------------------------------- collaborators
+def nonmember_party(name: str) -> Party:
+    """A co-writer who is not (yet) a member. Never silently attaches to a member by name — members are chosen explicitly."""
+    from apps.memberships.normalize import normalize_name
+
+    name = name.strip()
+    hit = Party.objects.filter(name_key=normalize_name(name), member__isnull=True).first()
+    return hit or Party.objects.create(name=name)
+
+
+@transaction.atomic
+def set_collaborator(work: Work, party: Party, role: str, percentage, actor=None, source=C.Source.MEMBER) -> Contribution:
+    """One call = one person's credit AND their share. Re-adding the same person replaces their earlier entry."""
+    if work.status not in {Work.Status.DRAFT, Work.Status.REJECTED}:
+        raise RepertoireError("This work has been submitted and can no longer be edited.")
+    old = list(work.contributions.filter(party=party))
+    for c in old:
+        c.delete()
+    work.claims.filter(holder=party, kind=C.Kind.COPYRIGHT_OWNERSHIP, verification=C.Verification.UNVERIFIED).delete()
+    c = add_contribution(work, party, role)
+    add_claim(work, C.Kind.COPYRIGHT_OWNERSHIP, party, percentage, source=source, actor=actor)
+    return c
+
+
+@transaction.atomic
+def remove_collaborator(work: Work, contribution: Contribution):
+    if work.status not in {Work.Status.DRAFT, Work.Status.REJECTED}:
+        raise RepertoireError("This work has been submitted and can no longer be edited.")
+    party = contribution.party
+    contribution.delete()
+    if not work.contributions.filter(party=party).exists():
+        work.claims.filter(holder=party, verification=C.Verification.UNVERIFIED).delete()
+    reconcile(work)
+
+
+def collaboration_requests(member: Member):
+    """Credits on other members' submitted works that name this member — directly, or by an unclaimed name that matches theirs."""
+    from apps.memberships.normalize import normalize_name
+
+    mine = party_for_member(member)
+    keys = {normalize_name(member.legal_name)}
+    if member.stage_name:
+        keys.add(normalize_name(member.stage_name))
+    qs = Contribution.objects.select_related("work", "party", "work__submitted_by").exclude(work__submitted_by=member).exclude(work__status=Work.Status.DRAFT)
+    direct = qs.filter(party=mine)
+    unclaimed = qs.filter(party__member__isnull=True, party__name_key__in=keys)
+    return list(direct) + [c for c in unclaimed if c not in direct]
+
+
+@transaction.atomic
+def respond_to_credit(member: Member, contribution: Contribution, action: str, note: str = ""):
+    mine = party_for_member(member)
+    if contribution not in collaboration_requests(member):
+        raise RepertoireError("This credit is not addressed to you.")
+    work = contribution.work
+    if contribution.party_id != mine.id:
+        # An unclaimed name that matches theirs: the person confirms "that's me" and the credit moves to their record.
+        old = contribution.party
+        if Contribution.objects.filter(work=work, party=mine, role=contribution.role).exists():
+            raise RepertoireError("You already appear on this work in that role.")
+        contribution.party = mine
+        contribution.save(update_fields=["party"])
+        work.claims.filter(holder=old).update(holder=mine)
+    if action == "confirm":
+        contribution.confirmation, contribution.confirmed_at = Contribution.Confirmation.CONFIRMED, timezone.now()
+        contribution.dispute_note = ""
+    elif action == "dispute":
+        if not note.strip():
+            raise RepertoireError("Say what is wrong, so ZAMCOPS can look into it.")
+        contribution.confirmation, contribution.dispute_note = Contribution.Confirmation.DISPUTED, note.strip()
+        for claim in work.claims.filter(holder=mine, superseded_at__isnull=True):
+            claim.verification, claim.dispute_note = C.Verification.DISPUTED, note.strip()
+            claim.save(update_fields=["verification", "dispute_note"])
+    else:
+        raise RepertoireError("action must be 'confirm' or 'dispute'.")
+    contribution.save(update_fields=["confirmation", "confirmed_at", "dispute_note"])
+    audit.log(member.user, f"credit.{action}", contribution, f"{work.reference}: {note[:120]}")
+    reconcile(work)
+    return contribution
+
+
+def notify_collaborators(work: Work):
+    """Tell each member named on a submitted work that they have a credit to confirm."""
+    from apps.zcore.models import Notification
+
+    for c in work.contributions.select_related("party__member__user"):
+        m = c.party.member
+        if m and m.id != work.submitted_by_id:
+            Notification.objects.create(user=m.user, title="You were listed on a work",
+                                        body=f"{work.submitted_by.display_name} listed you as {c.get_role_display().lower()} on “{work.title}”. Confirm or dispute it in My Rights.",
+                                        url="/rights")
+
+
+def make_thumbnail(work: Work, upload):
+    """Store the cover art privately and a 480px JPEG thumbnail for lists. Pillow re-encodes, which also strips metadata."""
+    from io import BytesIO
+
+    from django.core.files.base import ContentFile
+    from PIL import Image, ImageOps
+
+    try:
+        img = Image.open(upload)
+        img.load()
+    except Exception as e:  # corrupt or not an image despite its extension
+        raise RepertoireError("That image could not be read. Use a JPG, PNG or WebP picture.") from e
+    if img.width * img.height > 40_000_000:
+        raise RepertoireError("That image is too large. Use one under 40 megapixels.")
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    full = BytesIO()
+    ImageOps.contain(img, (1600, 1600)).save(full, "JPEG", quality=86)
+    thumb = BytesIO()
+    ImageOps.fit(img, (480, 480)).save(thumb, "JPEG", quality=80)
+    work.artwork.save(f"{work.reference}.jpg", ContentFile(full.getvalue()), save=False)
+    work.artwork_thumb.save(f"{work.reference}.jpg", ContentFile(thumb.getvalue()), save=False)
+    work.save(update_fields=["artwork", "artwork_thumb"])

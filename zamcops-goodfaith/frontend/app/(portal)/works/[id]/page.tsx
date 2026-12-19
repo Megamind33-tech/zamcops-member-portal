@@ -1,144 +1,360 @@
 "use client";
-import { useParams } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { bustCover, Cover } from "@/components/Cover";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { api, ApiError, post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import type { WorkDetail } from "@/lib/types";
+import { useSession } from "@/lib/session";
+import type { Contribution, Invite, MemberHit, WorkDetail } from "@/lib/types";
 
 const ROLES: [string, string][] = [["COMPOSER", "Composer (music)"], ["AUTHOR", "Author (lyrics)"], ["COMPOSER_AUTHOR", "Composer and author"], ["ARRANGER", "Arranger"], ["ADAPTER", "Adapter / translator"]];
-const KINDS: [string, string][] = [["COPYRIGHT_OWNERSHIP", "Copyright ownership"], ["PUBLISHER_OWNERSHIP", "Publisher ownership"], ["ADMIN_MANDATE", "Publishing administration mandate"]];
+const KINDS: [string, string][] = [["PUBLISHER_OWNERSHIP", "Publisher ownership"], ["ADMIN_MANDATE", "Publishing administration mandate"], ["COPYRIGHT_OWNERSHIP", "Copyright ownership"]];
 const RIGHTS: [string, string][] = [["PERFORMING", "Performing right"], ["MECHANICAL", "Mechanical right"], ["SYNCHRONISATION", "Synchronisation right"], ["PRINT", "Print right"]];
-const DOCS: [string, string][] = [["LYRICS", "Lyric sheet"], ["SCORE", "Score / lead sheet"], ["AGREEMENT", "Agreement / assignment"], ["SPLIT_SHEET", "Split sheet"], ["OTHER", "Other"]];
+const initial = (n: string) => n.trim().charAt(0).toUpperCase();
+const total = (w: WorkDetail) => w.contributions.reduce((a, c) => a + Number(c.share), 0);
 
-function Editor({ id }: { id: string }) {
-  const { data: w, error, loading, setData, reload } = useApi<WorkDetail>(`/works/${id}/`);
-  const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
-  const [c, setC] = useState({ name: "", ipi: "", role: "COMPOSER" });
-  const [k, setK] = useState({ holder: "", kind: "COPYRIGHT_OWNERSHIP", rights_category: "PERFORMING", percentage: "", territory: "WORLD" });
-  const [docType, setDocType] = useState("LYRICS");
-  const [iswc, setIswc] = useState("");
+function InviteCard({ invite, name }: { invite: Invite; name: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="callout" style={{ marginTop: 10 }}>
+      <b>{name} is not a ZAMCOPS member yet.</b>
+      <div className="small" style={{ margin: "4px 0 8px" }}>Their credit and share are saved. Ask them to register using their full name as on their NRC — they will then see this work and can claim their share. Without registering they cannot collect royalties.</div>
+      <div className="row">
+        <a className="btn small copper" href={invite.whatsapp} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
+        <button type="button" className="btn small ghost" onClick={() => navigator.clipboard.writeText(invite.message).then(() => setCopied(true))}>{copied ? "Copied" : "Copy message"}</button>
+      </div>
+    </div>
+  );
+}
 
-  if (loading) return <Loading />;
-  if (error || !w) return <LoadError message={error || "Work not found."} retry={reload} />;
+function Person({ c, editable, onRemove, mine }: { c: Contribution; editable: boolean; onRemove: () => void; mine: boolean }) {
+  const [open, setOpen] = useState(false);
+  const share = Number(c.share);
+  return (
+    <div>
+      <div className="person">
+        <div className={`avatar ${c.is_member ? "" : "nm"}`} aria-hidden>{initial(c.name)}</div>
+        <div style={{ minWidth: 0 }}>
+          <b>{c.name}{mine && " (you)"}</b>
+          <div className="small muted">{c.role_label}</div>
+          <div className="row" style={{ gap: 6, marginTop: 4 }}>
+            {c.is_member ? <Badge status="VERIFIED" label="ZAMCOPS member" /> : <Badge status="PENDING" label="Not a member yet" />}
+            {!mine && c.is_member && <Badge status={c.confirmation === "CONFIRMED" ? "VERIFIED" : c.confirmation === "DISPUTED" ? "REJECTED" : "PENDING"} label={c.confirmation_label} />}
+          </div>
+          <div className="bar"><i style={{ width: `${Math.min(share, 100)}%` }} /></div>
+        </div>
+        <div>
+          <div className="share-big num">{share}%</div>
+          {editable && !mine && <button type="button" className="btn small danger" style={{ marginTop: 6 }} onClick={onRemove}>Remove</button>}
+        </div>
+      </div>
+      {c.dispute_note && <Alert kind="red"><b>{c.name} disputes this:</b> {c.dispute_note}</Alert>}
+      {c.invite && (
+        <div style={{ margin: "0 0 8px 56px" }}>
+          <button type="button" className="btn small ghost" onClick={() => setOpen(!open)}>{open ? "Hide invite" : "Invite them to register"}</button>
+          {open && <InviteCard invite={c.invite} name={c.name} />}
+        </div>
+      )}
+    </div>
+  );
+}
 
-  async function run<T>(fn: () => Promise<T>, ok?: string) {
-    setMsg(null);
-    try { const r = await fn(); if (ok) setMsg({ kind: "green", text: ok }); return r; }
-    catch (e) { setMsg({ kind: "red", text: e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong." }); }
-  }
-  const take = (p: Promise<WorkDetail | undefined>) => p.then((r) => r && setData(r));
+function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<MemberHit[] | null>(null);
+  const [kind, setKind] = useState("");
+  const [picked, setPicked] = useState<MemberHit | null>(null);
+  const [manual, setManual] = useState(false);
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("AUTHOR");
+  const [pct, setPct] = useState("");
+  const [advice, setAdvice] = useState<{ invite: Invite; name: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const me = w.contributions.find((c) => c.party_id === w.me_party_id);
+  const [myRole, setMyRole] = useState(me?.role ?? "COMPOSER");
+  const [myPct, setMyPct] = useState(me && Number(me.share) ? String(Number(me.share)) : "");
 
-  const edit = w.editable;
-  const own = w.ownership;
-  const steps = [w.contributions.length > 0, own.status === "complete", w.documents.length + w.recordings.length > 0, w.status !== "DRAFT" && w.status !== "REJECTED"];
-  const done = steps.filter(Boolean).length;
-  const upFile = (path: string, extra: Record<string, string>) => async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]; e.target.value = "";
-    if (!f) return;
-    const fd = new FormData(); Object.entries(extra).forEach(([a, b]) => fd.set(a, b)); fd.set("file", f);
-    await take(run(() => upload<WorkDetail>(path, fd).then(() => api<WorkDetail>(`/works/${id}/`)), `${f.name} uploaded.`));
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    if (q.trim().length < 3) { timer.current = setTimeout(() => setHits(null), 0); return; }
+    timer.current = setTimeout(async () => {
+      try {
+        const r = await api<{ results: MemberHit[]; kind: string }>(`/members/search/?q=${encodeURIComponent(q.trim())}`);
+        setHits(r.results); setKind(r.kind);
+      } catch (e) { say("red", e instanceof Error ? e.message : "Search failed."); }
+    }, 350);
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, [q, say]);
+
+  const save = async (body: Record<string, unknown>, label: string) => {
+    try {
+      const r = await post<WorkDetail>(`/works/${w.id}/collaborators/`, body);
+      setW(r);
+      return r;
+    } catch (e) { say("red", e instanceof ApiError || e instanceof Error ? e.message : `Could not add ${label}.`); }
   };
+  const saveMe = async () => { if (await save({ party_id: w.me_party_id, role: myRole, percentage: myPct }, "your share")) say("green", "Your share is saved."); };
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const body = picked ? { party_id: picked.party_id, role, percentage: pct } : { name, role, percentage: pct };
+    const who = picked?.name ?? name;
+    const r = await save(body, who);
+    if (r) {
+      setAdvice(r.advice ? { invite: r.advice, name: who } : null);
+      say("green", picked ? `${who} added. They will be asked to confirm once you submit.` : `${who} added.`);
+      setPicked(null); setManual(false); setName(""); setPct(""); setQ(""); setHits(null);
+    }
+  };
+  const sum = total(w);
 
   return (
     <>
-      <PageHead eyebrow={w.reference} title={w.title} lead={[w.work_type.toLowerCase(), w.language].filter(Boolean).join(" · ")} actions={<Badge status={w.status} label={w.status_label} />} />
-      {edit && <div className="steps" aria-label={`${done} of 4 sections complete`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < done + 1 ? "on" : ""} />)}</div>}
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h2>Who worked on it?</h2>
+        <p className="muted small" style={{ marginTop: -6 }}>List everyone who wrote or composed it, with their share. They do not send you letters or IDs — members you pick here simply confirm their own credit.</p>
+
+        <div className="person" style={{ borderTop: 0, gridTemplateColumns: "44px 1fr" }}>
+          <div className="avatar" aria-hidden>{initial(w.contributions.find((c) => c.party_id === w.me_party_id)?.name ?? "Y")}</div>
+          <div>
+            <b>You</b>
+            <div className="row" style={{ marginTop: 6, flexWrap: "nowrap" }}>
+              <select className="input" style={{ flex: 1, minWidth: 0, minHeight: 44 }} aria-label="Your role" value={myRole} onChange={(e) => setMyRole(e.target.value)}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <input className="input" style={{ width: 84, minHeight: 44 }} inputMode="decimal" aria-label="Your share (%)" placeholder="%" value={myPct} onChange={(e) => setMyPct(e.target.value)} />
+            </div>
+            <button type="button" className="btn small copper" style={{ marginTop: 8 }} onClick={saveMe} disabled={!myPct}>Save my share</button>
+          </div>
+        </div>
+
+        {w.contributions.filter((c) => c.party_id !== w.me_party_id).map((c) => (
+          <Person key={c.id} c={c} mine={false} editable={w.editable} onRemove={() => api<WorkDetail>(`/works/${w.id}/collaborators/${c.id}/`, { method: "DELETE" }).then(setW).catch((e) => say("red", e.message))} />
+        ))}
+
+        <div className="field" style={{ marginTop: 14 }}>
+          <div className="row spread"><span className="small muted">Shares add up to</span><b className="num" style={{ color: Math.abs(sum - 100) < 0.005 ? "var(--green)" : "var(--copper)" }}>{sum}% {Math.abs(sum - 100) < 0.005 ? "✓" : "of 100%"}</b></div>
+          <div className={`bar ${Math.abs(sum - 100) < 0.005 ? "full" : ""}`}><i style={{ width: `${Math.min(sum, 100)}%` }} /></div>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Add a co-writer</h2>
+        {!manual && !picked && (
+          <>
+            <Field label="Search members by full name or NRC number" htmlFor="srch" hint="Type at least 3 letters, or an NRC like 123456/10/1">
+              <input id="srch" className="input" type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Mumba Chanda  or  445566/10/1" />
+            </Field>
+            {hits && hits.length > 0 && hits.map((h) => (
+              <button key={h.party_id} type="button" className="pick" onClick={() => { setPicked(h); setRole(h.category === "COMPOSER" ? "COMPOSER" : "AUTHOR"); }}>
+                <div className="avatar">{initial(h.name)}</div>
+                <div><b>{h.name}</b>{h.stage_name && <span className="muted"> · {h.stage_name}</span>}<div className="small muted">{h.category_label} · {h.member_number}</div></div>
+                <span className="badge green">Member</span>
+              </button>
+            ))}
+            {hits && hits.length === 0 && (
+              <Alert>{kind === "nrc" ? "No member has that NRC number." : "No member found with that name."} If they are not registered yet, add them by name — they will get a share waiting for them once they join.</Alert>
+            )}
+            <button type="button" className="btn ghost small" style={{ marginTop: 10 }} onClick={() => { setManual(true); setName(q.trim() && !/^\d/.test(q.trim()) ? q.trim() : ""); }}>They are not a member — add by name</button>
+          </>
+        )}
+        {(picked || manual) && (
+          <form onSubmit={add}>
+            {picked ? (
+              <div className="pick" aria-pressed="true" style={{ marginTop: 0, cursor: "default" }}><div className="avatar">{initial(picked.name)}</div><div><b>{picked.name}</b><div className="small muted">{picked.category_label} · {picked.member_number}</div></div><button type="button" className="btn small ghost" onClick={() => setPicked(null)}>Change</button></div>
+            ) : (
+              <Field label="Full name" htmlFor="mn" hint="As it appears on their NRC"><input id="mn" className="input" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            )}
+            <div className="grid g2" style={{ marginTop: 12 }}>
+              <Field label="What did they do?" htmlFor="mr"><select id="mr" className="input" value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+              <Field label="Their share (%)" htmlFor="mp"><input id="mp" className="input" required inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} placeholder="e.g. 40" /></Field>
+            </div>
+            <div className="row"><button className="btn copper" disabled={!pct || (!picked && name.trim().length < 3)}>Add to this work</button><button type="button" className="btn ghost" onClick={() => { setPicked(null); setManual(false); }}>Cancel</button></div>
+          </form>
+        )}
+        {advice && <InviteCard invite={advice.invite} name={advice.name} />}
+      </section>
+
+      {w.me_party_id && <Publisher w={w} setW={setW} say={say} />}
+    </>
+  );
+}
+
+/** Publishers (and anyone with a publishing deal) can record publisher ownership or an administration mandate. Optional. */
+function Publisher({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
+  const { member } = useSession();
+  const [k, setK] = useState({ holder: "", kind: "PUBLISHER_OWNERSHIP", rights_category: "PERFORMING", percentage: "", territory: "WORLD" });
+  const extra = w.claims.filter((c) => c.current && c.kind !== "COPYRIGHT_OWNERSHIP");
+  return (
+    <details className="card" style={{ marginTop: 14 }} open={member?.category === "PUBLISHER" || extra.length > 0}>
+      <summary style={{ cursor: "pointer", fontWeight: 600 }}>Publisher or administrator? (optional)</summary>
+      <p className="muted small">Only use this if a publisher owns part of the work, or administers it for the writers.</p>
+      {extra.map((x) => <div key={x.id} className="row spread" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}><span><b>{x.holder}</b> · {x.kind_label} · {x.percentage}% · {x.rights_category.toLowerCase()}</span>{x.verification !== "VERIFIED" && <button type="button" className="btn small danger" onClick={() => api<WorkDetail>(`/works/${w.id}/claims/${x.id}/`, { method: "DELETE" }).then(setW).catch((e) => say("red", e.message))}>Remove</button>}</div>)}
+      <form onSubmit={(e) => { e.preventDefault(); post<WorkDetail>(`/works/${w.id}/claims/`, k).then(() => api<WorkDetail>(`/works/${w.id}/`)).then((r) => { setW(r); setK({ ...k, holder: "", percentage: "" }); }).catch((x) => say("red", x.message)); }} style={{ marginTop: 10 }}>
+        <div className="grid g3">
+          <Field label="Publisher / holder" htmlFor="kh"><input id="kh" className="input" required value={k.holder} onChange={(e) => setK({ ...k, holder: e.target.value })} /></Field>
+          <Field label="Kind" htmlFor="kk"><select id="kk" className="input" value={k.kind} onChange={(e) => setK({ ...k, kind: e.target.value })}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Right" htmlFor="kr"><select id="kr" className="input" value={k.rights_category} onChange={(e) => setK({ ...k, rights_category: e.target.value })}>{RIGHTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Share (%)" htmlFor="kp"><input id="kp" className="input" inputMode="decimal" required value={k.percentage} onChange={(e) => setK({ ...k, percentage: e.target.value })} /></Field>
+          <Field label="Territory" htmlFor="kt"><input id="kt" className="input" value={k.territory} onChange={(e) => setK({ ...k, territory: e.target.value })} /></Field>
+        </div>
+        <button className="btn ghost small">Add</button>
+      </form>
+    </details>
+  );
+}
+
+function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
+  const { member } = useSession();
+  const up = (path: string, extra: Record<string, string>, ok: string) => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    const fd = new FormData(); Object.entries(extra).forEach(([a, b]) => fd.set(a, b)); fd.set("file", f);
+    try { await upload(path, fd); setW(await api<WorkDetail>(`/works/${w.id}/`)); say("green", ok); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
+  };
+  const nrc = member?.national_id_number ?? "";
+  const masked = nrc ? `••••${nrc.slice(-4)}` : "";
+  return (
+    <>
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h2>Your NRC</h2>
+        {nrc ? (
+          <div className="row"><span className="badge green">On file</span><span>NRC {masked} — already verified with your membership. Nothing to upload.</span></div>
+        ) : (
+          <Alert>We do not have your NRC number yet. <Link href="/membership"><u>Add it in My Membership</u></Link> (once only).</Alert>
+        )}
+      </section>
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h2>Studio receipt {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
+        <p className="muted small" style={{ marginTop: -6 }}>Photo or scan of the receipt from the studio that recorded the work. That is the only proof needed.</p>
+        <label className={`upload-drop ${w.studio_receipt ? "ok" : ""}`}>
+          <b>{w.studio_receipt ? "✓ Studio receipt attached" : "Tap to add your studio receipt"}</b>
+          <span className="small muted">{w.studio_receipt ? "Tap to add another page" : "PDF, JPG or PNG"}</span>
+          <input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={up(`/works/${w.id}/documents/`, { doc_type: "STUDIO_RECEIPT" }, "Studio receipt added.")} />
+        </label>
+      </section>
+      <details className="card">
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Anything else? (optional)</summary>
+        <div className="row" style={{ marginTop: 10 }}>
+          <label className="btn ghost small" style={{ cursor: "pointer" }}>Add lyric sheet<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={up(`/works/${w.id}/documents/`, { doc_type: "LYRICS" }, "Lyric sheet added.")} /></label>
+          <label className="btn ghost small" style={{ cursor: "pointer" }}>Add a recording<input type="file" hidden accept="audio/*,.mp3,.wav,.m4a" onChange={up(`/works/${w.id}/recordings/`, {}, "Recording added.")} /></label>
+        </div>
+        {w.documents.filter((d) => d.doc_type !== "STUDIO_RECEIPT").length + w.recordings.length > 0 && <p className="small muted">Attached: {[...w.documents.filter((d) => d.doc_type !== "STUDIO_RECEIPT").map((d) => d.doc_type.toLowerCase()), ...w.recordings.map(() => "recording")].join(", ")}</p>}
+      </details>
+    </>
+  );
+}
+
+function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean; receipt: boolean; people: boolean } }) {
+  const sum = total(w);
+  const items: [boolean, string][] = [
+    [w.contributions.length > 0, "At least one writer is listed"],
+    [ok.shares, `Shares add up to 100% (now ${sum}%)`],
+    [!w.needs_receipt || w.studio_receipt, "Studio receipt attached"],
+  ];
+  return (
+    <section className="card">
+      <h2>Check and submit</h2>
+      <ul className="checklist">{items.map(([done, t]) => <li key={t}><span className={`tick ${done ? "ok" : ""}`}>{done ? "✓" : "!"}</span><span>{t}</span></li>)}</ul>
+      <div style={{ marginTop: 14 }}>
+        {w.contributions.map((c) => <div key={c.id} className="row spread" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}><span><b>{c.name}</b> <span className="muted small">{c.role_label}</span></span><b className="num">{Number(c.share)}%</b></div>)}
+      </div>
+      {w.contributions.some((c) => !c.is_member) && <Alert>Some co-writers are not members yet. You can submit now; they can join and claim their share later.</Alert>}
+    </section>
+  );
+}
+
+function Body({ id }: { id: string }) {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const { data: w, error, loading, reload, setData } = useApi<WorkDetail>(`/works/${id}/`);
+  const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
+  const [iswc, setIswc] = useState("");
+  const say = (kind: "" | "red" | "green", text: string) => setMsg({ kind, text });
+  if (loading) return <Loading />;
+  if (error || !w) return <LoadError message={error || "Work not found."} retry={reload} />;
+  const setW = (x: WorkDetail) => setData(x);
+  const step = Math.min(4, Math.max(2, Number(sp.get("step") ?? 2)));
+  const go = (n: number) => router.replace(`/works/${id}?step=${n}`, { scroll: true });
+  const sum = total(w);
+  const shares = Math.abs(sum - 100) < 0.005;
+  const canSubmit = w.contributions.length > 0 && (!w.needs_receipt || w.studio_receipt);
+
+  async function submit() {
+    try { setW(await post<WorkDetail>(`/works/${id}/submit/`)); say("green", "Submitted. ZAMCOPS will review this work."); } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }
+  }
+  async function cover(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    const fd = new FormData(); fd.set("file", f);
+    try { const r = await upload<WorkDetail>(`/works/${id}/artwork/`, fd); bustCover(w!.id); setW(r); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
+  }
+  const head = (
+    <div className="row" style={{ gap: 16, marginBottom: 18, alignItems: "center" }}>
+      <div style={{ width: 96 }}><Cover workId={w.id} title={w.title} has={w.has_artwork} /></div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="eyebrow">{w.reference}</div>
+        <h1 style={{ fontSize: "clamp(24px,4vw,34px)", margin: "2px 0", lineHeight: 1.1 }}>{w.title}</h1>
+        <div className="row" style={{ gap: 8 }}><Badge status={w.status} label={w.status_label} />{w.editable && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}</div>
+      </div>
+    </div>
+  );
+
+  if (!w.editable) {
+    return (
+      <>
+        {head}
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        {w.status === "SUBMITTED" && <Alert>ZAMCOPS is reviewing this work. {w.contributions.some((c) => c.is_member && c.party_id !== w.me_party_id && c.confirmation === "PENDING") && "Some co-writers have not confirmed their credit yet."}</Alert>}
+        {w.duplicate_flag && <Alert>This title looks similar to another registered work. ZAMCOPS will check before approving.</Alert>}
+        <section className="card" style={{ marginBottom: 14 }}>
+          <h2>Writers and shares</h2>
+          {w.contributions.map((c) => <Person key={c.id} c={c} mine={c.party_id === w.me_party_id} editable={false} onRemove={() => {}} />)}
+          <div className="row spread small muted" style={{ marginTop: 8 }}><span>Ownership</span><Badge status={w.ownership.status} label={w.ownership.status} /></div>
+        </section>
+        {w.status === "APPROVED" && (
+          <section className="card">
+            <h2>ISWC</h2>
+            {w.iswc?.iswc ? <p className="serif num" style={{ fontSize: 28, margin: 0 }}>{w.iswc.iswc}</p> : <p className="muted">{w.iswc ? w.iswc.state_label : "No ISWC recorded for this work."}</p>}
+            {!w.iswc?.iswc && (
+              <div className="row" style={{ marginTop: 10 }}>
+                <input className="input" style={{ maxWidth: 260 }} placeholder="T-034.524.680-1" aria-label="Existing ISWC" value={iswc} onChange={(e) => setIswc(e.target.value)} />
+                <button className="btn ghost" onClick={() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "declare", iswc }).then((r) => { setW(r); say("green", "ISWC recorded."); }).catch((e) => say("red", e.message))}>I already have an ISWC</button>
+                {w.iswc?.state !== "PENDING" && <button className="btn ghost" onClick={() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "request" }).then((r) => { setW(r); say("green", "ISWC request sent to ZAMCOPS."); }).catch((e) => say("red", e.message))}>Request one</button>}
+              </div>
+            )}
+            <p className="muted small">ZAMCOPS never invents an ISWC. A number appears only when you enter an existing one or it has been officially assigned.</p>
+          </section>
+        )}
+      </>
+    );
+  }
+
+  const steps = ["The work", "Co-writers", "Receipt", "Submit"];
+  return (
+    <>
+      {head}
+      <ol className="stepper" aria-label="Progress">
+        {steps.map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}><b>{i + 1}</b><span>{t}</span></li>)}
+      </ol>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {w.status === "REJECTED" && <Alert kind="red"><b>Changes needed.</b> {w.rejection_reason || "ZAMCOPS asked for changes."} Edit below and submit again.</Alert>}
+      {w.status === "REJECTED" && <Alert kind="red"><b>Changes needed.</b> {w.rejection_reason || "ZAMCOPS asked for changes."} Fix and submit again.</Alert>}
       {w.duplicate_flag && <Alert>This title looks similar to another registered work. ZAMCOPS will check before approving.</Alert>}
 
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Writers and contributors</h2>
-        {w.contributions.length === 0 ? <p className="muted">No one added yet.</p> : (
-          <table className="table"><thead><tr><th>Name</th><th>Role</th><th>IPI</th><th /></tr></thead><tbody>
-            {w.contributions.map((x) => <tr key={x.id}><td data-label="Name"><b>{x.name}</b></td><td data-label="Role">{x.role_label}</td><td data-label="IPI" className="num">{x.ipi || "—"}</td><td>{x.is_member && <Badge status="VERIFIED" label="ZAMCOPS member" />}</td></tr>)}
-          </tbody></table>
-        )}
-        {edit && (
-          <form style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void take(run(() => post<WorkDetail>(`/works/${id}/contributions/`, c).then(() => api<WorkDetail>(`/works/${id}/`)))).then(() => setC({ ...c, name: "", ipi: "" })); }}>
-            <div className="grid g3">
-              <Field label="Name" htmlFor="cn"><input id="cn" className="input" required value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
-              <Field label="Role" htmlFor="cr"><select id="cr" className="input" value={c.role} onChange={(e) => setC({ ...c, role: e.target.value })}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-              <Field label="IPI number" htmlFor="ci" hint="Optional"><input id="ci" className="input" inputMode="numeric" value={c.ipi} onChange={(e) => setC({ ...c, ipi: e.target.value })} /></Field>
-            </div>
-            <button className="btn ghost">Add contributor</button>
-          </form>
-        )}
-      </section>
+      {step === 2 && <CoWriters w={w} setW={setW} say={say} />}
+      {step === 3 && <Receipt w={w} setW={setW} say={say} />}
+      {step === 4 && <Review w={w} ok={{ shares, receipt: w.studio_receipt, people: w.contributions.length > 0 }} />}
 
-      <section className="card" style={{ marginBottom: 16 }}>
-        <div className="row spread"><h2 style={{ margin: 0 }}>Ownership</h2><Badge status={own.status} label={own.status} /></div>
-        <p className="muted small">Who owns the copyright, who publishes, and who administers — per right and territory. Each must add up to 100%.</p>
-        {own.issues.length > 0 && <Alert kind={own.status === "complete" ? "green" : ""}><ul style={{ margin: 0, paddingLeft: 18 }}>{own.issues.map((i) => <li key={i}>{i}</li>)}</ul></Alert>}
-        {w.claims.filter((x) => x.current).length > 0 && (
-          <table className="table" style={{ marginTop: 10 }}><thead><tr><th>Holder</th><th>Kind</th><th>Right</th><th>Territory</th><th>Share</th><th>Status</th>{edit && <th />}</tr></thead><tbody>
-            {w.claims.filter((x) => x.current).map((x) => (
-              <tr key={x.id}>
-                <td data-label="Holder"><b>{x.holder}</b></td><td data-label="Kind">{x.kind_label}</td><td data-label="Right">{x.rights_category.toLowerCase()}</td><td data-label="Territory">{x.territory}</td>
-                <td data-label="Share" className="num">{x.percentage}%</td>
-                <td data-label="Status"><Badge status={x.conflict ? "conflict" : x.verification} label={x.conflict ? "Conflict" : x.verification} /></td>
-                {edit && <td>{x.verification !== "VERIFIED" && <button className="btn small danger" onClick={() => take(run(() => api<WorkDetail>(`/works/${id}/claims/${x.id}/`, { method: "DELETE" })))}>Remove</button>}</td>}
-              </tr>
-            ))}
-          </tbody></table>
-        )}
-        {edit && (
-          <form style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void take(run(() => post<WorkDetail>(`/works/${id}/claims/`, { ...k, percentage: k.percentage }).then(() => api<WorkDetail>(`/works/${id}/`)))).then(() => setK({ ...k, holder: "", percentage: "" })); }}>
-            <div className="grid g3">
-              <Field label="Holder" htmlFor="kh"><input id="kh" className="input" list="holders" required value={k.holder} onChange={(e) => setK({ ...k, holder: e.target.value })} /><datalist id="holders">{w.contributions.map((x) => <option key={x.id} value={x.name} />)}</datalist></Field>
-              <Field label="Kind" htmlFor="kk"><select id="kk" className="input" value={k.kind} onChange={(e) => setK({ ...k, kind: e.target.value })}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-              <Field label="Right" htmlFor="kr"><select id="kr" className="input" value={k.rights_category} onChange={(e) => setK({ ...k, rights_category: e.target.value })}>{RIGHTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-              <Field label="Share (%)" htmlFor="kp"><input id="kp" className="input" inputMode="decimal" required value={k.percentage} onChange={(e) => setK({ ...k, percentage: e.target.value })} /></Field>
-              <Field label="Territory" htmlFor="kt" hint="WORLD or a country"><input id="kt" className="input" value={k.territory} onChange={(e) => setK({ ...k, territory: e.target.value })} /></Field>
-            </div>
-            <button className="btn ghost">Add ownership claim</button>
-          </form>
-        )}
-      </section>
-
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Files</h2>
-        {[...w.documents.map((d) => `${d.doc_type.replace("_", " ").toLowerCase()}${d.description ? ` — ${d.description}` : ""}`), ...w.recordings.map((r) => `recording (${r.format})`)].map((t, i) => <div key={i} style={{ padding: "6px 0", borderTop: i ? "1px solid var(--line)" : 0 }}>{t}</div>)}
-        {w.documents.length + w.recordings.length === 0 && <p className="muted">No files attached. Lyric sheets, scores, split sheets, agreements and a reference recording help ZAMCOPS approve faster.</p>}
-        {edit && (
-          <div className="row" style={{ marginTop: 10 }}>
-            <select className="input" style={{ width: "auto" }} aria-label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>{DOCS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-            <label className="btn ghost" style={{ cursor: "pointer" }}>Attach document<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={upFile(`/works/${id}/documents/`, { doc_type: docType })} /></label>
-            <label className="btn ghost" style={{ cursor: "pointer" }}>Attach recording<input type="file" hidden accept="audio/*,.mp3,.wav,.m4a" onChange={upFile(`/works/${id}/recordings/`, {})} /></label>
-          </div>
-        )}
-      </section>
-
-      {w.status === "APPROVED" && (
-        <section className="card" style={{ marginBottom: 16 }}>
-          <h2>ISWC</h2>
-          {w.iswc?.iswc ? <p className="serif num" style={{ fontSize: 26, margin: 0 }}>{w.iswc.iswc}</p> : <p className="muted">{w.iswc ? w.iswc.state_label : "No ISWC recorded for this work."}</p>}
-          {!w.iswc?.iswc && (
-            <div className="row" style={{ marginTop: 10 }}>
-              <input className="input" style={{ maxWidth: 260 }} placeholder="T-034.524.680-1" aria-label="Existing ISWC" value={iswc} onChange={(e) => setIswc(e.target.value)} />
-              <button className="btn ghost" onClick={() => take(run(() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "declare", iswc }), "ISWC recorded."))}>I already have an ISWC</button>
-              {w.iswc?.state !== "PENDING" && <button className="btn ghost" onClick={() => take(run(() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "request" }), "ISWC request sent to ZAMCOPS."))}>Request one</button>}
-            </div>
-          )}
-          <p className="muted small">ZAMCOPS never invents an ISWC. A number appears here only when you enter an existing one or it has been assigned.</p>
-        </section>
-      )}
-
-      {edit && (
-        <section className="card">
-          <h2>Submit for review</h2>
-          {own.status !== "complete" && <Alert>Ownership is not complete yet. You can still submit — ZAMCOPS may ask you to finish it.</Alert>}
-          <button className="btn copper" disabled={w.contributions.length === 0} onClick={() => take(run(() => post<WorkDetail>(`/works/${id}/submit/`), "Submitted. ZAMCOPS will review this work."))}>Submit work</button>
-          {w.contributions.length === 0 && <p className="small muted">Add at least one writer first.</p>}
-        </section>
-      )}
+      <div className="actionbar">
+        <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
+        {step < 4 ? <button className="btn copper" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>Submit work</button>}
+      </div>
+      <div className="actionspace" style={{ height: 70 }} aria-hidden />
     </>
   );
 }
 
 export default function WorkPage() {
   const { id } = useParams<{ id: string }>();
-  return <NeedsActive><Editor id={id} /></NeedsActive>;
+  return <NeedsActive><Suspense fallback={<Loading />}><Body id={id} /></Suspense></NeedsActive>;
 }
