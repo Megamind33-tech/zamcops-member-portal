@@ -85,6 +85,7 @@ export default function Membership() {
   });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
+  const [applyErr, setApplyErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [docType, setDocType] = useState(member?.category === "PUBLISHER" ? "BUSINESS_REG" : "ID");
 
@@ -110,12 +111,14 @@ export default function Membership() {
   }
 
   async function apply() {
-    if (!(await save())) return;
+    setApplyErr("");
+    if (!(await save())) { setApplyErr("Some details need fixing above before you can continue."); return; }
     try {
       const p = await post<Payment>("/me/submit/");
       await startPayment(p.reference);
     } catch (err) {
-      setMsg({ kind: "red", text: err instanceof Error ? err.message : "Could not submit." });
+      // shown beside the button: the member is at the bottom of a long page and would never see a message at the top
+      setApplyErr(err instanceof Error ? err.message : "Could not submit.");
     }
   }
 
@@ -218,6 +221,7 @@ export default function Membership() {
         <section className="card" style={{ marginTop: 18 }}>
           <h2>Apply</h2>
           <p className="muted">Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed.</p>
+          {applyErr && <Alert kind="red">{applyErr}</Alert>}
           <button className="btn copper" onClick={apply} disabled={busy || member.missing.length > 0}>
             {member.status === "PENDING_PAYMENT" ? "Continue to payment" : "Submit and pay"}
           </button>
