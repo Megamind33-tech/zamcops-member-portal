@@ -20,6 +20,14 @@ export const NAV: Item[] = [
   { href: "/account", label: "Account", icon: IconUser },
 ];
 
+/** What a member can open before they have paid: existing members (locked) see only the fee and Payments; new applicants also need My Membership to apply and pay. */
+export function lockState(m: { status: string; legacy_import: boolean; fee_paid_at?: string | null; confirmed_at?: string | null }): "open" | "locked" | "applicant" {
+  if ((m.status === "ACTIVE" && !m.fee_paid_at) || (m.status === "LAPSED" && !m.confirmed_at) || (m.legacy_import && m.status === "PENDING_PAYMENT" && !m.fee_paid_at)) return "locked";
+  if (!m.fee_paid_at) return "applicant";
+  return "open";
+}
+const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account"], applicant: ["/home", "/membership", "/payments", "/account"] };
+
 function isCurrent(path: string, href: string) {
   if (href === "/works") return path === "/works" || (path.startsWith("/works/") && !path.startsWith("/works/new"));
   return path === href || path.startsWith(href + "/");
@@ -33,9 +41,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const more = moreFor === path; // closes automatically when the route changes
   const setMore = (open: boolean) => setMoreFor(open ? path : null);
 
+  const lock = member ? lockState(member) : "open";
+  const allowed = ALLOWED[lock];
+  const blocked = !!allowed && !allowed.some((h) => path === h || path.startsWith(h + "/"));
+
   useEffect(() => {
     if (!loading && !member && !notMember) router.replace("/login");
-  }, [loading, member, notMember, router]);
+    else if (member && blocked) router.replace("/home");
+  }, [loading, member, notMember, router, blocked]);
 
   if (loading) return <div className="main"><Loading /></div>;
   if (notMember) {
@@ -47,11 +60,11 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (!member) return null;
+  if (!member || blocked) return null;
 
-  const items = NAV.filter((i) => !i.publisherOnly || member.category === "PUBLISHER");
+  const items = NAV.filter((i) => (!i.publisherOnly || member.category === "PUBLISHER") && (!allowed || allowed.includes(i.href)));
   const out = async () => { await logout(); router.replace("/login"); };
-  const tabs = [items[0], items[2], items[3], items.find((i) => i.href === "/payments")!];
+  const tabs = allowed ? items.slice(0, 3) : [items[0], items[2], items[3], items.find((i) => i.href === "/payments")!];
 
   return (
     <div className="shell">
@@ -76,9 +89,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <nav className="tabbar" aria-label="Main">
         {tabs.map((i, n) => (
-          <Link key={i.href} href={i.href} className={`tab ${n === 2 ? "primary" : ""}`} aria-current={isCurrent(path, i.href) ? "page" : undefined}>
-            {n === 2 ? <span className="fab"><i.icon /></span> : <i.icon />}
-            <span>{n === 2 ? "Register" : i.label.replace("My ", "")}</span>
+          <Link key={i.href} href={i.href} className={`tab ${n === 2 && !allowed ? "primary" : ""}`} aria-current={isCurrent(path, i.href) ? "page" : undefined}>
+            {n === 2 && !allowed ? <span className="fab"><i.icon /></span> : <i.icon />}
+            <span>{n === 2 && !allowed ? "Register" : i.label.replace("My ", "")}</span>
           </Link>
         ))}
         <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more}><IconMore /><span>More</span></button>

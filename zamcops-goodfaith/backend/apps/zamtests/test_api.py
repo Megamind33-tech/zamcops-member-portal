@@ -670,3 +670,29 @@ class PaywallTests(TestCase):
         ms.confirm_membership(m)
         m.refresh_from_db()
         self.assertTrue(m.is_member)
+
+
+class LockedUntilPaidTests(TestCase):
+    def test_unpaid_existing_member_can_only_see_the_fee_and_pay(self):
+        m = make_member("COMPOSER", existing_member=True)
+        Member.objects.filter(pk=m.pk).update(fee_paid_at=None, confirmed_at=None)
+        c = client_for(m.user)
+        for path in ("me/notifications/", "me/documents/", "me/representatives/", "me/photo/", "me/card.pdf", "me/certificate.pdf", "me/application.pdf",
+                     "me/deed.pdf", "me/signature/", "me/rights/", "works/", "members/search/?q=abc", "me/collaborations/"):
+            self.assertEqual(c.get(f"{API}/{path}").status_code, 403, path)
+        self.assertEqual(c.get(f"{API}/me/").status_code, 200)
+        d = c.get(f"{API}/me/dashboard/")
+        self.assertEqual((d.status_code, d.data["member"]["fee_due"]), (200, "55.00"))
+        self.assertEqual(c.get(f"{API}/payments/").status_code, 200)
+        self.assertEqual(c.post(f"{API}/me/activation/pay/").status_code, 201)
+
+    def test_everything_opens_after_the_fee_is_verified(self):
+        from .helpers import settle
+
+        m = make_member("COMPOSER", existing_member=True)
+        Member.objects.filter(pk=m.pk).update(fee_paid_at=None, confirmed_at=None)
+        c = client_for(m.user)
+        r = c.post(f"{API}/me/activation/pay/")
+        settle(Payment.objects.get(reference=r.data["reference"]))
+        for path in ("me/notifications/", "me/documents/", "works/", "me/rights/"):
+            self.assertEqual(c.get(f"{API}/{path}").status_code, 200, path)

@@ -12,6 +12,23 @@ class IsMember(BasePermission):
         return bool(request.user.is_authenticated and hasattr(request.user, "member"))
 
 
+def is_locked(m) -> bool:
+    """True while the member still has to pay before they can do anything in the portal (except pay)."""
+    return (
+        (m.status == Member.Status.ACTIVE and not m.fee_paid_at)
+        or (m.status == Member.Status.LAPSED and not m.confirmed_at)
+        or (m.legacy_import and m.status == Member.Status.PENDING_PAYMENT and not m.fee_paid_at)
+    )
+
+
+class IsUnlockedMember(IsMember):
+    """A member who owes the activation fee can see and pay it, and nothing else."""
+    message = "Pay your activation fee to unlock your account. It is non-refundable and must be paid within your 3-month registration window."
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and not is_locked(request.user.member)
+
+
 class IsActiveMember(IsMember):
     message = "Available once your membership is approved and active."
 

@@ -34,7 +34,7 @@ from apps.zcore import audit
 from apps.zcore.models import Notification
 
 from . import pdfs, serializers as S
-from .permissions import IsActiveMember, IsMember, IsPublisherMember, has_staff_role, work_scope
+from .permissions import IsActiveMember, IsMember, IsUnlockedMember, IsPublisherMember, has_staff_role, work_scope
 
 MULTI = [MultiPartParser, FormParser, JSONParser]
 
@@ -138,7 +138,7 @@ def me(request):
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 @parser_classes(MULTI)
 def my_documents(request):
     m = _member(request)
@@ -153,7 +153,7 @@ def my_documents(request):
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def my_representatives(request):
     m = _member(request)
     if not m.is_publisher:
@@ -245,7 +245,7 @@ def renew(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def certificate(request):
     m = _member(request)
     if m.status != Member.Status.ACTIVE or not m.member_number:
@@ -259,7 +259,7 @@ def certificate(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def my_notifications(request):
     qs = request.user.zam_notifications.order_by("-created_at")[:50]
     return Response([{"id": n.id, "title": n.title, "body": n.body, "created_at": n.created_at, "read": bool(n.read_at)} for n in qs])
@@ -940,7 +940,7 @@ def collaboration_respond(request, contribution_id):
 
 
 @api_view(["GET", "POST", "DELETE"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 @parser_classes([MultiPartParser])
 def me_photo(request):
     """The member's own portrait, used on the membership ID card. Private: only the member and the officers reviewing them can see it."""
@@ -982,7 +982,7 @@ def staff_member_photo(request, pk):
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def membership_card(request):
     m = _member(request)
     if m.status != Member.Status.ACTIVE or not m.member_number:
@@ -998,7 +998,7 @@ def membership_card(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def membership_card_image(request):
     m = _member(request)
     if not m.is_member or not m.photo:
@@ -1020,7 +1020,7 @@ def _clearable(w: Work) -> bool:
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def work_clearance(request, pk):
     """The Letter of Clearance for an approved work: the submitter, or a credited member of the work."""
     m = _member(request)
@@ -1081,7 +1081,7 @@ def blank_membership_form(request, category):
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def my_application_form(request):
     """The society's application form, filled in from what the member has entered, with their signature if they have drawn one."""
     from . import officialforms as of
@@ -1094,7 +1094,7 @@ def my_application_form(request):
 
 
 @api_view(["GET", "POST", "DELETE"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 @parser_classes([JSONParser, MultiPartParser])
 def me_signature(request):
     """The member's own mark: drawn once on screen, kept privately, and stamped on the forms they sign."""
@@ -1148,7 +1148,7 @@ def me_signature(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsMember])
+@permission_classes([IsUnlockedMember])
 def my_deed(request):
     """Deed of Assignment: the member's mandate to ZAMCOPS on the society's own deed. Needs an active membership and the member's signature;
     the Society's counter-signature is stamped only if the Board Secretary's signature is on file."""
