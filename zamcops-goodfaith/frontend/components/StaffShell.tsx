@@ -1,4 +1,5 @@
 "use client";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -53,10 +54,11 @@ export function StaffShell({ children }: { children: ReactNode }) {
         <div className="side-foot">
           <div style={{ color: "var(--on-night)" }}>{me.name}</div>
           <div>{me.roles.map((r) => r.label).join(", ")}</div>
+          <ThemeToggle className="navlink" />
           <button className="navlink" style={{ padding: "10px 0" }} onClick={out}><IconOut />Sign out</button>
         </div>
       </aside>
-      <div className="topbar"><b>ZAMCOPS</b><span style={{ fontSize: 13, color: "var(--on-night-2)" }}>Staff</span></div>
+      <div className="topbar"><b>ZAMCOPS</b><span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--on-night-2)" }}>Staff<ThemeToggle className="iconbtn" withLabel={false} /></span></div>
       <main className="main" id="content" style={{ maxWidth: 1320 }}>{children}</main>
       <nav className="tabbar" aria-label="Staff" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, 1fr)` }}>
         {tabs.map((i) => <Link key={i.href} href={i.href} className="tab" aria-current={cur(i.href) ? "page" : undefined}><i.icon /><span>{i.label}</span></Link>)}
@@ -66,6 +68,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
         <div className="sheet-back" onClick={() => setMoreFor(null)} />
         <div className="sheet" role="dialog" aria-label="More">
           {items.filter((i) => !tabs.includes(i)).map((i) => <Link key={i.href} href={i.href}><i.icon />{i.label}</Link>)}
+          <ThemeToggle className="item" />
           <button className="item" onClick={out}><IconOut />Sign out</button>
         </div>
       </>)}

@@ -25,8 +25,8 @@ function Form() {
   }
   return (
     <form onSubmit={submit} noValidate>
-      <h2 style={{ fontSize: 28, margin: "0 0 4px" }}>Claim your account</h2>
-      <p className="muted" style={{ marginTop: 0 }}>ZAMCOPS has already added you and your works. Confirm the email and mobile number we hold, and choose a password.</p>
+      <h2 className="auth-h serif">Claim your account</h2>
+      <p className="muted auth-sub">ZAMCOPS has already added you and your works. Confirm the email and mobile number we hold, and choose a password.</p>
       {error && <Alert kind="red">{error}</Alert>}
       <div style={{ height: 14 }} />
       <Field label="Email" htmlFor="ce"><input id="ce" className="input" type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
@@ -37,7 +37,7 @@ function Form() {
         <span className="small">I agree to ZAMCOPS handling my personal data as set out in the privacy notice.</span>
       </label>
       <button className="btn copper" style={{ width: "100%" }} disabled={busy || !f.email || !f.phone || f.password.length < 12 || !f.consent}>{busy ? "Checking…" : "Claim account"}</button>
-      <p className="muted small" style={{ marginTop: 18 }}>Not on the list? <Link href="/register"><b>Register as a new member</b></Link> · <Link href="/login">Sign in</Link></p>
+      <p className="muted small" style={{ marginTop: 18, textAlign: "center" }}>Not on the list? <Link href="/register"><b>Register as a new member</b></Link> · <Link href="/login">Sign in</Link></p>
     </form>
   );
 }

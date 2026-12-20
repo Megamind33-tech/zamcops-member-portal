@@ -29,15 +29,17 @@ function Form() {
   }
   return (
     <form onSubmit={submit} noValidate>
-      <h2 style={{ fontSize: 28, margin: "0 0 4px" }}>Sign in</h2>
-      <p className="muted" style={{ marginTop: 0 }}>Use the email you registered with.</p>
+      <h2 className="auth-h serif">Welcome back</h2>
+      <p className="muted auth-sub">Sign in with the email you registered with.</p>
       {error && <Alert kind="red">{error}</Alert>}
       <div style={{ height: 14 }} />
-      <Field label="Email" htmlFor="email"><input id="email" className="input" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+      <Field label="Email address" htmlFor="email"><input id="email" className="input" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
       <Field label="Password" htmlFor="pw"><input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
-      <button className="btn copper" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Sign in"}</button>
-      <p className="muted small" style={{ marginTop: 18 }}>New to ZAMCOPS? <Link href="/register"><b>Register as a member</b></Link></p>
-      <p className="muted small" style={{ marginTop: 6 }}>Already added by ZAMCOPS? <Link href="/claim"><b>Claim your account</b></Link></p>
+      <button className="btn copper" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Log in"}</button>
+      <div className="auth-links">
+        <Link href="/register"><b>I need an account</b></Link>
+        <span className="muted small">Already added by ZAMCOPS? <Link href="/claim"><b>Claim your account</b></Link></span>
+      </div>
     </form>
   );
 }

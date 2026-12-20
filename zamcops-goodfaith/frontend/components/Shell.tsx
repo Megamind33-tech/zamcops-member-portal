@@ -1,4 +1,5 @@
 "use client";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -80,11 +81,12 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="side-foot">
           <div style={{ color: "var(--on-night)" }}>{member.stage_name || member.legal_name}</div>
           <div>{member.category_label}{member.member_number ? ` · ${member.member_number}` : ""}</div>
+          <ThemeToggle className="navlink" />
           <button className="navlink" style={{ padding: "10px 0" }} onClick={out}><IconOut />Sign out</button>
         </div>
       </aside>
 
-      <div className="topbar"><b>ZAMCOPS</b><span style={{ fontSize: 13, color: "var(--on-night-2)" }}>{member.category_label}</span></div>
+      <div className="topbar"><b>ZAMCOPS</b><span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--on-night-2)" }}>{member.category_label}<ThemeToggle className="iconbtn" withLabel={false} /></span></div>
       <main className="main" id="content">{children}</main>
 
       <nav className="tabbar" aria-label="Main">
@@ -104,6 +106,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {items.filter((i) => !tabs.includes(i)).map((i) => (
               <Link key={i.href} href={i.href}><i.icon />{i.label}</Link>
             ))}
+            <ThemeToggle className="item" />
             <button className="item" onClick={out}><IconOut />Sign out</button>
           </div>
         </>

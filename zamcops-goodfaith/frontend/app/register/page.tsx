@@ -50,8 +50,8 @@ function Form() {
   const fee = t?.membership?.[f.category]?.first;
   return (
     <form onSubmit={submit} noValidate>
-      <h2 style={{ fontSize: 28, margin: "0 0 4px" }}>Register as a member</h2>
-      <p className="muted" style={{ marginTop: 0 }}>Start now — you can finish your profile and pay afterwards.</p>
+      <h2 className="auth-h serif">Register as a member</h2>
+      <p className="muted auth-sub">Start now. You can finish your profile and pay afterwards.</p>
       {general && <Alert kind="red">{general}{/Sign in|Claim your account/.test(general) && <> <Link href="/login"><b>Sign in</b></Link> · <Link href="/claim"><b>Claim your account</b></Link></>}</Alert>}
       <fieldset style={{ border: 0, padding: 0, margin: "16px 0" }}>
         <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>I am a…</legend>
@@ -74,8 +74,8 @@ function Form() {
         {errs.consent && <span className="err" role="alert">{errs.consent}</span>}
       </div>
       <button className="btn copper" style={{ width: "100%" }} disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
-      <p className="muted small" style={{ marginTop: 18 }}>Already a member? <Link href="/login"><b>Sign in</b></Link></p>
-      <p className="muted small" style={{ marginTop: 6 }}>Prefer paper? Download the printable form:{" "}
+      <div className="auth-links"><span className="muted small">Already a member? <Link href="/login"><b>Sign in</b></Link></span></div>
+      <p className="muted small" style={{ marginTop: 14, textAlign: "center" }}>Prefer paper? Download the printable form:{" "}
         {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l], i) => (
           <span key={k}>{i > 0 && " · "}<a href="#" onClick={(e) => { e.preventDefault(); download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}><b>{l}</b></a></span>))}
       </p>

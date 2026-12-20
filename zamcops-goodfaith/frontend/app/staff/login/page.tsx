@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AuthFrame } from "@/components/AuthFrame";
 import { Alert, Field } from "@/components/ui";
 import { post, tokenStore } from "@/lib/api";
 
@@ -30,12 +31,10 @@ export default function StaffLogin() {
     } finally { setBusy(false); }
   }
   return (
-    <div className="auth">
-      <aside className="auth-art"><div><div className="serif" style={{ fontSize: 24, letterSpacing: ".05em" }}>ZAMCOPS</div><div className="eyebrow" style={{ color: "var(--on-night-2)", marginTop: 4 }}>Staff console</div><h1>Review with care.</h1><p className="long">Applications, works, ISWC requests and payments. Everything you do here is recorded in the audit log.</p></div></aside>
-      <section className="auth-form">
+    <AuthFrame title="Review with care." kicker="Staff console" facts={false} home="/staff/login" blurb="Applications, works, ISWC requests and payments. Everything you do here is recorded in the audit log.">
         <form onSubmit={go} noValidate>
-          <h2 style={{ fontSize: 28, margin: "0 0 4px" }}>Staff sign in</h2>
-          <p className="muted" style={{ marginTop: 0 }}>{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
+          <h2 className="auth-h serif">Staff sign in</h2>
+          <p className="muted auth-sub">{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
           {error && <Alert kind="red">{error}</Alert>}
           <div style={{ height: 14 }} />
           {!pending ? (<>
@@ -46,7 +45,6 @@ export default function StaffLogin() {
           )}
           <button className="btn copper" style={{ width: "100%" }} disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
         </form>
-      </section>
-    </div>
+    </AuthFrame>
   );
 }
