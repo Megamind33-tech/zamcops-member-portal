@@ -31,7 +31,7 @@ export default function Home() {
     <>
       <PageHead eyebrow={m.category_label} title={`Welcome, ${m.name.split(" ")[0]}`} />
       {err && <Alert kind="red">{err}</Alert>}
-      {member?.legacy_import && m.status === "PENDING_PAYMENT" && <ActivationCard />}
+      {((member?.legacy_import && m.status === "PENDING_PAYMENT") || d.next_actions.some((a) => a.code === "pay_activation")) && <ActivationCard deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />}
 
       <section className="hero" aria-label="Membership">
         <div className="row spread">

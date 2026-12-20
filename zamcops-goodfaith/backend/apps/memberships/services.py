@@ -79,6 +79,11 @@ def submit_application(member: Member):
     dups = find_duplicates(member)
     if dups.exists():
         member.duplicate_flag = "Possible duplicate of: " + ", ".join(d.member_number or f"#{d.pk}" for d in dups[:5])
+    if member.fee_paid_at:  # the fee for this window is already in; it is never charged twice
+        member.status = Member.Status.SUBMITTED
+        member.submitted_at = timezone.now()
+        member.save()
+        return None
     member.status = Member.Status.PENDING_PAYMENT
     member.save()
     payment, _ = start_payment(member, Payment.Purpose.MEMBERSHIP_FIRST)
@@ -91,15 +96,26 @@ def on_membership_paid(payment):
     if payment.purpose == "MEMBERSHIP_FIRST":
         m.status = Member.Status.SUBMITTED
         m.submitted_at = timezone.now()
-        m.save(update_fields=["status", "submitted_at"])
+        m.fee_paid_at = m.fee_paid_at or payment.verified_at or timezone.now()
+        m.save(update_fields=["status", "submitted_at", "fee_paid_at"])
         Notification.objects.create(user=m.user, title="Payment received", body="Your registration fee was received. A ZAMCOPS officer will review your application.")
     else:
         _extend(m, payment)
 
 
 def on_activation_paid(payment):
-    """The activation fee was confirmed by the provider. The member stays inactive until staff activate them."""
-    Notification.objects.create(user=payment.member.user, title="Payment received", body="Your activation fee was received. A ZAMCOPS officer will activate your account shortly.")
+    """The activation fee was confirmed by the provider (server-side). It is non-refundable.
+    Staff-added members stay inactive until staff activate them; members already on the register are unlocked at once."""
+    m = payment.member
+    m.fee_paid_at = payment.verified_at or timezone.now()
+    fields = ["fee_paid_at"]
+    if m.status == Member.Status.LAPSED and not m.confirmed_at:  # re-paying after the window ran out starts a fresh window
+        m.registration_deadline = add_months(timezone.localdate(), settings.REGISTRATION_WINDOW_MONTHS)
+        m.status = Member.Status.ACTIVE if m.member_number else Member.Status.DRAFT
+        fields += ["registration_deadline", "status"]
+    m.save(update_fields=fields)
+    body = "Your activation fee was received. A ZAMCOPS officer will activate your account shortly." if m.legacy_import and m.status == Member.Status.PENDING_PAYMENT else "Your fee was received. Complete your registration by getting your first work approved."
+    Notification.objects.create(user=m.user, title="Payment received", body=body)
 
 
 @transaction.atomic
@@ -193,6 +209,41 @@ def current_status(member: Member) -> str:
     if days >= 0:
         return "DUE_SOON" if days <= 60 else "ACTIVE"
     return "GRACE" if -days <= settings.MEMBERSHIP_GRACE_DAYS else "LAPSED"
+
+
+def registration_fee(member: Member):
+    """What this member pays to activate: the existing-member rate (K55) or the first-registration rate (K105; publishers K1,050)."""
+    from .models import Tariff
+    from .tariffs import membership_fee
+
+    return Tariff.current(Tariff.Kind.ACTIVATION) if member.existing_member else membership_fee(member.category)
+
+
+def confirm_membership(member: Member):
+    """The first approved work completes registration. Called when a work is approved."""
+    if member.confirmed_at:
+        return
+    member.confirmed_at = timezone.now()
+    member.save(update_fields=["confirmed_at"])
+    Notification.objects.create(user=member.user, title="Registration complete", body="Your first work was approved. You are now a ZAMCOPS member.")
+
+
+def sweep_registration_windows() -> int:
+    """Lapse everyone whose window ran out before they completed registration (fee paid + a first approved work).
+    The fee is non-refundable; to start again they pay it again."""
+    today = timezone.localdate()
+    from django.db.models import Q
+
+    qs = Member.objects.filter(registration_deadline__lt=today).filter(Q(fee_paid_at__isnull=True) | Q(confirmed_at__isnull=True)).exclude(
+        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED])
+    n = 0
+    for m in qs:
+        m.status = Member.Status.LAPSED
+        m.save(update_fields=["status"])
+        audit.log(None, "member.registration_lapsed", m, f"window ended {m.registration_deadline}; fee paid: {bool(m.fee_paid_at)}")
+        Notification.objects.create(user=m.user, title="Registration window ended", body="The 3-month registration window ended before your registration was completed. The fee is non-refundable; pay it again to restart.")
+        n += 1
+    return n
 
 
 def sweep_lapsed() -> int:

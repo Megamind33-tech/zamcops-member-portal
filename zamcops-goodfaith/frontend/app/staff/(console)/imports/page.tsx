@@ -31,7 +31,7 @@ export default function Imports() {
   }
   return (
     <>
-      <PageHead title="Import existing members & works" lead="Upload metadata only — no audio. Members added here stay inactive until they pay the K50 activation fee; you then activate them." />
+      <PageHead title="Import existing members & works" lead="Upload metadata only — no audio. Members added here stay inactive until they pay the K55 activation fee (non-refundable); you then activate them." />
       <section className="card">
         <h2>1. Upload a file</h2>
         <p className="muted small" style={{ marginTop: -6 }}>CSV with one row per work. Writers are written as <code>Name:COMPOSER:50|Name:AUTHOR:50</code> and must total 100.</p>
@@ -63,7 +63,7 @@ export default function Imports() {
       <h2 style={{ marginTop: 26 }}>2. Activate members who have paid</h2>
       <div className="row" style={{ gap: 10, margin: "8px 0 14px", flexWrap: "wrap" }}>
         <select className="input" style={{ maxWidth: 220 }} aria-label="Filter" value={paid} onChange={(e) => { setPaid(e.target.value); setPage(1); }}>
-          <option value="1">Paid K50 — ready</option><option value="0">Not yet paid</option>
+          <option value="1">Paid K55 — ready</option><option value="0">Not yet paid</option>
         </select>
         <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Name, email or phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
       </div>
@@ -71,12 +71,12 @@ export default function Imports() {
       {list.loading ? <Loading /> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.results.length === 0 ? <Empty title="Nobody here">No imported members match.</Empty> : (
         <>
           <table className="table card" style={{ padding: 8 }}>
-            <thead><tr><th>Member</th><th>Category</th><th>Works</th><th>K50</th><th></th></tr></thead>
+            <thead><tr><th>Member</th><th>Category</th><th>Works</th><th>K55</th><th></th></tr></thead>
             <tbody>{list.data.results.map((r) => (
               <tr key={r.id}>
                 <td data-label="Member"><b>{r.name}</b><div className="small muted">{r.email} · {r.phone}</div></td>
                 <td data-label="Category">{r.category_label}</td><td data-label="Works" className="num">{r.works}</td>
-                <td data-label="K50">{r.paid ? <><Badge status="VERIFIED" label="Paid" /><div className="small muted">{date(r.paid_at)} · {r.payment_reference}</div></> : <span className="muted">{r.signed_in_once ? "Claimed, unpaid" : "Not claimed"}</span>}</td>
+                <td data-label="K55">{r.paid ? <><Badge status="VERIFIED" label="Paid" /><div className="small muted">{date(r.paid_at)} · {r.payment_reference}</div></> : <span className="muted">{r.signed_in_once ? "Claimed, unpaid" : "Not claimed"}</span>}</td>
                 <td><button className="btn copper" disabled={!r.paid || acting === r.id} onClick={() => activate(r)}>{acting === r.id ? "Activating…" : "Activate"}</button></td>
               </tr>))}</tbody>
           </table>

@@ -27,6 +27,10 @@ def get_provider():
 
 def amount_for(member: Member, purpose: str, song_count: int = 0) -> Decimal:
     if purpose == Payment.Purpose.MEMBERSHIP_FIRST:
+        if member.existing_member:
+            from apps.memberships.services import registration_fee
+
+            return registration_fee(member).amount
         return membership_fee(member.category, renewal=False).amount
     if purpose == Payment.Purpose.MEMBERSHIP_RENEWAL:
         return membership_fee(member.category, renewal=True).amount
@@ -153,6 +157,8 @@ def record_refund(payment: Payment, amount: Decimal, reason: str, actor, externa
     """Record a refund ZAMCOPS has issued. We do not move money."""
     if not reason.strip():
         raise PaymentError("A reason is required.")
+    if payment.purpose in {Payment.Purpose.MEMBERSHIP_FIRST, Payment.Purpose.ACTIVATION}:
+        raise PaymentError("Registration and activation fees are non-refundable.")
     with transaction.atomic():
         p = Payment.objects.select_for_update().get(pk=payment.pk)
         if amount <= 0 or amount > p.refundable:

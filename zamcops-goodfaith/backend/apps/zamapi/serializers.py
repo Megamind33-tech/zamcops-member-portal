@@ -75,8 +75,8 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
         fields = ["has_photo", "has_signature", "id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
-                  "rejection_reason", "duplicate_flag", "legacy_import"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER))
-        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "has_photo", "has_signature"]
+                  "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER))
+        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "has_photo", "has_signature"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)

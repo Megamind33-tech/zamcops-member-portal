@@ -66,7 +66,12 @@ def tariffs(request):
         block = {"amount": str(b.amount), "block_size": b.block_size}
     except Exception:
         block = None
-    return Response({"currency": settings.PAYMENT_CURRENCY, "membership": out, "catalogue": block, "iswc_billing_enabled": iswc_mod.billing_enabled()})
+    try:
+        existing = str(Tariff.current("ACTIVATION").amount)
+    except Exception:
+        existing = None
+    return Response({"currency": settings.PAYMENT_CURRENCY, "membership": out, "existing_member_fee": existing, "registration_window_months": settings.REGISTRATION_WINDOW_MONTHS,
+                    "fees_refundable": False, "catalogue": block, "iswc_billing_enabled": iswc_mod.billing_enabled()})
 
 
 @api_view(["GET"])
@@ -76,7 +81,7 @@ def verify_member(request, number):
     m = Member.objects.filter(member_number=number).first()
     if not m:
         return Response({"found": False}, status=404)
-    valid = m.status == Member.Status.ACTIVE and m.expires_on and m.expires_on >= timezone.localdate()
+    valid = m.is_member and m.expires_on and m.expires_on >= timezone.localdate()
     return Response({"found": True, "valid": bool(valid), "name": m.legal_name, "category": m.get_category_display(),
                      "member_number": m.member_number, "valid_until": m.expires_on if valid else None})
 
@@ -200,12 +205,16 @@ def activation_pay(request):
     from apps.payments.services import PaymentError, start_payment
 
     m = _member(request)
-    if not m.legacy_import or m.status != Member.Status.PENDING_PAYMENT:
+    lapsed_again = m.status == Member.Status.LAPSED and not m.confirmed_at  # window ran out: the fee is forfeited and is paid again
+    owes = m.fee_paid_at is None or lapsed_again
+    if not owes or m.status in {Member.Status.REJECTED, Member.Status.SUSPENDED}:
         return bad("There is no activation fee to pay on this account.", 409)
-    if m.payments.filter(purpose="ACTIVATION", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists():
-        return bad("The activation fee is already paid. A ZAMCOPS officer will activate your account.", 409)
+    if m.status in {Member.Status.DRAFT, Member.Status.SUBMITTED} and not m.legacy_import and not lapsed_again:
+        return bad("Your registration fee is paid when you submit your application.", 409)
+    if m.status == Member.Status.PENDING_PAYMENT and not m.legacy_import:
+        return bad("Your registration fee is paid when you submit your application.", 409)
     try:
-        p, _ = start_payment(m, P.Purpose.ACTIVATION)
+        p, _ = start_payment(m, P.Purpose.ACTIVATION, amount=ms.registration_fee(m).amount)
     except PaymentError as e:
         return bad(str(e), 409)
     return Response(payment_dict(p), status=201)
@@ -220,6 +229,8 @@ def submit_application(request):
         p = ms.submit_application(m)
     except ms.MembershipError as e:
         return bad(str(e), 409)
+    if p is None:  # fee already received for this window; nothing more to pay
+        return Response({"submitted": True, "status": "SUBMITTED"}, status=201)
     return Response(payment_dict(p), status=201)
 
 
@@ -239,6 +250,8 @@ def certificate(request):
     m = _member(request)
     if m.status != Member.Status.ACTIVE or not m.member_number:
         return bad("A certificate is issued once your membership is approved.", 409)
+    if not m.is_member:
+        return bad("A certificate is issued once your first work is approved — until then you are not yet a member.", 409)
     audit.log(request.user, "certificate.download", m, m.member_number, request)
     r = HttpResponse(pdfs.membership_certificate(m), content_type="application/pdf")
     r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-certificate-{m.member_number}.pdf"'
@@ -269,6 +282,10 @@ def dashboard(request):
         next_actions.append({"code": "complete_application", "label": "Complete your application", "missing": ms.missing_fields(m)})
     if m.status == "PENDING_PAYMENT":
         next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
+    if m.status in {"ACTIVE", "LAPSED"} and (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)):
+        next_actions.insert(0, {"code": "pay_activation", "label": f"Pay your activation fee (K{ms.registration_fee(m).amount:g}) to unlock your account"})
+    if m.status == "ACTIVE" and m.fee_paid_at and not m.confirmed_at:
+        next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to complete registration"})
     if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:
         next_actions.append({"code": "renew", "label": "Renew your membership"})
     if m.status == "ACTIVE":
@@ -282,7 +299,8 @@ def dashboard(request):
     return Response({
         "member": {"name": m.display_name, "category": m.category, "category_label": m.get_category_display(), "number": m.member_number,
                    "status": m.status, "status_label": m.get_status_display(), "phase": ms.current_status(m),
-                   "registered_on": m.registered_on, "expires_on": m.expires_on, "days_left": days_left},
+                   "registered_on": m.registered_on, "expires_on": m.expires_on, "days_left": days_left,
+                   "fee_paid": bool(m.fee_paid_at), "is_member": m.is_member, "registration_deadline": m.registration_deadline},
         "works": {"total": sum(counts.values()), "approved": counts.get("APPROVED", 0), "pending": counts.get("SUBMITTED", 0),
                   "draft": counts.get("DRAFT", 0), "rejected": counts.get("REJECTED", 0)},
         "outstanding_payments": {"count": outstanding.count(), "total": str(outstanding.aggregate(t=Sum("amount"))["t"] or 0),
@@ -968,6 +986,8 @@ def membership_card(request):
     m = _member(request)
     if m.status != Member.Status.ACTIVE or not m.member_number:
         return bad("Your ID card is issued once your membership is approved.", 409)
+    if not m.is_member:
+        return bad("Your ID card is issued once your first work is approved.", 409)
     if not m.photo:
         return bad("Add your photo first — it is printed on the card.", 409)
     audit.log(request.user, "card.download", m, m.member_number, request)
@@ -980,7 +1000,7 @@ def membership_card(request):
 @permission_classes([IsMember])
 def membership_card_image(request):
     m = _member(request)
-    if m.status != Member.Status.ACTIVE or not m.member_number or not m.photo:
+    if not m.is_member or not m.photo:
         raise Http404
     side = "back" if request.query_params.get("side") == "back" else "front"
     r = HttpResponse(pdfs.membership_card_png(m, side), content_type="image/png")

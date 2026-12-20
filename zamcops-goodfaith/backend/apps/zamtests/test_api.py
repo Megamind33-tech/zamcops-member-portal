@@ -45,7 +45,7 @@ class JourneyAPITests(TestCase):
         self.assertEqual(d.status_code, 201, d.data)
         self.assertNotIn("file", d.data)  # a file path is never returned
         r = c.post(f"{API}/me/submit/")
-        self.assertEqual((r.status_code, r.data["amount"], r.data["currency"]), (201, "100.00", "ZMW"))
+        self.assertEqual((r.status_code, r.data["amount"], r.data["currency"]), (201, "105.00", "ZMW"))
         ref = r.data["reference"]
         # returning from the gateway without paying must not mark it paid
         self.assertEqual(c.post(f"{API}/payments/{ref}/verify/").data["status"], "PENDING")
@@ -61,6 +61,11 @@ class JourneyAPITests(TestCase):
         self.assertEqual(rc.status_code, 200)
         self.assertTrue(rc.content.startswith(b"%PDF"))
         ms.approve(m, make_super("o@example.zm"))
+        m.refresh_from_db()
+        # approved application, but no approved work yet: not a member
+        self.assertEqual(c.get(f"{API}/me/certificate.pdf").status_code, 409)
+        self.assertFalse(APIClient().get(f"{API}/verify/{m.member_number}/").data["valid"])
+        ms.confirm_membership(m)  # what approving the first work does
         cert = c.get(f"{API}/me/certificate.pdf")
         self.assertEqual(cert.status_code, 200)
         self.assertTrue(cert.content.startswith(b"%PDF"))
@@ -96,12 +101,13 @@ class JourneyAPITests(TestCase):
         self.assertEqual((m.status, m.member_number, m.category, m.expires_on), ("DRAFT", None, "COMPOSER", None))
 
     def test_author_k100_publisher_k1000_and_renewals(self):
-        for cat, fee, ren in (("AUTHOR", "100.00", "50.00"), ("PUBLISHER", "1000.00", "1000.00")):
+        for cat, fee, ren in (("AUTHOR", "105.00", "50.00"), ("PUBLISHER", "1050.00", "1000.00")):
             m = activate(make_member(cat, Member.Status.DRAFT))
             c = client_for(m.user)
             self.assertEqual(c.post(f"{API}/me/renew/").data["amount"], ren)
         t = APIClient().get(f"{API}/tariffs/").data
-        self.assertEqual((t["membership"]["COMPOSER"]["first"], t["membership"]["COMPOSER"]["renewal"], t["membership"]["PUBLISHER"]["first"]), ("100.00", "50.00", "1000.00"))
+        self.assertEqual((t["membership"]["COMPOSER"]["first"], t["membership"]["COMPOSER"]["renewal"], t["membership"]["PUBLISHER"]["first"]), ("105.00", "50.00", "1050.00"))
+        self.assertEqual((t["existing_member_fee"], t["registration_window_months"], t["fees_refundable"]), ("55.00", 3, False))
         self.assertFalse(t["iswc_billing_enabled"])
 
     def test_unauthenticated_and_non_members_are_refused(self):
@@ -606,3 +612,61 @@ class MockSettleTests(TestCase):
         self.assertEqual(res.status_code, 409)
         p.refresh_from_db()
         self.assertEqual(p.status, Payment.Status.PENDING)
+
+
+class PaywallTests(TestCase):
+    def test_existing_member_must_pay_k55_and_is_locked_until_then(self):
+        m = make_member("COMPOSER", existing_member=True, fee_paid_at=None)
+        Member.objects.filter(pk=m.pk).update(fee_paid_at=None, confirmed_at=None)
+        c = client_for(m.user)
+        self.assertEqual(c.get(f"{API}/works/").status_code, 403)  # locked before paying
+        r = c.post(f"{API}/me/activation/pay/")
+        self.assertEqual((r.status_code, r.data["amount"]), (201, "55.00"))
+        from .helpers import settle
+
+        settle(Payment.objects.get(reference=r.data["reference"]))
+        m.refresh_from_db()
+        self.assertIsNotNone(m.fee_paid_at)
+        self.assertEqual(c.get(f"{API}/works/").status_code, 200)
+        self.assertEqual(c.post(f"{API}/me/activation/pay/").status_code, 409)  # not charged twice
+
+    def test_unfinished_registration_lapses_after_three_months_and_fee_is_forfeited(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .helpers import settle
+
+        m = make_member("COMPOSER", existing_member=True)
+        Member.objects.filter(pk=m.pk).update(confirmed_at=None, member_number="ZAMC-C-99999")  # paid, approved, but no approved work yet
+        m.refresh_from_db()
+        self.assertFalse(m.is_member)
+        Member.objects.filter(pk=m.pk).update(registration_deadline=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(ms.sweep_registration_windows(), 1)
+        m.refresh_from_db()
+        self.assertEqual(m.status, "LAPSED")
+        c = client_for(m.user)
+        r = c.post(f"{API}/me/activation/pay/")  # must pay again to restart
+        self.assertEqual((r.status_code, r.data["amount"]), (201, "55.00"))
+        settle(Payment.objects.get(reference=r.data["reference"]))
+        m.refresh_from_db()
+        self.assertEqual(m.status, "ACTIVE")
+        self.assertGreater(m.registration_deadline, timezone.localdate() + timedelta(days=80))
+
+    def test_a_confirmed_member_who_paid_is_not_lapsed(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        m = make_member("COMPOSER")  # paid and confirmed
+        Member.objects.filter(pk=m.pk).update(registration_deadline=timezone.localdate() - timedelta(days=5))
+        self.assertEqual(ms.sweep_registration_windows(), 0)
+
+    def test_first_approved_work_makes_a_member(self):
+        m = make_member("COMPOSER")
+        Member.objects.filter(pk=m.pk).update(confirmed_at=None)
+        m.refresh_from_db()
+        self.assertFalse(m.is_member)
+        ms.confirm_membership(m)
+        m.refresh_from_db()
+        self.assertTrue(m.is_member)

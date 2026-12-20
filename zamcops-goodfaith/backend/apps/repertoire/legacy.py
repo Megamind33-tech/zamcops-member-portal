@@ -102,7 +102,7 @@ def _member_for_row(row, officer, res, scope_ok):
     user = User(username=email, email=email, role=Role.MEMBER)
     user.set_unusable_password()
     user.save()
-    m = Member.objects.create(user=user, category=cat, status=Member.Status.PENDING_PAYMENT, legal_name=name, email=email, phone=phone, legacy_import=True,
+    m = Member.objects.create(user=user, category=cat, status=Member.Status.PENDING_PAYMENT, legal_name=name, email=email, phone=phone, legacy_import=True, existing_member=True,
                               is_legal_entity=cat == Category.PUBLISHER, national_id_type="NRC" if nrc else "", national_id_number=nrc)
     svc.party_for_member(m)
     return m, True

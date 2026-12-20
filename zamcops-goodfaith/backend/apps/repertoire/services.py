@@ -235,6 +235,9 @@ def approve_work(work: Work, officer, override_note: str = "", request=None):
         verification=C.Verification.VERIFIED, approved_by=officer, approved_at=timezone.now()
     )
     audit.log(officer, "work.approve", work, work.reference, request, override=bool(override_note))
+    from apps.memberships.services import confirm_membership
+
+    confirm_membership(work.submitted_by)
     Notification.objects.create(user=work.submitted_by.user, title="Work approved", body=f"{work.title} ({work.reference}) was approved. Your letter of clearance is ready to download from the work's page.")
 
 

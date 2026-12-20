@@ -81,3 +81,11 @@ Four documents are downloadable from **Documents**: (1) the application form, (2
 - **ID card.** Needs the member's photo (private). Shows the ZAMCOPS number and IPI number (or "not yet assigned"). The on-screen card is rendered from the same PDF that is printed.
 - **Fonts and patterns.** Barlow and IBM Plex Mono (SIL OFL, bundled with licence), guilloche patterns generated in `guilloche.py`.
 - **Re-registering.** An email that already exists is told to sign in (or, for members added by ZAMCOPS, to claim the account); no details are shown before sign-in.
+
+## Step 9 — Registration paywall
+
+- **Fees (Tariff rows, non-refundable):** first-time registrants pay **K105** (composer/author) or **K1,050** (publisher) as the registration fee at submit. Members already on the register or added by staff pay the **K55** activation fee (`Purpose.ACTIVATION`). Server refuses refunds of both (`record_refund`). Payments stay provider-verified only; mock gateway only.
+- **Who counts as existing:** `Member.existing_member` — set for every row present when migration `0007` ran, and for staff CSV imports. They pay at `POST /api/zam/me/activation/pay/`; until `fee_paid_at` is set `IsActiveMember` endpoints (works, catalogues, search, …) return 403.
+- **Not a member until a first work is approved:** `Member.confirmed_at` is set by `approve_work`. `is_member` = fee paid + confirmed + ACTIVE. Public `/verify/<number>`, the certificate and the ID card require it.
+- **3-month window:** `registration_deadline` (setting `REGISTRATION_WINDOW_MONTHS`) is set on creation; the migration gave every existing member 3 months from the deploy date. `manage.py sweep_registrations` (run daily — nothing schedules it yet) lapses anyone unpaid or unconfirmed after the deadline. The fee is forfeited; re-paying via activation starts a new window.
+- **Assumptions to confirm:** existing publishers also pay K55 (not K1,050); members who were already confirmed but never pay K55 also lapse at the deadline; renewals (K50 / K1,000) are unchanged.

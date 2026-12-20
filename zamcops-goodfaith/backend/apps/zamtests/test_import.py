@@ -77,9 +77,9 @@ class ImportTests(TestCase):
         row = self.mo.get(f"{S}/imports/awaiting/").data["results"][0]
         self.assertEqual((row["paid"], row["works"], row["signed_in_once"]), (False, 1, True))
         self.assertEqual(self.mo.post(f"{S}/imports/{m.id}/activate/").status_code, 409)
-        # member pays K50 through the gateway; the amount is the K50 tariff, not the K100 registration
+        # member pays K55 through the gateway; staff-added members pay the existing-member rate, not the K105 registration
         p = c.post("/api/zam/me/activation/pay/")
-        self.assertEqual((p.status_code, p.data["amount"], p.data["purpose"]), (201, "50.00", "ACTIVATION"))
+        self.assertEqual((p.status_code, p.data["amount"], p.data["purpose"]), (201, "55.00", "ACTIVATION"))
         from apps.payments.models import Payment
 
         pay = Payment.objects.get(reference=p.data["reference"])

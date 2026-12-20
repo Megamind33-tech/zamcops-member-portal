@@ -233,13 +233,19 @@ class IswcAndPaymentTests(TestCase):
         self.assertEqual(self.ro.post(f"{S}/iswc/{rec.id}/reject/", {"reason": ""}, format="json").status_code, 409)
 
     def test_finance_lists_verifies_and_refunds(self):
-        pay_ = self.m.payments.first()
+        from apps.payments import services as pay_svc
+
+        from .helpers import settle
+
         fo = cl(officer("FINANCE_OFFICER"))
-        row = fo.get(f"{S}/payments/?q={pay_.reference}").data["results"][0]
-        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), row["tech_fee"]), ("SUCCEEDED", "100.00", True, "10.00"))
+        reg = self.m.payments.first()  # the registration fee: never refundable
+        row = fo.get(f"{S}/payments/?q={reg.reference}").data["results"][0]
+        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), row["tech_fee"]), ("SUCCEEDED", "105.00", True, "10.00"))
+        self.assertEqual(fo.post(f"{S}/payments/{reg.reference}/refund/", {"amount": "105", "reason": "Please"}, format="json").status_code, 409)
+        pay_ = settle(pay_svc.start_payment(self.m, "MEMBERSHIP_RENEWAL")[0])
         self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "500", "reason": "x"}, format="json").status_code, 409)  # more than paid
-        self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "100", "reason": ""}, format="json").status_code, 409)
-        r = fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "100", "reason": "Duplicate payment"}, format="json")
+        self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "50", "reason": ""}, format="json").status_code, 409)
+        r = fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "50", "reason": "Duplicate payment"}, format="json")
         self.assertEqual((r.status_code, r.data["status"], r.data["tech_fee"]), (200, "REFUNDED", None))  # tech fee reversed too
         self.assertTrue(AuditLog.objects.filter(action="payment.refund").exists())
 

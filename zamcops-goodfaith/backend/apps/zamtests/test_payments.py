@@ -22,9 +22,11 @@ class PaymentTests(TestCase):
         return pay.start_payment(member or self.m, purpose)[0]
 
     def test_amount_comes_from_the_tariff(self):
-        self.assertEqual(self.new().amount, Decimal("100.00"))
+        self.assertEqual(self.new().amount, Decimal("105.00"))
         pub = make_member("PUBLISHER", status=Member.Status.PENDING_PAYMENT)
-        self.assertEqual(self.new(pub).amount, Decimal("1000.00"))
+        self.assertEqual(self.new(pub).amount, Decimal("1050.00"))
+        old = make_member("COMPOSER", status=Member.Status.PENDING_PAYMENT, existing_member=True)
+        self.assertEqual(self.new(old).amount, Decimal("55.00"))  # existing members pay K55
 
     def test_browser_return_does_not_mark_paid(self):
         p = self.new()
@@ -95,7 +97,7 @@ class PaymentTests(TestCase):
         p = self.new()
         MockProvider.settle(p.reference, True)
         c = MockCharge.objects.get(reference=p.reference)
-        body = json.dumps({"reference": p.reference, "state": "PAID", "txn_id": c.txn_id, "amount": "100.00", "currency": "ZMW"}).encode()
+        body = json.dumps({"reference": p.reference, "state": "PAID", "txn_id": c.txn_id, "amount": "105.00", "currency": "ZMW"}).encode()
         self.assertIsNone(pay.handle_webhook(body, {"X-Signature": "bad"}))
         p.refresh_from_db()
         self.assertEqual(p.status, "PENDING")
@@ -119,20 +121,29 @@ class PaymentTests(TestCase):
 
     def test_tech_fee_is_not_charged_to_the_member(self):
         p = settle(self.new())
-        self.assertEqual(p.amount, Decimal("100.00"))  # member pays the tariff, nothing added
+        self.assertEqual(p.amount, Decimal("105.00"))  # member pays the tariff, nothing added
+
+    def test_registration_and_activation_fees_are_non_refundable(self):
+        for purpose in ("MEMBERSHIP_FIRST", "ACTIVATION"):
+            p = settle(self.new(purpose=purpose))
+            self.assertEqual(p.status, "SUCCEEDED")
+            with self.assertRaises(pay.PaymentError):
+                pay.record_refund(p, Decimal("1"), "please", None)
+            p.refresh_from_db()
+            self.assertEqual((p.status, p.refunded_total), ("SUCCEEDED", Decimal("0")))
 
     def test_refund_rules_and_tech_fee_reversal(self):
-        p = settle(self.new())
+        p = settle(self.new(purpose="MEMBERSHIP_RENEWAL"))  # renewals can still be refunded; registration fees cannot
         with self.assertRaises(pay.PaymentError):
-            pay.record_refund(p, Decimal("101"), "too much", None)
+            pay.record_refund(p, Decimal("51"), "too much", None)
         with self.assertRaises(pay.PaymentError):
             pay.record_refund(p, Decimal("10"), "  ", None)
-        pay.record_refund(p, Decimal("40"), "partial", None)
+        pay.record_refund(p, Decimal("20"), "partial", None)
         p.refresh_from_db()
         self.assertEqual(p.status, "PARTIALLY_REFUNDED")
-        self.assertEqual(p.refundable, Decimal("60.00"))
+        self.assertEqual(p.refundable, Decimal("30.00"))
         self.assertEqual(TechFeeEntry.objects.get().status, "ACCRUED")
-        pay.record_refund(p, Decimal("60"), "rest", None)
+        pay.record_refund(p, Decimal("30"), "rest", None)
         p.refresh_from_db()
         self.assertEqual(p.status, "REFUNDED")
         self.assertEqual(TechFeeEntry.objects.get().status, "REVERSED")
@@ -142,13 +153,13 @@ class PaymentTests(TestCase):
     def test_reconciliation_report(self):
         from django.utils import timezone
 
-        p = settle(self.new())
+        p = settle(self.new(purpose="MEMBERSHIP_RENEWAL"))
         pay.record_refund(p, Decimal("25"), "goodwill", None)
         today = timezone.localdate()
         r = pay.reconciliation_report(today, today)
-        self.assertEqual(r["gross"], Decimal("100.00"))
+        self.assertEqual(r["gross"], Decimal("50.00"))
         self.assertEqual(r["refunded"], Decimal("25.00"))
-        self.assertEqual(r["net"], Decimal("75.00"))
+        self.assertEqual(r["net"], Decimal("25.00"))
         self.assertEqual(r["tech_fee_count"], 1)
         self.assertEqual(r["unreconciled"], 2)
         n = pay.mark_reconciled(Transaction.objects.all(), None, "STMT-1")

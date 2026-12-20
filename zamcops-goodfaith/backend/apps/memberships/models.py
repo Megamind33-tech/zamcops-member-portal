@@ -136,6 +136,12 @@ class Member(models.Model):
     registered_on = models.DateField(null=True, blank=True)
     expires_on = models.DateField(null=True, blank=True)
 
+    # Registration paywall. A member is only a member once the fee is paid AND a first work is approved, within the window.
+    existing_member = models.BooleanField(default=False, help_text="Was already on the ZAMCOPS register (or added by staff): pays the existing-member rate.")
+    registration_deadline = models.DateField(null=True, blank=True, help_text="Last day to complete registration; after it an unfinished registration lapses and the fee is forfeited.")
+    fee_paid_at = models.DateTimeField(null=True, blank=True, help_text="When a provider-verified registration/activation fee was received. Non-refundable.")
+    confirmed_at = models.DateTimeField(null=True, blank=True, help_text="When the member's first work was approved. Until then they are not a member.")
+
     class Meta:
         ordering = ["-created_at"]
         constraints = [
@@ -159,7 +165,16 @@ class Member(models.Model):
         if self.ipi_number:
             self.ipi_number = clean_ipi(self.ipi_number)
 
+    @property
+    def is_member(self) -> bool:
+        """Fee paid, first work approved, and registration not lapsed."""
+        return bool(self.fee_paid_at and self.confirmed_at and self.status == self.Status.ACTIVE)
+
     def save(self, *args, **kwargs):
+        if self._state.adding and not self.registration_deadline:
+            from .services import add_months
+
+            self.registration_deadline = add_months(timezone.localdate(), settings.REGISTRATION_WINDOW_MONTHS)
         self.email = (self.email or "").strip().lower()
         self.phone_normalized = normalize_phone(self.phone)
         self.name_key = normalize_name(self.legal_name)

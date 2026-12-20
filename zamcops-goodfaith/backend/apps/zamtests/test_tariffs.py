@@ -9,7 +9,7 @@ from apps.repertoire.iswc import billing_enabled
 
 class TariffTests(TestCase):
     def test_membership_fees(self):
-        for cat, first, renew in [("COMPOSER", 100, 50), ("AUTHOR", 100, 50), ("PUBLISHER", 1000, 1000)]:
+        for cat, first, renew in [("COMPOSER", 105, 50), ("AUTHOR", 105, 50), ("PUBLISHER", 1050, 1000)]:
             self.assertEqual(membership_fee(cat).amount, Decimal(first), cat)
             self.assertEqual(membership_fee(cat, renewal=True).amount, Decimal(renew), cat)
 

@@ -16,7 +16,13 @@ class IsActiveMember(IsMember):
     message = "Available once your membership is approved and active."
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and request.user.member.status == Member.Status.ACTIVE
+        if not super().has_permission(request, view):
+            return False
+        m = request.user.member
+        if m.status == Member.Status.ACTIVE and not m.fee_paid_at:
+            self.message = "Pay your activation fee to unlock this. It is non-refundable and must be paid within your 3-month registration window."
+            return False
+        return m.status == Member.Status.ACTIVE
 
 
 class IsPublisherMember(IsActiveMember):

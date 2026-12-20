@@ -35,6 +35,11 @@ def make_member(category=Category.COMPOSER, status=Member.Status.ACTIVE, **kw) -
         registration_number="PACRA1" if category == "PUBLISHER" else "", contact_person="Contact" if category == "PUBLISHER" else "",
         is_legal_entity=category == "PUBLISHER", **kw,
     )
+    if status == Member.Status.ACTIVE and not kw.get("fee_paid_at"):  # an established, fully registered member
+        from django.utils import timezone
+
+        Member.objects.filter(pk=m.pk).update(fee_paid_at=timezone.now(), confirmed_at=timezone.now())
+        m.refresh_from_db()
     return m
 
 
@@ -61,12 +66,15 @@ def activate(m: Member):
 
     complete_application(m)
     m.status = Member.Status.DRAFT
+    m.fee_paid_at = m.confirmed_at = None  # a new registrant: nothing paid yet
     m.save()
     p = ms.submit_application(m)
     settle(p)
     m.refresh_from_db()
     officer = make_super(f"o{next(_n)}@example.zm", "x" * 12)
     ms.approve(m, officer)
+    m.refresh_from_db()
+    ms.confirm_membership(m)  # stands in for a first approved work; tests of the unconfirmed state use ms.approve directly
     m.refresh_from_db()
     return m
 

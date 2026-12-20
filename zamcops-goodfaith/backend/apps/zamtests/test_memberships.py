@@ -31,7 +31,7 @@ class RegistrationTests(TestCase):
         m = self.draft("COMPOSER")
         complete_application(m)
         p = ms.submit_application(m)
-        self.assertEqual(p.amount, 100)
+        self.assertEqual(p.amount, 105)
         m.refresh_from_db()
         self.assertEqual(m.status, "PENDING_PAYMENT")
         settle(p)
@@ -49,10 +49,10 @@ class RegistrationTests(TestCase):
     def test_author_k100_and_publisher_k1000(self):
         a = self.draft("AUTHOR")
         complete_application(a)
-        self.assertEqual(ms.submit_application(a).amount, 100)
+        self.assertEqual(ms.submit_application(a).amount, 105)
         p = self.draft("PUBLISHER")
         complete_application(p)
-        self.assertEqual(ms.submit_application(p).amount, 1000)
+        self.assertEqual(ms.submit_application(p).amount, 1050)
 
     def test_publisher_needs_representative_and_business_registration(self):
         p = self.draft("PUBLISHER")

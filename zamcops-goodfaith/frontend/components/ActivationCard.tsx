@@ -6,13 +6,13 @@ import { useApi } from "@/lib/hooks";
 import { startPayment } from "@/lib/pay";
 import type { Payment } from "@/lib/types";
 
-/** For members ZAMCOPS added from its own register: pay the K50 activation fee, then a ZAMCOPS officer activates the account. */
-export function ActivationCard() {
+/** Activation fee: K55 for members already on ZAMCOPS' register, K105 for first-time registrants (publishers K1,050). Non-refundable; the 3-month registration window applies. */
+export function ActivationCard({ deadline, lapsed }: { deadline?: string | null; lapsed?: boolean }) {
   const pays = useApi<Payment[]>("/payments/");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const act = (pays.data ?? []).filter((p) => p.purpose === "ACTIVATION");
-  const paid = act.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
+  const paid = !lapsed && act.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
   async function pay() {
     setBusy(true); setErr("");
     try { const p = await post<Payment>("/me/activation/pay/"); await startPayment(p.reference); }
@@ -20,13 +20,13 @@ export function ActivationCard() {
   }
   return (
     <section className="card" style={{ marginBottom: 18 }}>
-      <h2>Activate your ZAMCOPS account</h2>
-      <p className="muted" style={{ marginTop: -6 }}>ZAMCOPS has already added you and your works from its register. Your works stay on hold until your account is active.</p>
+      <h2>{lapsed ? "Your registration window ended" : "Activate your ZAMCOPS account"}</h2>
+      <p className="muted" style={{ marginTop: -6 }}>{lapsed ? "The 3-month window ended before your registration was completed. The fee is non-refundable — pay it again to start a new 3-month window." : "The activation fee is non-refundable. To become a member, pay it and get your first work approved"}{!lapsed && deadline ? ` by ${deadline}.` : !lapsed ? " within 3 months." : ""}</p>
       {err && <Alert kind="red">{err}</Alert>}
       {paid ? (
-        <p><Badge status="VERIFIED" label="K50 paid" /> Thank you. A ZAMCOPS officer will activate your account — your works are registered as soon as they do.</p>
+        <p><Badge status="VERIFIED" label="Fee paid" /> Thank you. If ZAMCOPS added you, an officer will activate your account and register your works; otherwise register your first work now.</p>
       ) : (
-        <button className="btn copper" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : "Pay K50 to activate"}</button>
+        <button className="btn copper" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : "Pay the activation fee"}</button>
       )}
     </section>
   );
