@@ -1,0 +1,25 @@
+# Server overrides for the shared ZAMCOPS server. Used together with ../docker-compose.prod.yml:
+#   docker compose -p zamcops-goodfaith -f docker-compose.prod.yml -f deploy/docker-compose.server.yml ...
+#
+# 1. Publish the API and the portal on localhost only (nginx is the only thing facing the internet).
+#    The ports are 8100 and 3110 because this server already runs other projects.
+# 2. Keep private uploads (ID documents, photos, signatures, receipts) on a named volume. The stock
+#    compose file only persists /app/media, but private files are written to /app/private_media,
+#    so without this they would be lost every time the container is recreated.
+# 3. Keep the Celery worker small on a shared machine.
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:8100:8000"
+    volumes:
+      - private_data:/app/private_media
+  celery:
+    command: celery -A config worker -l info --concurrency=2
+    volumes:
+      - private_data:/app/private_media
+  frontend:
+    ports: !override
+      - "127.0.0.1:3110:3000"
+
+volumes:
+  private_data:

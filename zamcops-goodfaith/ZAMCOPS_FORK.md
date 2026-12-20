@@ -90,3 +90,15 @@ Four documents are downloadable from **Documents**: (1) the application form, (2
 - **3-month window:** `registration_deadline` (setting `REGISTRATION_WINDOW_MONTHS`) is set on creation; the migration gave every existing member 3 months from the deploy date. `manage.py sweep_registrations` lapses anyone unpaid or unconfirmed after the deadline. The fee is forfeited; re-paying via activation starts a new window.
 - **Assumptions to confirm:** existing publishers also pay K55 (not K1,050); members who were already confirmed but never pay K55 also lapse at the deadline; renewals (K50 / K1,000) are unchanged.
 - **Scheduling the sweep (required in production).** Nothing in the app runs it. On the server add a daily job, e.g. `0 2 * * * docker compose -p zamcops-goodfaith exec -T backend python manage.py sweep_registrations` (or the platform's scheduled-job feature). Without it no registration window ever ends.
+
+## Step 10 — Server deployment (shared Contabo server)
+
+The Good Faith app is installed **beside** the live portal, never over it: its own folder (`/opt/zamcops-goodfaith`), its own Docker Compose project (`zamcops-goodfaith`), its own Postgres and Redis, its own nginx site and hostname (`members.zamcopsportal.org`). The live portal's containers, database, uploads volume and nginx file are not touched.
+
+- `deploy/server-setup.sh` — first install (checks, secrets, build, start, nginx, certbot, daily jobs). `deploy/update.sh` — later updates (backs up the database, pulls `main`, rebuilds, restarts, waits for health). `deploy/create-officer.sh` — staff accounts.
+- `deploy/docker-compose.server.yml` — publishes the API and portal on `127.0.0.1:8100` / `127.0.0.1:3110` only, **persists `/app/private_media`** (ID documents, photos, signatures, receipts; the stock compose file only persisted `/app/media`), and keeps the Celery worker small.
+- nginx sends `/api/` to the backend and everything else to the portal on one hostname, so the portal's `NEXT_PUBLIC_API_URL` is the same origin.
+- Daily jobs in `/etc/cron.d/zamcops-goodfaith`: database dump (kept 14 days) and `sweep_registrations`.
+- `frontend/Dockerfile.prod` now creates an empty `public/` so the runtime stage's `COPY` no longer fails.
+- **Not live-ready until:** a real payment provider is connected (the mock gateway must stay off: it marks payments paid without money moving), and the Society's signatures are uploaded.
+

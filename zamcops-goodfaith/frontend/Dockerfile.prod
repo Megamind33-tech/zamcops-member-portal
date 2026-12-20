@@ -6,6 +6,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+# This app has no static public/ assets today; make sure the folder exists so the runtime stage's COPY never fails.
+RUN mkdir -p public
 
 ARG NEXT_PUBLIC_API_URL=http://localhost:8020
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
