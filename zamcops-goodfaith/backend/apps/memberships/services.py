@@ -84,9 +84,17 @@ def submit_application(member: Member):
         member.submitted_at = timezone.now()
         member.save()
         return None
-    member.status = Member.Status.PENDING_PAYMENT
-    member.save()
-    payment, _ = start_payment(member, Payment.Purpose.MEMBERSHIP_FIRST)
+    from django.db import transaction
+    from apps.payments.services import PaymentError
+
+    try:
+        with transaction.atomic():  # if payment cannot start, the application stays a draft rather than half-submitted
+            member.status = Member.Status.PENDING_PAYMENT
+            member.save()
+            payment, _ = start_payment(member, Payment.Purpose.MEMBERSHIP_FIRST)
+    except PaymentError as e:
+        member.refresh_from_db()
+        raise MembershipError(str(e)) from e
     return payment
 
 

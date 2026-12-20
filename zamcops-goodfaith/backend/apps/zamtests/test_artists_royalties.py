@@ -250,3 +250,16 @@ class NoProviderTests(TestCase):
             with self.assertRaises(PaymentError) as cm:
                 start_payment(m, Payment.Purpose.ACTIVATION, amount=Decimal("55"))
         self.assertIn("not open yet", str(cm.exception))
+
+
+    def test_submitting_without_a_provider_is_a_clear_409_not_a_500(self):
+        from django.test import override_settings
+        from apps.memberships import services as ms
+        from .helpers import complete_application
+        m = make_member(status=Member.Status.DRAFT)
+        complete_application(m)
+        with override_settings(MOCK_PROVIDER_ENABLED=False), self.assertRaises(ms.MembershipError) as cm:
+            ms.submit_application(m)
+        self.assertIn("not open yet", str(cm.exception))
+        m.refresh_from_db()
+        self.assertEqual(m.status, Member.Status.DRAFT)
