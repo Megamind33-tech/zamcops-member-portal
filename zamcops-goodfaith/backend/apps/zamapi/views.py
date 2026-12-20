@@ -24,7 +24,7 @@ from apps.accounts.models import Role, User
 from apps.memberships import services as ms
 from apps.memberships.models import Category, Member, MemberDocument, Tariff
 from apps.payments import services as pay
-from apps.payments.models import Payment
+from apps.payments.models import MockCharge, Payment
 from apps.payments.providers.mock import MockProvider
 from apps.repertoire import catalogue as cat
 from apps.repertoire import iswc as iswc_mod
@@ -364,7 +364,10 @@ def payment_mock_settle(request, reference):
     if not settings.MOCK_PROVIDER_ENABLED:
         raise Http404
     p = _own_payment(request, reference)
-    MockProvider.settle(p.reference, succeed=request.data.get("outcome") == "pay")
+    try:
+        MockProvider.settle(p.reference, succeed=request.data.get("outcome") == "pay")
+    except MockCharge.DoesNotExist:
+        return bad("This payment has not been started at the gateway yet.", 409)
     return Response(payment_dict(p))
 
 

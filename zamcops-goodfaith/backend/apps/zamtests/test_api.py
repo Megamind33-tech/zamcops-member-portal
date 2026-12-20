@@ -593,3 +593,16 @@ class AlbumTests(TestCase):
         other = client_for(activate(make_member("COMPOSER", Member.Status.DRAFT)).user)
         self.assertEqual(other.get(f"{self.u}/").status_code, 404)
         self.assertEqual(other.post(f"{self.u}/tracks/", {"title": "x"}, format="json").status_code, 404)
+
+
+class MockSettleTests(TestCase):
+    def test_mock_settle_before_payment_started_is_a_409_not_a_crash(self):
+        c = APIClient()
+        r = reg(c)
+        c.credentials(HTTP_AUTHORIZATION="Token " + r.data["token"])
+        m = Member.objects.get(email="mwila@example.zm")
+        p = Payment.objects.create(member=m, purpose="MEMBERSHIP", amount="100.00", currency="ZMW")
+        res = c.post(f"{API}/payments/{p.reference}/mock-settle/", {"outcome": "pay"}, format="json")
+        self.assertEqual(res.status_code, 409)
+        p.refresh_from_db()
+        self.assertEqual(p.status, Payment.Status.PENDING)
