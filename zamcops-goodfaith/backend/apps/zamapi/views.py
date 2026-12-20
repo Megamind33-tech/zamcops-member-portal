@@ -283,12 +283,12 @@ def dashboard(request):
     if m.status == "PENDING_PAYMENT":
         next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
     if m.status in {"ACTIVE", "LAPSED"} and (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)):
-        next_actions.insert(0, {"code": "pay_activation", "label": f"Pay your activation fee (K{ms.registration_fee(m).amount:g}) to unlock your account"})
+        next_actions.insert(0, {"code": "pay_activation", "label": f"Pay your activation fee (K{ms.registration_fee(m).amount:.0f}) to unlock your account"})
     if m.status == "ACTIVE" and m.fee_paid_at and not m.confirmed_at:
         next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to complete registration"})
     if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:
         next_actions.append({"code": "renew", "label": "Renew your membership"})
-    if m.status == "ACTIVE":
+    if m.status == "ACTIVE" and m.fee_paid_at:
         next_actions.append({"code": "register_work", "label": "Register a work"})
     if m.status == "ACTIVE":
         n = sum(1 for c in svc.collaboration_requests(m) if c.confirmation == "PENDING")
@@ -300,7 +300,8 @@ def dashboard(request):
         "member": {"name": m.display_name, "category": m.category, "category_label": m.get_category_display(), "number": m.member_number,
                    "status": m.status, "status_label": m.get_status_display(), "phase": ms.current_status(m),
                    "registered_on": m.registered_on, "expires_on": m.expires_on, "days_left": days_left,
-                   "fee_paid": bool(m.fee_paid_at), "is_member": m.is_member, "registration_deadline": m.registration_deadline},
+                   "fee_paid": bool(m.fee_paid_at), "is_member": m.is_member,
+                   "fee_due": str(ms.registration_fee(m).amount) if (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)) else None, "registration_deadline": m.registration_deadline},
         "works": {"total": sum(counts.values()), "approved": counts.get("APPROVED", 0), "pending": counts.get("SUBMITTED", 0),
                   "draft": counts.get("DRAFT", 0), "rejected": counts.get("REJECTED", 0)},
         "outstanding_payments": {"count": outstanding.count(), "total": str(outstanding.aggregate(t=Sum("amount"))["t"] or 0),

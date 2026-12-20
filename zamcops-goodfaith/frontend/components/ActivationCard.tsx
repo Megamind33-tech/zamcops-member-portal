@@ -7,7 +7,7 @@ import { startPayment } from "@/lib/pay";
 import type { Payment } from "@/lib/types";
 
 /** Activation fee: K55 for members already on ZAMCOPS' register, K105 for first-time registrants (publishers K1,050). Non-refundable; the 3-month registration window applies. */
-export function ActivationCard({ deadline, lapsed }: { deadline?: string | null; lapsed?: boolean }) {
+export function ActivationCard({ amount, deadline, lapsed }: { amount?: string | null; deadline?: string | null; lapsed?: boolean }) {
   const pays = useApi<Payment[]>("/payments/");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export function ActivationCard({ deadline, lapsed }: { deadline?: string | null;
       {paid ? (
         <p><Badge status="VERIFIED" label="Fee paid" /> Thank you. If ZAMCOPS added you, an officer will activate your account and register your works; otherwise register your first work now.</p>
       ) : (
-        <button className="btn copper" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : "Pay the activation fee"}</button>
+        <button className="btn copper" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : amount ? `Pay K${Number(amount)} activation fee` : "Pay the activation fee"}</button>
       )}
     </section>
   );

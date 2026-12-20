@@ -14,7 +14,7 @@ import type { Dashboard, Work } from "@/lib/types";
 
 const ACTION_LINK: Record<string, string> = {
   confirm_credits: "/rights",
-  complete_application: "/membership", pay_registration: "/payments", renew: "/membership", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
+  complete_application: "/membership", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
 };
 
 export default function Home() {
@@ -26,22 +26,25 @@ export default function Home() {
   if (error || !d) return <LoadError message={error || "Could not load your dashboard."} retry={reload} />;
   const m = d.member;
   const active = m.status === "ACTIVE";
+  const isMember = active && !!m.is_member;
 
   return (
     <>
       <PageHead eyebrow={m.category_label} title={`Welcome, ${m.name.split(" ")[0]}`} />
       {err && <Alert kind="red">{err}</Alert>}
-      {((member?.legacy_import && m.status === "PENDING_PAYMENT") || d.next_actions.some((a) => a.code === "pay_activation")) && <ActivationCard deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />}
+      {((member?.legacy_import && m.status === "PENDING_PAYMENT") || d.next_actions.some((a) => a.code === "pay_activation")) && <ActivationCard amount={m.fee_due} deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />}
 
       <section className="hero" aria-label="Membership">
         <div className="row spread">
           <div>
             <div className="eyebrow">Membership</div>
-            <h2>{active ? "Active member" : m.status_label}</h2>
+            <h2>{isMember ? "Active member" : active ? "Registration in progress" : m.status_label}</h2>
           </div>
           <Badge status={m.phase === "ACTIVE" ? "ACTIVE" : m.phase} label={m.phase.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())} />
         </div>
-        {active ? (
+        {active && !isMember ? (
+          <p>{!m.fee_paid ? "Pay your activation fee to unlock your account." : `Get your first work approved by ${date(m.registration_deadline)} to become a member.`}</p>
+        ) : active ? (
           <p>
             {m.days_left !== null && m.days_left >= 0 ? `Your membership runs until ${date(m.expires_on)} — ${m.days_left} day${m.days_left === 1 ? "" : "s"} left.` : "Your membership needs renewing."}
           </p>
@@ -53,8 +56,8 @@ export default function Home() {
           <div>Registered<b>{date(m.registered_on)}</b></div>
           <div>Valid until<b>{date(m.expires_on)}</b></div>
         </div>
-        {active && member && <div style={{ margin: "14px 0" }}><MemberCard member={member} />{!member.has_photo && <p className="small muted">Add your photo in <a href="/membership"><b>My Membership</b></a> to get your ID card.</p>}</div>}
-        {active && <div className="row"><button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download certificate</button></div>}
+        {isMember && member && <div style={{ margin: "14px 0" }}><MemberCard member={member} />{!member.has_photo && <p className="small muted">Add your photo in <a href="/membership"><b>My Membership</b></a> to get your ID card.</p>}</div>}
+        {isMember && <div className="row"><button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download certificate</button></div>}
       </section>
 
       {d.next_actions.length > 0 && (
