@@ -29,7 +29,7 @@ export function lockState(m: { status: string; legacy_import: boolean; fee_paid_
   if (!m.fee_paid_at) return "applicant";
   return "open";
 }
-const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account"], applicant: ["/home", "/membership", "/royalties", "/payments", "/account"] };
+const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/account"] };
 
 function isCurrent(path: string, href: string) {
   if (href === "/works") return path === "/works" || (path.startsWith("/works/") && !path.startsWith("/works/new"));

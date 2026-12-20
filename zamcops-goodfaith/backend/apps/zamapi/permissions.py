@@ -49,6 +49,14 @@ class IsPublisherMember(IsActiveMember):
         return super().has_permission(request, view) and request.user.member.is_publisher
 
 
+class IsUnlockedPublisher(IsUnlockedMember):
+    """A publisher can build their roster while applying; it needs no approval, only that the account is not locked."""
+    message = "Only music publishers have a roster."
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and request.user.member.is_publisher
+
+
 def has_staff_role(user, *roles) -> bool:
     names = set(role_names(user))
     return "SUPER_ADMIN" in names or bool(names & set(roles))

@@ -19,7 +19,7 @@ from apps.royalties.models import PayoutRequest, RoyaltyEntry
 from apps.zcore import audit
 
 from . import pdfs
-from .permissions import IsPublisherMember, IsUnlockedMember
+from .permissions import IsUnlockedMember, IsUnlockedPublisher
 from .staff import FINANCE, staff_only
 from .views import _data_url, _member, bad, work_dict
 
@@ -39,7 +39,7 @@ def _artist_dict(a: RosterArtist) -> dict:
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsPublisherMember])
+@permission_classes([IsUnlockedPublisher])
 def my_artists(request):
     """The publisher's roster. Adding someone here never makes them a ZAMCOPS member."""
     m = _member(request)
@@ -57,7 +57,7 @@ def my_artists(request):
 
 
 @api_view(["GET", "PATCH", "DELETE"])
-@permission_classes([IsPublisherMember])
+@permission_classes([IsUnlockedPublisher])
 def my_artist(request, pk):
     m = _member(request)
     a = get_object_or_404(m.roster.select_related("party__member"), pk=pk)

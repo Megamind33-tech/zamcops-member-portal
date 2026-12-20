@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { MemberPicker } from "@/components/MemberPicker";
-import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Empty, Field, Loading, LoadError, PageHead } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -47,6 +46,7 @@ function Body() {
   if (member?.category !== "PUBLISHER") return <Empty title="Artists are for publishers">Composers and authors register their own works.</Empty>;
   return (
     <>
+      {member.status !== "ACTIVE" && <Alert>You can build your roster now. Registering works for them opens once your membership is approved.</Alert>}
       <PageHead title="My Artists" lead="The artists you represent. Register their works on their behalf, and see how each artist's catalogue is going." />
       {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
         <Empty title="No artists on your roster yet">Add your first artist below. Then choose them when you register a work.</Empty>
@@ -68,4 +68,4 @@ function Body() {
     </>
   );
 }
-export default function Page() { return <NeedsActive><Body /></NeedsActive>; }
+export default function Page() { return <Body />; }

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
-import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Empty, Field, LinkBtn, Loading, LoadError, PageHead } from "@/components/ui";
 import { api, patch } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -79,4 +78,4 @@ function Body() {
     </>
   );
 }
-export default function Page() { return <NeedsActive><Body /></NeedsActive>; }
+export default function Page() { return <Body />; }
