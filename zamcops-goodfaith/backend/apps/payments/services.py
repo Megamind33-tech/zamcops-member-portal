@@ -46,6 +46,8 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
 
     Reusing the open payment is the duplicate-payment guard: a double click or
     page refresh yields the same reference, never two charges."""
+    if get_provider().name == "mock" and not settings.MOCK_PROVIDER_ENABLED:
+        raise PaymentError("Online payment is not open yet. ZAMCOPS is connecting its payment provider. Your registration window is protected: nothing is charged and nothing is lost. We will tell you as soon as you can pay.")
     if amount is None:
         amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0)
     if amount <= 0:

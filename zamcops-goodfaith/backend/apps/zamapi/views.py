@@ -364,7 +364,10 @@ def payment_pay(request, reference):
     p = _own_payment(request, reference)
     if p.status != Payment.Status.PENDING:
         return Response({"payment": payment_dict(p), "redirect_url": ""})
-    p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount)
+    try:
+        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount)
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
     return Response({"payment": payment_dict(p), "redirect_url": init.redirect_url, "instructions": init.instructions})
 
 

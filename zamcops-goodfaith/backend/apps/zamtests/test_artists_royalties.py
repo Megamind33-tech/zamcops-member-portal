@@ -238,3 +238,15 @@ class FormAndPhotoTests(TestCase):
         self.assertGreater(len(big.getvalue()), 8 * 1024 * 1024)  # the old limit would have refused this
         f = SimpleUploadedFile("phone.jpg", big.getvalue(), content_type="image/jpeg")
         self.assertEqual(c.post("/api/zam/me/photo/", {"file": f}, format="multipart").status_code, 200)
+
+
+class NoProviderTests(TestCase):
+    def test_paying_without_a_real_provider_says_so_instead_of_opening_the_test_page(self):
+        from django.test import override_settings
+        from apps.payments.services import PaymentError, start_payment
+        from apps.payments.models import Payment
+        m = make_member()
+        with override_settings(MOCK_PROVIDER_ENABLED=False):
+            with self.assertRaises(PaymentError) as cm:
+                start_payment(m, Payment.Purpose.ACTIVATION, amount=Decimal("55"))
+        self.assertIn("not open yet", str(cm.exception))
