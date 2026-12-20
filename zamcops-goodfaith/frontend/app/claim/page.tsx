@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthFrame } from "@/components/AuthFrame";
 import { Alert, Field } from "@/components/ui";
-import { download, post } from "@/lib/api";
+import { post } from "@/lib/api";
 import { SessionProvider, useSession } from "@/lib/session";
 
 function Form() {
@@ -18,7 +18,6 @@ function Form() {
     try {
       const r = await post<{ token: string }>("/claim-account/", { email: f.email.trim().toLowerCase(), phone: f.phone, password: f.password, consent: f.consent });
       await adopt(r.token);
-      await download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch(() => {});
       router.replace("/membership");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not claim the account."); }
     finally { setBusy(false); }

@@ -393,3 +393,37 @@ def make_thumbnail(work: Work, upload, side: str = "front"):
     work.artwork.save(f"{work.reference}.jpg", ContentFile(full.getvalue()), save=False)
     work.artwork_thumb.save(f"{work.reference}.jpg", ContentFile(thumb.getvalue()), save=False)
     work.save(update_fields=["artwork", "artwork_thumb"])
+
+
+# ---------------------------------------------------------------- publisher roster
+def add_roster_artist(publisher: Member, *, name: str = "", party_id: int | None = None, stage_name: str = "", phone: str = "", notes: str = "", email: str = ""):
+    """Put an artist on a publisher's roster. Pass `party_id` for a ZAMCOPS member the publisher picked from the member search,
+    or a `name` for someone who is not (yet) a member. Never links by name to an existing member."""
+    from .models import RosterArtist
+
+    if not publisher.is_publisher:
+        raise RepertoireError("Only music publishers keep a roster of artists.")
+    if party_id:
+        party = Party.objects.filter(pk=party_id, member__status=Member.Status.ACTIVE).exclude(member=publisher).first()
+        if not party:
+            raise RepertoireError("That member could not be found. Search for them by name.")
+    else:
+        name = (name or "").strip()
+        if len(name) < 2:
+            raise RepertoireError("Enter the artist's name.")
+        party = nonmember_party(name)
+        if email and not party.email:
+            party.email = email.strip().lower()
+            party.save(update_fields=["email"])
+    if publisher.roster.filter(party=party).exists():
+        raise RepertoireError(f"{party.name} is already on your roster.")
+    return RosterArtist.objects.create(publisher=publisher, party=party, stage_name=stage_name.strip(), phone=phone.strip(), notes=notes.strip())
+
+
+def roster_works(artist):
+    """The publisher's works that name this artist, either 'on behalf of' them or credited as a writer."""
+    from django.db.models import Q
+
+    return (Work.objects.filter(submitted_by=artist.publisher)
+            .filter(Q(on_behalf_of=artist.party) | Q(contributions__party=artist.party)).distinct())
+

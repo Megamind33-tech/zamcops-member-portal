@@ -79,4 +79,5 @@ export function PrivateImage({ path, alt, onOpen }: { path: string; alt: string;
 }
 
 export const CARD_PATH = "/api/zam/me/card.png";
-export function bustPhoto() { cache.delete(`${CARD_PATH}?side=front`); cache.delete(`${CARD_PATH}?side=back`); }
+export const PHOTO_PATH = "/api/zam/me/photo/";
+export function bustPhoto() { cache.delete(`${CARD_PATH}?side=front`); cache.delete(`${CARD_PATH}?side=back`); cache.delete(PHOTO_PATH); }

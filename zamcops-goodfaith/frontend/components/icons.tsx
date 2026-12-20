@@ -17,3 +17,6 @@ export const IconCoin = P("M12 3a9 9 0 100 18 9 9 0 000-18zM9 10c0-1.5 1.3-2 3-2
 export const IconUser = P("M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6 8-6s8 2 8 6");
 export const IconMore = P("M5 12h.01M12 12h.01M19 12h.01");
 export const IconOut = P("M9 4H4v16h5M16 8l4 4-4 4M20 12H9");
+export const IconMic = P("M12 3a3 3 0 013 3v5a3 3 0 11-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M9 21h6");
+export const IconBars = P("M5 20V10M12 20V4M19 20v-7");
+

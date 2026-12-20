@@ -288,6 +288,8 @@ def dashboard(request):
         next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to complete registration"})
     if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:
         next_actions.append({"code": "renew", "label": "Renew your membership"})
+    if not m.signature and m.status != "REJECTED":
+        next_actions.append({"code": "sign_application", "label": "Sign your application, so your forms can be issued"})
     if m.status == "ACTIVE" and m.fee_paid_at:
         next_actions.append({"code": "register_work", "label": "Register a work"})
     if m.status == "ACTIVE":
@@ -464,9 +466,10 @@ def works(request):
         d = s.validated_data
         extra = {}
         if m.is_publisher and d.get("on_behalf_of_party"):
-            who = Party.objects.filter(pk=d["on_behalf_of_party"], member__status=Member.Status.ACTIVE).exclude(member=m).first()
+            pid = d["on_behalf_of_party"]
+            who = Party.objects.filter(pk=pid, rosters__publisher=m).first() or Party.objects.filter(pk=pid, member__status=Member.Status.ACTIVE).exclude(member=m).first()
             if not who:
-                return bad("The person you are registering for must be an active ZAMCOPS member. Search for them by name.", 409)
+                return bad("Choose one of your artists, or search for an active ZAMCOPS member.", 409)
             extra["on_behalf_of"] = who
         try:
             w = svc.create_work(m, d["title"], work_type=d["work_type"], language=d["language"], lyrics=d["lyrics"],
@@ -960,8 +963,8 @@ def me_photo(request):
     f = request.FILES.get("file")
     if not f:
         return bad("Choose a photo.")
-    if f.size > 8 * 1024 * 1024:
-        return bad("That photo is over 8 MB.", 413)
+    if f.size > 25 * 1024 * 1024:
+        return bad("That photo is over 25 MB. Choose a smaller one, or take it again at a lower quality.", 413)
     try:
         ms.set_photo(m, f)
     except ms.MembershipError as e:
@@ -1083,10 +1086,12 @@ def blank_membership_form(request, category):
 @api_view(["GET"])
 @permission_classes([IsUnlockedMember])
 def my_application_form(request):
-    """The society's application form, filled in from what the member has entered, with their signature if they have drawn one."""
+    """The society's application form, filled in from what the member has entered and signed by them. It is not issued unsigned."""
     from . import officialforms as of
 
     m = _member(request)
+    if not m.signature:
+        return bad("Draw your signature first (My Membership → Your signature). The application form is issued signed.", 409)
     audit.log(request.user, "form.download", m, m.category, request)
     r = HttpResponse(of.application_form(m, _data_url(m.signature)), content_type="application/pdf")
     r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-application-{m.member_number or m.id}.pdf"'

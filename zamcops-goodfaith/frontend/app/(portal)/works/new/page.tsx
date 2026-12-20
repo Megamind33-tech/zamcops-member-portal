@@ -6,8 +6,9 @@ import { NeedsActive } from "@/components/NeedsActive";
 import { MemberPicker } from "@/components/MemberPicker";
 import { Alert, Field, PageHead } from "@/components/ui";
 import { ApiError, post, upload } from "@/lib/api";
+import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
-import type { MemberHit, WorkDetail } from "@/lib/types";
+import type { Artist, MemberHit, WorkDetail } from "@/lib/types";
 
 const TYPES: [string, string][] = [["SONG", "Song (music and lyrics)"], ["INSTRUMENTAL", "Instrumental"], ["LYRICS", "Lyrics / literary work"], ["ARRANGEMENT", "Arrangement or adaptation"], ["OTHER", "Other"]];
 
@@ -16,6 +17,8 @@ function Form() {
   const router = useRouter();
   const [f, setF] = useState({ title: "", work_type: "SONG", language: "", lyrics: "", existing_cwr_reference: "" });
   const [onBehalf, setOnBehalf] = useState<MemberHit | null>(null);
+  const roster = useApi<Artist[]>(member?.category === "PUBLISHER" ? "/me/artists/" : null);
+  const [artistId, setArtistId] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("artist") ?? ""));
   const [alts, setAlts] = useState<string[]>([]);
   const [art, setArt] = useState<{ front: File | null; back: File | null }>({ front: null, back: null });
   const [preview, setPreview] = useState<{ front: string | null; back: string | null }>({ front: null, back: null });
@@ -34,7 +37,7 @@ function Form() {
     e.preventDefault();
     setBusy(true); setErrs({}); setGeneral("");
     try {
-      const w = await post<WorkDetail>("/works/", { ...f, on_behalf_of_party: onBehalf?.party_id ?? null, alt_titles: alts.filter((a) => a.trim()) });
+      const w = await post<WorkDetail>("/works/", { ...f, on_behalf_of_party: artistId ? Number(artistId) : onBehalf?.party_id ?? null, alt_titles: alts.filter((a) => a.trim()) });
       for (const side of ["front", "back"] as const) {
         const file = art[side];
         if (!file) continue;
@@ -77,7 +80,17 @@ function Form() {
             <Field label="Type" htmlFor="ty"><select id="ty" className="input" value={f.work_type} onChange={set("work_type")}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
             <Field label="Language" htmlFor="l" hint="e.g. Bemba, Nyanja, English"><input id="l" className="input" value={f.language} onChange={set("language")} /></Field>
           </div>
-          {member?.category === "PUBLISHER" && <MemberPicker label="Registering on behalf of" hint="Optional. The writer must already be a registered ZAMCOPS member." value={onBehalf} onChange={setOnBehalf} />}
+          {member?.category === "PUBLISHER" && (
+            <>
+              <Field label="Registering for which artist?" htmlFor="roster" hint={<>Pick from your roster. <Link href="/artists">Manage artists</Link></>}>
+                <select id="roster" className="input" value={artistId} onChange={(e) => { setArtistId(e.target.value); if (e.target.value) setOnBehalf(null); }}>
+                  <option value="">Not for a roster artist</option>
+                  {(roster.data ?? []).map((a) => <option key={a.id} value={a.party_id}>{a.display_name}</option>)}
+                </select>
+              </Field>
+              {!artistId && <MemberPicker label="Or a ZAMCOPS member" hint="Optional. Search for a registered member." value={onBehalf} onChange={setOnBehalf} />}
+            </>
+          )}
           <details style={{ marginBottom: 14 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600, padding: "6px 0" }}>More details (optional)</summary>
             <div style={{ marginTop: 10 }}>

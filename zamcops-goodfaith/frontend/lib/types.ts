@@ -45,3 +45,21 @@ export type Tariffs = { currency: string; membership: Record<Category, { first: 
 
 export type Album = { id: number; reference: string; title: string; status: string; status_label: string; has_artwork: boolean; has_artwork_back: boolean; has_receipt: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean };
 export type AlbumDetail = Album & { tracks: (Work & { writers: number })[] };
+
+export type Artist = {
+  id: number; party_id: number; name: string; stage_name: string; display_name: string; is_member: boolean; member_number: string | null;
+  email: string; phone: string; notes: string; added: string; works: number; approved: number; pending: number; draft: number;
+};
+export type ArtistDetail = Artist & { recent_works: Work[] };
+export type Payout = {
+  id: number; amount: Money; status: string; status_label: string; method: string; method_label: string; account_name: string; account_hint: string;
+  bank_name: string; requested_at: string; processed_at: string | null; reference: string; reject_reason: string;
+};
+export type Royalties = {
+  currency: string; earned: Money; collected: Money; requested: Money; available: Money;
+  this_quarter: { label: string; amount: Money }; quarters: { label: string; amount: Money }[];
+  entries: { id: number; period: string; amount: Money; description: string; posted_at: string }[];
+  payouts: Payout[]; can_request: boolean; cannot_request_reason: string | null;
+  defaults: { method: string; account_name: string; account_number: string; bank_name: string } | null;
+};
+

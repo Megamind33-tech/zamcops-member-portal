@@ -14,6 +14,7 @@ export default function Documents() {
   const pays = useApi<Payment[]>("/payments/");
   const works = useApi<Work[]>(member?.status === "ACTIVE" ? "/works/" : null);
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
   if (docs.loading || pays.loading) return <Loading />;
   if (docs.error || pays.error) return <LoadError message={docs.error || pays.error} retry={() => { void docs.reload(); void pays.reload(); }} />;
   const receipts = (pays.data ?? []).filter((p) => p.has_receipt);
@@ -21,12 +22,18 @@ export default function Documents() {
     <>
       <PageHead title="Documents" lead="Your four ZAMCOPS documents, filled in for you, and the receipts and files you have supplied." />
       {err && <Alert kind="red">{err}</Alert>}
+      {note && <Alert>{note}</Alert>}
+      <div className="row" style={{ marginBottom: 14 }}>
+        <button className="btn copper" onClick={() => download("/me/documents.zip", "ZAMCOPS-my-documents.zip").then((m) => setNote(m ? `Not included yet: ${m}` : "")).catch((e) => setErr(e.message))}>Download all my documents</button>
+        <span className="small muted">One zip with every document that is ready for you.</span>
+      </div>
       <div className="grid g2" style={{ alignItems: "start" }}>
         <section className="card">
           <h2>1 · Application form</h2>
           <p className="muted small" style={{ marginTop: -6 }}>The society&apos;s own form, filled in from your details{member?.has_signature ? " and signed" : ""}.</p>
-          <button className="btn copper" onClick={() => download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch((e) => setErr(e.message))}>Download application form</button>
-          {!member?.has_signature && <p className="small muted" style={{ marginBottom: 0 }}>Add your signature in <Link href="/membership"><b>My Membership</b></Link> to have it signed.</p>}
+          {member?.has_signature
+            ? <button className="btn copper" onClick={() => download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch((e) => setErr(e.message))}>Download application form</button>
+            : <p className="muted" style={{ marginBottom: 0 }}>Sign it first: <Link href="/membership#signature"><b>add your signature</b></Link>. The form is only issued signed.</p>}
         </section>
         <section className="card">
           <h2>2 · Membership certificate</h2>

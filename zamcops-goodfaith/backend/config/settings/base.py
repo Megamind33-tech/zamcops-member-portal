@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.zamapi",
     "apps.payments",
     "apps.memberships",
+    "apps.royalties",
 ]
 
 MIDDLEWARE = [

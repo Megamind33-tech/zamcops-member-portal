@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/session";
 import { Loading } from "./ui";
-import { IconBooks, IconCard, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconPie, IconPlus, IconUser } from "./icons";
+import { IconBars, IconBooks, IconCard, IconMic, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconPie, IconPlus, IconUser } from "./icons";
 
 type Item = { href: string; label: string; icon: () => ReactNode; publisherOnly?: boolean };
 export const NAV: Item[] = [
@@ -13,9 +13,11 @@ export const NAV: Item[] = [
   { href: "/membership", label: "My Membership", icon: IconCard },
   { href: "/works", label: "My Works", icon: IconNote },
   { href: "/works/new", label: "Register a Work", icon: IconPlus },
+  { href: "/artists", label: "My Artists", icon: IconMic, publisherOnly: true },
   { href: "/rights", label: "My Rights", icon: IconPie },
   { href: "/catalogues", label: "My Catalogues", icon: IconBooks, publisherOnly: true },
   { href: "/iswc", label: "ISWC Services", icon: IconHash },
+  { href: "/royalties", label: "Royalties", icon: IconBars },
   { href: "/documents", label: "Documents", icon: IconFile },
   { href: "/payments", label: "Payments", icon: IconCoin },
   { href: "/account", label: "Account", icon: IconUser },
@@ -27,7 +29,7 @@ export function lockState(m: { status: string; legacy_import: boolean; fee_paid_
   if (!m.fee_paid_at) return "applicant";
   return "open";
 }
-const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account"], applicant: ["/home", "/membership", "/payments", "/account"] };
+const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account"], applicant: ["/home", "/membership", "/royalties", "/payments", "/account"] };
 
 function isCurrent(path: string, href: string) {
   if (href === "/works") return path === "/works" || (path.startsWith("/works/") && !path.startsWith("/works/new"));

@@ -43,6 +43,29 @@ class Party(models.Model):
         return self.member_id is not None
 
 
+class RosterArtist(models.Model):
+    """An artist a publisher represents. Works the publisher registers can be made on the artist's behalf.
+    The artist may or may not be a ZAMCOPS member; adding them to a roster never makes them one."""
+
+    publisher = models.ForeignKey("memberships.Member", on_delete=models.CASCADE, related_name="roster")
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="rosters")
+    stage_name = models.CharField(max_length=200, blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    notes = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["party__name"]
+        constraints = [models.UniqueConstraint(fields=["publisher", "party"], name="uniq_roster_artist")]
+
+    def __str__(self):
+        return f"{self.display_name} (roster of {self.publisher_id})"
+
+    @property
+    def display_name(self):
+        return self.stage_name or self.party.name
+
+
 class CatalogueSubmission(models.Model):
     """A publisher's batch of works. The fee is per block of 10 songs; each work
     inside still gets its own individual review."""

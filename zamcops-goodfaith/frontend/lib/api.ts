@@ -57,7 +57,8 @@ export const patch = <T,>(path: string, body: unknown) => api<T>(path, { method:
 export const upload = <T,>(path: string, form: FormData) => api<T>(path, { method: "POST", body: form });
 
 /** Authenticated file download (PDF / CSV). The token never goes in a URL. */
-export async function download(path: string, fallbackName: string): Promise<void> {
+/** Resolves to a note about anything the server could not include (used by the document pack). */
+export async function download(path: string, fallbackName: string): Promise<string> {
   const token = tokenStore.get();
   const res = await fetch(`${API_URL}/api/zam${path}`, { headers: token ? { Authorization: `Token ${token}` } : {} });
   if (!res.ok) throw await toError(res);
@@ -69,6 +70,8 @@ export async function download(path: string, fallbackName: string): Promise<void
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const missing = res.headers.get("X-Documents-Missing");
+  return missing ? decodeURIComponent(missing) : "";
 }
 
 /** Open a private staff file in a new tab. Fetched with the token; the token never appears in a URL. */

@@ -104,7 +104,10 @@ class OfficialFormTests(TestCase):
         from pypdf import PdfReader
 
         m = make_member(legal_name="Chola Mwape")
-        r = client_for(m.user).get("/api/zam/me/application.pdf")
+        c = client_for(m.user)
+        self.assertEqual(c.get("/api/zam/me/application.pdf").status_code, 409)  # never issued unsigned
+        self.assertEqual(c.post("/api/zam/me/signature/", {"image": png_data_url()}, format="json").status_code, 200)
+        r = c.get("/api/zam/me/application.pdf")
         self.assertEqual(r.status_code, 200)
         text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
         self.assertIn("Chola", text)

@@ -1,21 +1,22 @@
 "use client";
-import { MemberCard } from "@/components/MemberCard";
 import { ActivationCard } from "@/components/ActivationCard";
 import { lockState } from "@/components/Shell";
 import Link from "next/link";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
+import { Portrait } from "@/components/Portrait";
+import { QuarterBars, RoyaltyCards } from "@/components/Royalties";
 import { Alert, Badge, LinkBtn, Loading, LoadError, PageHead } from "@/components/ui";
 import { download } from "@/lib/api";
 import { date, dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { startPayment } from "@/lib/pay";
 import { useSession } from "@/lib/session";
-import type { Dashboard, Work } from "@/lib/types";
+import type { Artist, Dashboard, Royalties, Work } from "@/lib/types";
 
 const ACTION_LINK: Record<string, string> = {
   confirm_credits: "/rights",
-  complete_application: "/membership", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
+  complete_application: "/membership", sign_application: "/membership#signature", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
 };
 
 export default function Home() {
@@ -23,6 +24,9 @@ export default function Home() {
   const { data: d, error, loading, reload } = useApi<Dashboard>("/me/dashboard/");
   const [err, setErr] = useState("");
   const recent = useApi<Work[]>(member?.status === "ACTIVE" ? "/works/" : null).data;
+  const unlocked = !!member && lockState(member) !== "locked";
+  const roy = useApi<Royalties>(unlocked ? "/me/royalties/" : null).data;
+  const roster = useApi<Artist[]>(unlocked && member?.category === "PUBLISHER" && member.status === "ACTIVE" ? "/me/artists/" : null).data;
   if (loading) return <Loading />;
   if (error || !d) return <LoadError message={error || "Could not load your dashboard."} retry={reload} />;
   const m = d.member;
@@ -43,31 +47,58 @@ export default function Home() {
       {err && <Alert kind="red">{err}</Alert>}
       {((member?.legacy_import && m.status === "PENDING_PAYMENT") || d.next_actions.some((a) => a.code === "pay_activation")) && <ActivationCard amount={m.fee_due} deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />}
 
-      <section className="hero" aria-label="Membership">
-        <div className="row spread">
-          <div>
-            <div className="eyebrow">Membership</div>
-            <h2>{isMember ? "Active member" : active ? "Registration in progress" : m.status_label}</h2>
-          </div>
-          <Badge status={m.phase === "ACTIVE" ? "ACTIVE" : m.phase} label={m.phase.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())} />
-        </div>
-        {active && !isMember ? (
-          <p>{!m.fee_paid ? "Pay your activation fee to unlock your account." : `Get your first work approved by ${date(m.registration_deadline)} to become a member.`}</p>
-        ) : active ? (
+      <section className="stagehero" aria-label="You">
+        <span className="beam b1" /><span className="beam b2" /><span className="beam b3" />
+        <span className="lamp l1" /><span className="lamp l2" />
+        <Portrait name={m.name} has={!!member?.has_photo} />
+        <div className="stage-text">
+          <div className="eyebrow">{m.category === "PUBLISHER" ? "Music publisher" : m.category_label}</div>
+          <h1>{m.name}</h1>
           <p>
-            {m.days_left !== null && m.days_left >= 0 ? `Your membership runs until ${date(m.expires_on)} — ${m.days_left} day${m.days_left === 1 ? "" : "s"} left.` : "Your membership needs renewing."}
+            {active && !isMember ? (!m.fee_paid ? "Pay your activation fee to unlock your account." : `Get your first work approved by ${date(m.registration_deadline)} to become a member.`)
+              : isMember ? (m.days_left !== null && m.days_left >= 0 ? `Your membership runs until ${date(m.expires_on)}, ${m.days_left} day${m.days_left === 1 ? "" : "s"} from now.` : "Your membership needs renewing.")
+              : m.status === "DRAFT" ? "Finish your profile and documents to apply."
+              : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee."
+              : m.status === "SUBMITTED" ? "ZAMCOPS is reviewing your application." : m.status_label}
           </p>
-        ) : (
-          <p>{m.status === "DRAFT" ? "Finish your profile and documents to apply." : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee." : m.status === "SUBMITTED" ? "ZAMCOPS is reviewing your application." : "See My Membership for details."}</p>
-        )}
-        <div className="meta">
-          <div>Member number<b className="num">{m.number ?? "Issued on approval"}</b></div>
-          <div>Registered<b>{date(m.registered_on)}</b></div>
-          <div>Valid until<b>{date(m.expires_on)}</b></div>
+          <div className="chips">
+            <span className="chip"><Badge status={m.phase === "ACTIVE" ? "ACTIVE" : m.phase} label={isMember ? "Active member" : active ? "Registration in progress" : m.status_label} /></span>
+            <span className="chip">No. <b className="num">{m.number ?? "issued on approval"}</b></span>
+            {m.expires_on && <span className="chip">Valid until <b>{date(m.expires_on)}</b></span>}
+          </div>
+          <div className="actions">
+            {isMember && <LinkBtn href="/works/new" kind="glow">Register a work</LinkBtn>}
+            {isMember && m.category === "PUBLISHER" && <LinkBtn href="/artists" kind="glass">My artists</LinkBtn>}
+            {roy?.can_request && <LinkBtn href="/royalties#request" kind="glass">Request payout</LinkBtn>}
+            {!member?.has_photo && <LinkBtn href="/membership#photo" kind="glass">Add your photo</LinkBtn>}
+            {isMember && <button className="btn glass" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Certificate</button>}
+          </div>
         </div>
-        {isMember && member && <div style={{ margin: "14px 0" }}><MemberCard member={member} />{!member.has_photo && <p className="small muted">Add your photo in <a href="/membership"><b>My Membership</b></a> to get your ID card.</p>}</div>}
-        {isMember && <div className="row"><button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download certificate</button></div>}
       </section>
+
+      {roy && (
+        <section aria-label="Royalties" style={{ marginTop: 22 }}>
+          <div className="row spread" style={{ marginBottom: -4 }}><h2 style={{ fontSize: 20, margin: 0 }}>Your royalties</h2><Link href="/royalties" className="small"><u>Statements and payouts</u></Link></div>
+          <RoyaltyCards r={roy} action={roy.can_request ? <LinkBtn href="/royalties#request" kind="copper small">Request payout</LinkBtn> : undefined} />
+          <div className="card" style={{ marginTop: 14 }}>
+            <div className="row spread"><b>Earned by quarter</b><span className="small muted">Last six quarters</span></div>
+            <QuarterBars quarters={roy.quarters} />
+          </div>
+        </section>
+      )}
+
+      {roster && (
+        <section aria-label="Your artists" className="card" style={{ marginTop: 18 }}>
+          <div className="row spread"><h2 style={{ margin: 0 }}>Your artists</h2><Link href="/artists" className="small"><u>Manage roster</u></Link></div>
+          <p className="muted small" style={{ margin: "4px 0 14px" }}>{roster.length === 0 ? "Add the artists you represent, then register their works on their behalf." : `${roster.length} artist${roster.length === 1 ? "" : "s"} · ${roster.reduce((n, a) => n + a.works, 0)} works registered for them.`}</p>
+          <div className="avatars">
+            {roster.slice(0, 9).map((a) => (
+              <Link key={a.id} href={`/artists/${a.id}`}><span className="avatar">{a.display_name.charAt(0).toUpperCase()}</span>{a.display_name}</Link>
+            ))}
+            <Link href="/artists" className="add"><span className="avatar">+</span>Add artist</Link>
+          </div>
+        </section>
+      )}
 
       {d.next_actions.length > 0 && (
         <section style={{ marginTop: 18 }} aria-label="What to do next" className="grid">

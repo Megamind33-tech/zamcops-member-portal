@@ -34,8 +34,6 @@ function Form() {
     try {
       const r = await post<{ token: string }>("/register/", f);
       await adopt(r.token);
-      // the application form is filled in from what they just entered, and handed over straight away
-      await download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch(() => {});
       router.replace("/membership");
     } catch (err) {
       if (err instanceof ApiError) {
