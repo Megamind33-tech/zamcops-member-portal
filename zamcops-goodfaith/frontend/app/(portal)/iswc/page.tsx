@@ -15,7 +15,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>ISWC Services</b></div>
+          <div className="row"><h1>ISWC Services</h1></div>
           <div className="fig num">{withCode}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of {data.length}</span></div>
           <div className="s">approved songs with an ISWC.</div>
         </div>

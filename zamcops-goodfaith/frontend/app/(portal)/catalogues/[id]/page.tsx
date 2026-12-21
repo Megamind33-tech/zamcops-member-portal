@@ -45,7 +45,7 @@ function Body({ id }: { id: string }) {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Catalogue</b><Badge status={c.status} label={c.status_label} /></div>
-          <div className="fig mn">{c.name}</div>
+          <h1 className="fig mn">{c.name}</h1>
           <div className="s">{c.song_count} song{c.song_count === 1 ? "" : "s"}</div>
           {outstanding && <button className="st-card-btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
         </div>

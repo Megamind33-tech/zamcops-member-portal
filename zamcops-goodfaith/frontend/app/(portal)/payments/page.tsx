@@ -41,7 +41,7 @@ function Body() {
         <div className="st-top"><span /><b>Payments</b><span /></div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         <div className="st-card">
-          <div className="row"><b>Paid to ZAMCOPS</b></div>
+          <div className="row"><h1>Paid to ZAMCOPS</h1></div>
           <div className="fig num">{kwacha(total)}</div>
           <div className="s">{pending.length ? `${pending.length} waiting on you` : paid.length ? "You are all paid up." : "Nothing paid yet."}</div>
           {pending[0] && <button className="st-card-btn" onClick={() => act(() => startPayment(pending[0].reference))}>Pay {kwacha(pending[0].amount, pending[0].currency)}</button>}

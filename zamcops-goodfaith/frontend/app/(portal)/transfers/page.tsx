@@ -88,7 +88,7 @@ function Body() {
   const isPub = member?.category === "PUBLISHER";
   const { data, error, loading, reload } = useApi<Data>(isPub ? "/me/transfers/" : null);
   const [moving, setMoving] = useState(false);
-  if (!isPub) return <div className="phones"><section className="phone"><div className="st-card"><div className="row"><b>Transfers</b></div><div className="fig mn">For publishers</div></div></section></div>;
+  if (!isPub) return <div className="phones"><section className="phone"><div className="st-card"><div className="row"><h1>Transfers</h1></div><div className="fig mn">For publishers</div></div></section></div>;
   if (loading) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const waiting = data.transfers.filter((t) => t.direction === "in" && t.status === "AWAITING_RECEIVER").length;
@@ -96,7 +96,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Transfers</b></div>
+          <div className="row"><h1>Transfers</h1></div>
           <div className="fig num">{data.songs.length}</div>
           <div className="s">{data.songs.length === 1 ? "song" : "songs"} you publish{waiting ? ` · ${waiting} offered to you` : ""}</div>
           <button className="st-card-btn" disabled={data.songs.length === 0} onClick={() => setMoving(true)}>⇄ Move songs</button>

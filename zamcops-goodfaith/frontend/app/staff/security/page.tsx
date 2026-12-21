@@ -28,7 +28,7 @@ function Body() {
         <section className="phone">
           <div className="st-card">
             <div className="row"><b>ZAMCOPS staff console</b></div>
-            <div className="fig" style={{ fontSize: 28 }}>{backup || me.two_factor ? "Two-factor is on" : "Two-factor sign-in"}</div>
+            <h1 className="fig" style={{ fontSize: 28 }}>{backup || me.two_factor ? "Two-factor is on" : "Two-factor sign-in"}</h1>
             <div className="s">{backup ? "Save your backup codes before you leave this page." : me.two_factor ? "Your account is protected by an authenticator app." : "Staff accounts must use an authenticator app before they can open the console."}</div>
           </div>
         </section>

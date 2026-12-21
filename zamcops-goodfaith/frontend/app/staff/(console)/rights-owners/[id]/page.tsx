@@ -38,6 +38,7 @@ function Works({ owner }: { owner: Owner }) {
         <input className="input grow" type="search" placeholder="Title, WIPO ID (133-…-W), ISWC, identifier or co-writer" aria-label="Search this owner's works" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
         <select className="input" aria-label="Role" value={role} onChange={(e) => reset(setRole)(e.target.value)}><option value="">Any role</option>{["C", "A", "CA", "E", "AR", "AD", "SE"].map((r) => <option key={r} value={r}>{r} · {ROLE[r]}</option>)}</select>
         <select className="input" aria-label="ISWC" value={iswc} onChange={(e) => reset(setIswc)(e.target.value)}><option value="">Any ISWC</option><option value="yes">Has ISWC</option><option value="no">No ISWC</option></select>
+        <select className="input" aria-label="Sort by" value={sort} onChange={(e) => reset(setSort)(e.target.value)}><option value="title">Title A–Z</option><option value="-title">Title Z–A</option><option value="main_id">Main ID</option><option value="-main_id">Main ID, newest</option><option value="registered">Registered first</option><option value="-registered">Registered last</option></select>
       </div>
       {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <p className="st-empty">One moment…</p> : (
         <>
@@ -49,12 +50,12 @@ function Works({ owner }: { owner: Owner }) {
                 {data.results.length === 0 && <tr><td colSpan={6} className="muted">No work matches.</td></tr>}
                 {data.results.map((w) => (
                   <tr key={w.id} className="click" onClick={() => router.push(`/staff/musical-works/${w.id}`)}>
-                    <td className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
-                    <td><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
-                    <td className="mono">{w.iswc || <span className="muted">—</span>}</td>
-                    <td>{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, color: h.member_id === owner.id ? "var(--ink)" : undefined, fontWeight: h.member_id === owner.id ? 600 : undefined }}>{h.holder} <span className="chip">{h.role || "—"}</span></span>)}</td>
-                    <td className="nowrap">{day(w.registration_date)}</td>
-                    <td><span className="stack-col">{w.status && <span className={`dot ${w.status === "VALID" || w.status === "SYNC" ? "ok" : w.status === "CONFLICT" ? "bad" : ""}`}>{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
+                    <td data-label="Main ID" className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
+                    <td data-label="Title"><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
+                    <td data-label="ISWC" className="mono">{w.iswc || <span className="muted">—</span>}</td>
+                    <td data-label="Rights owners">{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, color: h.member_id === owner.id ? "var(--ink)" : undefined, fontWeight: h.member_id === owner.id ? 600 : undefined }}>{h.holder} <span className="chip">{h.role || "—"}</span></span>)}</td>
+                    <td data-label="Registered" className="nowrap">{day(w.registration_date)}</td>
+                    <td data-label="Status"><span className="stack-col">{w.status && <span className={`dot ${w.status === "VALID" || w.status === "SYNC" ? "ok" : w.status === "CONFLICT" ? "bad" : ""}`}>{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -126,8 +127,8 @@ export default function RightsOwner() {
             <Section title="Names" hint="Every name WIPO Connect holds for this rights owner" flush>
               <div className="desk-scroll"><table className="table"><thead><tr><th>Name</th><th>Type</th><th>Name number</th><th>IPI name number</th><th>Portal</th></tr></thead>
                 <tbody>{o.names.map((n) => (
-                  <tr key={n.id}><td><b>{[n.first_name, n.name].filter(Boolean).join(" ")}</b></td><td><span className="chip">{n.name_type || "—"}</span> <span className="muted small">{NAME_TYPE[n.name_type] ?? ""}</span></td>
-                    <td className="mono">{n.main_id}</td><td className="mono">{n.ipi || <span className="muted">—</span>}</td><td>{n.match === "CONFIRMED" ? <span className="dot ok">Linked</span> : <span className="muted small">{n.match_label}</span>}</td></tr>))}</tbody>
+                  <tr key={n.id}><td data-label="Name"><b>{[n.first_name, n.name].filter(Boolean).join(" ")}</b></td><td data-label="Type"><span className="chip">{n.name_type || "—"}</span> <span className="muted small">{NAME_TYPE[n.name_type] ?? ""}</span></td>
+                    <td data-label="Name number" className="mono">{n.main_id}</td><td data-label="IPI name number" className="mono">{n.ipi || <span className="muted">—</span>}</td><td data-label="Portal">{n.match === "CONFIRMED" ? <span className="dot ok">Linked</span> : <span className="muted small">{n.match_label}</span>}</td></tr>))}</tbody>
               </table></div>
             </Section>
           </div>
@@ -175,7 +176,7 @@ export default function RightsOwner() {
           <h2>Affiliations</h2>
           {o.affiliations.length === 0 ? <p className="muted small">None.</p> : (
             <div className="desk-scroll"><table className="table"><thead><tr><th>Society</th><th>Signature</th><th>Start</th><th>End</th><th>Share</th><th>Territory</th></tr></thead>
-              <tbody>{o.affiliations.map((a, i) => <tr key={i}><td><b>{a.society}</b></td><td>{a.signature ? day(a.signature) : "—"}</td><td>{a.start ? day(a.start) : "—"}</td><td>{a.end ? day(a.end) : <span className="chip ok">Open</span>}</td><td className="num">{a.share ? `${a.share}%` : "—"}</td><td className="mono">{a.territory}</td></tr>)}</tbody>
+              <tbody>{o.affiliations.map((a, i) => <tr key={i}><td data-label="Society"><b>{a.society}</b></td><td data-label="Signature">{a.signature ? day(a.signature) : "—"}</td><td data-label="Start">{a.start ? day(a.start) : "—"}</td><td data-label="End">{a.end ? day(a.end) : <span className="chip ok">Open</span>}</td><td data-label="Share" className="num">{a.share ? `${a.share}%` : "—"}</td><td data-label="Territory" className="mono">{a.territory}</td></tr>)}</tbody>
             </table></div>
           )}
         </section>
@@ -190,7 +191,7 @@ export default function RightsOwner() {
             <div className="desk-scroll"><table className="table">
               <thead><tr><th>Main ID</th><th>Name</th><th>Status</th><th>Closed</th><th>Works</th><th>Lines</th><th>Net amount</th><th /></tr></thead>
               <tbody>{o.history.map((h) => (
-                <tr key={h.id} className="click" onClick={() => setStmt(h.id)}><td className="mono">{h.code}</td><td><b>{h.name}</b></td><td>{h.status}</td><td>{day(h.closed_date)}</td><td className="num">{h.works}</td><td className="num">{h.lines}</td><td className="num"><b>{money(h.total)}</b></td><td><button className="btn small ghost">Statement</button></td></tr>))}</tbody>
+                <tr key={h.id} className="click" onClick={() => setStmt(h.id)}><td data-label="Main ID" className="mono">{h.code}</td><td data-label="Name"><b>{h.name}</b></td><td data-label="Status">{h.status}</td><td data-label="Closed">{day(h.closed_date)}</td><td data-label="Works" className="num">{h.works}</td><td data-label="Lines" className="num">{h.lines}</td><td data-label="Net amount" className="num"><b>{money(h.total)}</b></td><td><button className="btn small ghost">Statement</button></td></tr>))}</tbody>
               <tfoot><tr><td colSpan={6}>Total earned</td><td className="num">{money(o.history_total)}</td><td /></tr></tfoot>
             </table></div>
           )}

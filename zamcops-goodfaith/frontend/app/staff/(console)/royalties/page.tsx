@@ -131,7 +131,7 @@ export default function Page() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Royalties · still owed to members</b></div>
+          <div className="row"><h1>Royalties · still owed to members</h1></div>
           <div className="fig mn num">{kwacha(t.still_owed)}</div>
           <div className="s">still owed to members.</div>
         </div>

@@ -20,7 +20,7 @@ export default function Works() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Works</b></div>
+          <div className="row"><h1>Works</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
           <button className="st-card-btn" onClick={() => download(`/staff/works/export.csv?status=${status}`, "zamcops-works.csv")}>Download this list (CSV)</button>
@@ -41,7 +41,7 @@ export default function Works() {
                   <td data-label="By">{r.submitted_by}<div className="small muted">{r.submitted_at ? date(r.submitted_at) : ""}{r.catalogue ? ` · ${r.catalogue}` : ""}</div></td>
                   <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
                   <td data-label="Ownership"><Badge status={r.ownership === "complete" ? "VERIFIED" : r.ownership === "incomplete" ? "PENDING" : "REJECTED"} label={r.ownership} /></td>
-                  <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.disputed && <Badge status="REJECTED" label="Disputed" />}{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}</span></td>
+                  <td data-label="Flags"><span className="row tight">{r.disputed && <Badge status="REJECTED" label="Disputed" />}{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}</span></td>
                 </tr>))}</tbody>
             </table>
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

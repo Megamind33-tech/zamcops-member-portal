@@ -29,6 +29,7 @@ export default function MusicalWorks() {
         <select className="input" aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><option value="">Any status</option>{(data?.statuses ?? []).map((s) => <option key={s} value={s}>{s}</option>)}</select>
         <select className="input" aria-label="ISWC" value={iswc} onChange={(e) => reset(setIswc)(e.target.value)}><option value="">Any ISWC</option><option value="yes">Has ISWC</option><option value="no">No ISWC</option></select>
         <select className="input" aria-label="Corrections" value={fix} onChange={(e) => reset(setFix)(e.target.value)}><option value="">All works</option><option value="open">With open corrections</option></select>
+        <select className="input" aria-label="Sort by" value={sort} onChange={(e) => reset(setSort)(e.target.value)}><option value="title">Title A–Z</option><option value="-title">Title Z–A</option><option value="main_id">Main ID</option><option value="-main_id">Main ID, newest</option><option value="registered">Registered first</option><option value="-registered">Registered last</option></select>
         {(q || status || iswc || fix) && <button className="btn small ghost" onClick={() => { setQ(""); setStatus(""); setIswc(""); setFix(""); setPage(1); }}>Clear</button>}
       </div>
       {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <p className="st-empty">One moment…</p> : (
@@ -41,12 +42,12 @@ export default function MusicalWorks() {
                 {data.results.length === 0 && <tr><td colSpan={6} className="muted">No work matches.</td></tr>}
                 {data.results.map((w) => (
                   <tr key={w.id} className="click" onClick={() => router.push(`/staff/musical-works/${w.id}`)}>
-                    <td className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
-                    <td><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
-                    <td className="mono">{w.iswc || <span className="muted">—</span>}</td>
-                    <td>{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, fontWeight: h.member_id ? 600 : undefined }}>{h.holder} <span className="chip" title={ROLE[h.role] ?? ""}>{h.role || "—"}</span>{h.name_number ? <span className="muted mono small"> {h.name_number}</span> : null}</span>)}</td>
-                    <td className="nowrap">{day(w.registration_date)}</td>
-                    <td><span className="stack-col">{w.status && <span className="dot">{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
+                    <td data-label="Main ID" className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
+                    <td data-label="Title"><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
+                    <td data-label="ISWC" className="mono">{w.iswc || <span className="muted">—</span>}</td>
+                    <td data-label="Rights owners">{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, fontWeight: h.member_id ? 600 : undefined }}>{h.holder} <span className="chip" title={ROLE[h.role] ?? ""}>{h.role || "—"}</span>{h.name_number ? <span className="muted mono small"> {h.name_number}</span> : null}</span>)}</td>
+                    <td data-label="Registered" className="nowrap">{day(w.registration_date)}</td>
+                    <td data-label="Status"><span className="stack-col">{w.status && <span className="dot">{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
                   </tr>
                 ))}
               </tbody>

@@ -152,7 +152,7 @@ export default function Membership() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>{member.category_label} membership</b></div>
+          <div className="row"><h1>{member.category_label} membership</h1></div>
           <div className="fig mn num">{issued ? (member.member_number ?? "Pending approval") : "Not yet a member"}</div>
           <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Issued on approval.") : editable ? "Details, documents, then pay." : ""}</div>
         </div>

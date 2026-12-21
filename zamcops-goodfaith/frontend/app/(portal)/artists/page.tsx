@@ -47,7 +47,7 @@ function Body() {
     return (
       <div className="phones">
         <section className="phone">
-          <div className="st-card"><div className="row"><b>My Artists</b></div><div className="fig mn">Artists are for publishers</div><div className="s">For publishers only.</div></div>
+          <div className="st-card"><div className="row"><h1>My Artists</h1></div><div className="fig mn">Artists are for publishers</div><div className="s">For publishers only.</div></div>
         </section>
       </div>
     );
@@ -56,7 +56,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>My Artists</b></div>
+          <div className="row"><h1>My Artists</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">on your roster.</div>
         </div>

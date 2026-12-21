@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/session";
+import { MoreSheet } from "./MoreSheet";
 import { Loading } from "./ui";
 import { useScrolled } from "./useScrolled";
 import { IconBars, IconList, IconBooks, IconCard, IconMic, IconCoin, IconFile, IconHash, IconHome, IconLink, IconMore, IconNote, IconOut, IconPie, IconPlus, IconScale, IconSwap, IconUser } from "./icons";
@@ -80,13 +81,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const tabs = allowed ? items.slice(0, 3) : [items[0], pick("/works"), pick("/royalties"), pick("/payments")].filter((i): i is (typeof items)[number] => !!i);
 
   const here = items.filter((i) => isCurrent(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
+  const rest = items.filter((i) => !tabs.includes(i));
   const title = here ? here.label : path.startsWith("/albums") ? "Albums" : "ZAMCOPS";
 
   return (
     <div className="shell">
       <aside className="side" aria-label="Main">
         <div className="brand"><b>ZAMCOPS</b><small>Membership &amp; Repertoire</small></div>
-        <nav style={{ display: "grid", gap: 2 }}>
+        <nav>
           {items.map((i) => (
             <Link key={i.href} href={i.href} className="navlink" aria-current={isCurrent(path, i.href) ? "page" : undefined}>
               <i.icon />{i.label}
@@ -94,10 +96,10 @@ export function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="side-foot">
-          <div style={{ color: "var(--on-night)" }}>{member.stage_name || member.legal_name}</div>
+          <div className="side-name">{member.stage_name || member.legal_name}</div>
           <div>{member.category_label}{member.member_number ? ` · ${member.member_number}` : ""}</div>
           <ThemeToggle className="navlink" />
-          <button className="navlink" style={{ padding: "10px 0" }} onClick={out}><IconOut />Sign out</button>
+          <button className="navlink" onClick={out}><IconOut />Sign out</button>
         </div>
       </aside>
 
@@ -114,23 +116,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <span>{i.label.replace("My ", "")}</span>
           </Link>
         ))}
-        <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more}><IconMore /><span>More</span></button>
+        <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more} aria-current={here && rest.includes(here) ? "page" : undefined}><IconMore /><span>More</span></button>
       </nav>
 
-      {more && (
-        <>
-          <div className="sheet-back" onClick={() => setMore(false)} />
-          <div className="sheet" role="dialog" aria-label="More">
-            <i className="grab" aria-hidden />
-            <b className="sheet-h">More</b>
-            {items.filter((i) => !tabs.includes(i)).map((i) => (
-              <Link key={i.href} href={i.href}><i.icon />{i.label}</Link>
-            ))}
-            <ThemeToggle className="item" />
-            <button className="item" onClick={out}><IconOut />Sign out</button>
-          </div>
-        </>
-      )}
+      {more && <MoreSheet items={rest} isCurrent={(h) => isCurrent(path, h)} onClose={() => setMore(false)} onSignOut={out} />}
     </div>
   );
 }

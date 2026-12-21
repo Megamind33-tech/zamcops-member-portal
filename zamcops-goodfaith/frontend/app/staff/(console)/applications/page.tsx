@@ -47,7 +47,7 @@ export default function Applications() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Applications</b></div>
+          <div className="row"><h1>Applications</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
         </div>
@@ -67,7 +67,7 @@ export default function Applications() {
                   <td data-label="Category">{r.category_label}</td>
                   <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
                   <td data-label="Contact" className="small">{r.phone}<br />{r.email}</td>
-                  <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.duplicate && <Badge status="REJECTED" label="Possible duplicate" />}{r.docs_unchecked > 0 && <Badge status="PENDING" label={`${r.docs_unchecked} doc${r.docs_unchecked > 1 ? "s" : ""} to check`} />}</span></td>
+                  <td data-label="Flags"><span className="row tight">{r.duplicate && <Badge status="REJECTED" label="Possible duplicate" />}{r.docs_unchecked > 0 && <Badge status="PENDING" label={`${r.docs_unchecked} doc${r.docs_unchecked > 1 ? "s" : ""} to check`} />}</span></td>
                 </tr>))}</tbody>
             </table>
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

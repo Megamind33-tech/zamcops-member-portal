@@ -390,7 +390,7 @@ function Body({ id }: { id: string }) {
       <div className="wk-cover"><Cover workId={w.id} title={w.title} has={w.has_artwork} /></div>
       <div style={{ minWidth: 0 }}>
         <div className="row"><b className="num">{w.reference}</b></div>
-        <div className="fig mn">{w.title}</div>
+        <h1 className="fig mn">{w.title}</h1>
         <div className="pf-tools" style={{ marginTop: 10 }}>
           <Badge status={w.status} label={w.status_label} />
           {w.status === "APPROVED" && <button type="button" className="btn small" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => say("red", e.message))}>Download clearance letter</button>}

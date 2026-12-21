@@ -55,7 +55,7 @@ function Form() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Step 1 of 4 · The work</b></div>
-          <div className="fig mn">Register a work</div>
+          <h1 className="fig mn">Register a work</h1>
           <div className="s">Name and covers.</div>
         </div>
         <Alert>Releasing an album or EP of up to 10 tracks? <Link href="/albums"><b>Start an album</b></Link> instead: you add the front and back cover and the studio receipt once for all tracks.</Alert>

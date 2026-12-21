@@ -146,7 +146,7 @@ export default function Users() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Users</b></div>
+          <div className="row"><h1>Users</h1></div>
           <div className="fig num">{data ? data.counts.staff + data.counts.member : "—"}</div>
           <div className="s">{data ? `${data.counts.staff} staff · ${data.counts.member} members${data.counts.suspended ? ` · ${data.counts.suspended} suspended` : ""}` : "accounts"}</div>
           <button className="st-card-btn" onClick={() => setAdding(true)}>＋ Add staff</button>

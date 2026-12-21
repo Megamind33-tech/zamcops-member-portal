@@ -63,7 +63,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Disputes</b></div>
+          <div className="row"><h1>Disputes</h1></div>
           <div className="fig num">{live.length}</div>
           <div className="s">{live.length === 1 ? "open case" : "open cases"}{data.length > live.length ? ` · ${data.length - live.length} closed` : ""}</div>
           <button className="st-card-btn" onClick={() => setRaising(true)}>＋ Open a case</button>

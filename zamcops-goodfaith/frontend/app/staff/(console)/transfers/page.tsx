@@ -45,7 +45,7 @@ export default function Transfers() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Transfers</b></div>
+          <div className="row"><h1>Transfers</h1></div>
           <div className="fig num">{status === "AWAITING_STAFF" && data ? data.total : "—"}</div>
           <div className="s">songs moving between publishers, waiting for you</div>
         </div>

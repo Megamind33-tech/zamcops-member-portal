@@ -43,7 +43,7 @@ export function DeskPager({ page, pages, total, size, onPage, onSize }: { page: 
   return (
     <div className="desk-meta">
       <span>Showing {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
-        {onSize && <select className="input" aria-label="Rows per page" value={size} onChange={(e) => onSize(Number(e.target.value))} style={{ width: "auto", display: "inline-block", marginLeft: 10, padding: "4px 8px" }}>
+        {onSize && <select className="input" aria-label="Rows per page" value={size} onChange={(e) => onSize(Number(e.target.value))}>
           {[25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}
         </select>}</span>
       <span className="desk-pager">
@@ -99,14 +99,14 @@ export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows
           <thead><tr>{showTarget && <th>Record</th>}<th>Field</th><th>WIPO Connect has</th><th>Should be</th><th>Reason</th><th>Recorded</th><th>Status</th>{canAct && <th />}</tr></thead>
           <tbody>{rows.map((c) => (
             <tr key={c.id}>
-              {showTarget && <td>{c.party ? <Link className="rowlink" href={`/staff/rights-owners/${c.party.id}`}>{c.party.name}</Link> : c.work ? <Link className="rowlink" href={`/staff/musical-works/${c.work.id}`}>{c.work.title}</Link> : "—"}
+              {showTarget && <td data-label="Record">{c.party ? <Link className="rowlink" href={`/staff/rights-owners/${c.party.id}`}>{c.party.name}</Link> : c.work ? <Link className="rowlink" href={`/staff/musical-works/${c.work.id}`}>{c.work.title}</Link> : "—"}
                 <span className="sub mono">{c.party ? `Rights owner ${c.party.main_id}` : c.work ? `Work ${c.work.main_id}` : ""}</span></td>}
-              <td>{c.field_label}</td>
-              <td>{c.current_value || <span className="muted">empty</span>}</td>
-              <td><b>{c.proposed_value}</b></td>
-              <td>{c.reason || <span className="muted">—</span>}</td>
-              <td>{day(c.raised_at)}<span className="sub">{c.raised_by}</span></td>
-              <td><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
+              <td data-label="Field">{c.field_label}</td>
+              <td data-label="WIPO Connect has">{c.current_value || <span className="muted">empty</span>}</td>
+              <td data-label="Should be"><b>{c.proposed_value}</b></td>
+              <td data-label="Reason">{c.reason || <span className="muted">—</span>}</td>
+              <td data-label="Recorded">{day(c.raised_at)}<span className="sub">{c.raised_by}</span></td>
+              <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
               {canAct && <td>{c.status === "OPEN" && <div className="stack" style={{ gap: 6 }}>
                 {c.writable && <button className="btn small" onClick={() => window.confirm(`Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c.id)}>Write into WIPO Connect</button>}
                 <ReasonButton label="Made in WIPO Connect" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c.id, "done", t)} />

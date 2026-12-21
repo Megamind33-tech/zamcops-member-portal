@@ -18,12 +18,12 @@ export default function VerifyReceipt() {
           <div className="row"><b>ZAMCOPS · Receipt check</b></div>
           {data?.found ? (
             <>
-              <div className="fig mn num">{kwacha(data.amount, data.currency)}</div>
+              <h1 className="fig mn num">{kwacha(data.amount, data.currency)}</h1>
               <div className="s">Genuine ZAMCOPS receipt <span className="num">{data.number}</span> · {data.purpose} · Issued {dateTime(data.issued_at)}</div>
             </>
           ) : (
             <>
-              <div className="fig">No receipt found</div>
+              <h1 className="fig">No receipt found</h1>
               <div className="s">Nothing matches “{number}”. Check the number on the receipt.</div>
             </>
           )}

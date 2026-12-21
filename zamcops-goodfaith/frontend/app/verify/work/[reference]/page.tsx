@@ -19,17 +19,17 @@ export default function VerifyClearance() {
           <div className="row"><b>ZAMCOPS · Letter of clearance check</b></div>
           {ok && data ? (
             <>
-              <div className="fig">{data.title}</div>
+              <h1 className="fig">{data.title}</h1>
               <div className="s">Valid: this work is registered with ZAMCOPS. <span className="num">{data.clearance_number}</span> · Registered by {data.registered_by}{data.member_number ? ` (${data.member_number})` : ""} · {data.registered_on ? date(data.registered_on) : "—"}</div>
             </>
           ) : data?.found ? (
             <>
-              <div className="fig">Not currently valid</div>
+              <h1 className="fig">Not currently valid</h1>
               <div className="s">The registration of “{data.title}” is not active. Contact ZAMCOPS.</div>
             </>
           ) : (
             <>
-              <div className="fig">No registration found</div>
+              <h1 className="fig">No registration found</h1>
               <div className="s">Nothing is registered under “{reference}”.</div>
             </>
           )}

@@ -142,7 +142,7 @@ export default function Wipo() {
         {loading ? <p className="st-empty">One moment…</p> : error || !s ? <LoadError message={error} retry={reload} /> : (
           <>
             <div className="st-card">
-              <div className="row"><b>WIPO Connect</b></div>
+              <div className="row"><h1>WIPO Connect</h1></div>
               <div className="fig num">{s.linked_members}</div>
               <div className="s">members linked · {s.matches.SUGGESTED ?? 0} suggested · {s.claims_open} claim(s) waiting</div>
               {s.configured && <button className="st-card-btn" disabled={busy} onClick={syncNow}>{busy ? "Copying…" : "↻ Copy from WIPO Connect now"}</button>}

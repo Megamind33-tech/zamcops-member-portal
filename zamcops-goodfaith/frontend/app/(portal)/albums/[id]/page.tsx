@@ -30,7 +30,7 @@ function Body({ id }: { id: string }) {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b className="num">Album · {a.reference}</b></div>
-          <div className="fig mn">{a.title}</div>
+          <h1 className="fig mn">{a.title}</h1>
           <div className="s">{a.track_count} of {a.max_tracks} tracks</div>
           <div className="pf-tools" style={{ marginTop: 12 }}><Badge status={a.status} label={a.status_label} /><Link className="btn small" href="/albums">← Albums</Link></div>
         </div>

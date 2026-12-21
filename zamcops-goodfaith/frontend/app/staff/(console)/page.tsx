@@ -21,7 +21,7 @@ export default function Overview() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Hello, {me?.name.split(" ")[0] ?? ""}</b></div>
+          <div className="row"><h1>Hello, {me?.name.split(" ")[0] ?? ""}</h1></div>
           <div className="fig num">{total}</div>
           <div className="s">{total === 0 ? "All clear." : `item${total === 1 ? "" : "s"} need${total === 1 ? "s" : ""} attention${me?.roles.length ? ` · ${me.roles.map((r) => r.label).join(", ")}` : ""}.`}</div>
         </div>

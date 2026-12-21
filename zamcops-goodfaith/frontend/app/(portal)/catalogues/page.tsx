@@ -21,7 +21,7 @@ function Body() {
     return (
       <div className="phones">
         <section className="phone">
-          <div className="st-card"><div className="row"><b>My Catalogues</b></div><div className="fig mn">Catalogues are for publishers</div><div className="s">For publishers only.</div></div>
+          <div className="st-card"><div className="row"><h1>My Catalogues</h1></div><div className="fig mn">Catalogues are for publishers</div><div className="s">For publishers only.</div></div>
         </section>
       </div>
     );
@@ -34,7 +34,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>My Catalogues</b></div>
+          <div className="row"><h1>My Catalogues</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">{t?.catalogue ? `${kwacha(t.catalogue.amount)} per ${t.catalogue.block_size} songs.` : "Many songs at once."}</div>
         </div>

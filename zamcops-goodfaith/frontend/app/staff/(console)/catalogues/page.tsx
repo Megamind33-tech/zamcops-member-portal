@@ -16,7 +16,7 @@ export default function Catalogues() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Publisher catalogues</b></div>
+          <div className="row"><h1>Publisher catalogues</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">From publishers.</div>
         </div>

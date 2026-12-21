@@ -65,8 +65,8 @@ function Form() {
       <Field label="Mobile number" htmlFor="p" hint="e.g. 097 123 4567" error={errs.phone}><input id="p" className="input" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
       <Field label="Password" htmlFor="pw" hint="At least 10 characters." error={errs.password}><input id="pw" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => set("password", e.target.value)} /></Field>
       <div className="field">
-        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400 }}>
-          <input type="checkbox" style={{ width: 22, height: 22, marginTop: 2 }} checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />
+        <label className="consent">
+          <input type="checkbox" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />
           <span>I agree that ZAMCOPS may process my details to administer my membership and register my works.</span>
         </label>
         {errs.consent && <span className="err" role="alert">{errs.consent}</span>}

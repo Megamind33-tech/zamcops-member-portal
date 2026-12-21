@@ -141,8 +141,8 @@ function Body() {
                 {data.works.results.length === 0 && <tr><td colSpan={2} className="muted">No work matches.</td></tr>}
                 {data.works.results.map((w) => (
                   <tr key={w.id}>
-                    <td><b>{w.title || "(untitled)"}</b><span className="sub mono" style={{ display: "block" }}>{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span></td>
-                    <td className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x} style={{ marginRight: 6 }}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
+                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono" style={{ display: "block" }}>{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span></td>
+                    <td data-label="My part" className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x} style={{ marginRight: 6 }}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -156,7 +156,7 @@ function Body() {
           </Section>
           <Section title="My names" flush>
             <div className="desk-scroll"><table className="table"><thead><tr><th>Name</th><th>Type</th><th>Name number</th><th>IPI name number</th></tr></thead>
-              <tbody>{r.names.map((n) => <tr key={n.main_id}><td><b>{n.full_name}</b></td><td><span className="chip">{n.name_type || "—"}</span></td><td className="mono">{n.main_id}</td><td className="mono">{n.ipi || "—"}</td></tr>)}</tbody></table></div>
+              <tbody>{r.names.map((n) => <tr key={n.main_id}><td data-label="Name"><b>{n.full_name}</b></td><td data-label="Type"><span className="chip">{n.name_type || "—"}</span></td><td data-label="Name number" className="mono">{n.main_id}</td><td data-label="IPI name number" className="mono">{n.ipi || "—"}</td></tr>)}</tbody></table></div>
           </Section>
         </div>
         <div>

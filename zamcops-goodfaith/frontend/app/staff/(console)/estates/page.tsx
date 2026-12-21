@@ -173,7 +173,7 @@ export default function Estates() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Estates</b></div>
+          <div className="row"><h1>Estates</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">deceased members whose rights pass to heirs</div>
           {me?.areas.applications && <button className="st-card-btn" onClick={() => setAdding(true)}>＋ Record a death</button>}

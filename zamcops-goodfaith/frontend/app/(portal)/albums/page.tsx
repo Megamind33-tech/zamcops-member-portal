@@ -21,7 +21,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Albums and EPs</b></div>
+          <div className="row"><h1>Albums and EPs</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">Up to 10 tracks each.</div>
         </div>

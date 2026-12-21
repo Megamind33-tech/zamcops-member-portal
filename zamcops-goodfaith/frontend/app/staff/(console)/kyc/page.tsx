@@ -62,8 +62,8 @@ export default function Kyc() {
         <div className="sub">Members&apos; KYC form responses. Each is matched to a rights owner by name and date of birth; the newer email, phone and address then go into the portal and WIPO Connect.</div></div></div>
 
       {data?.can_apply && (
-        <section className="sec" style={{ marginBottom: 18 }}>
-          <form onSubmit={send} className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        <section className="desk-panel">
+          <form onSubmit={send} className="row">
             <label htmlFor="kyc-file" className="small muted">KYC responses (.xlsx)</label>
             <input id="kyc-file" ref={file} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
             <button className="btn" disabled={!!busy}>{busy === "import" ? "Importing…" : "Import responses"}</button>
@@ -73,16 +73,16 @@ export default function Kyc() {
       {err && <Alert kind="red">{err}</Alert>}
       {note && <Alert kind="green">{note}</Alert>}
 
-      <div className="row" style={{ gap: 10, margin: "8px 0 14px", flexWrap: "wrap" }}>
+      <div className="stack">
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); setOpen(null); }} items={[
           ["MATCHED", `Ready (${c.MATCHED ?? 0})`], ["UNMATCHED", `No match (${c.UNMATCHED ?? 0})`], ["AMBIGUOUS", `Several owners (${c.AMBIGUOUS ?? 0})`],
           ["APPLIED", `Applied (${c.APPLIED ?? 0})`], ["PROBLEMS", `WIPO Connect problems (${data?.problems ?? 0})`], ["SUCCESSOR", `Successors (${c.SUCCESSOR ?? 0})`], ["SUPERSEDED", `Older answers (${c.SUPERSEDED ?? 0})`]]} />
-        <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Name, email, phone or WIPO ID" aria-label="Search KYC responses"
+        <input className="input search" type="search" placeholder="Name, email, phone or WIPO ID" aria-label="Search KYC responses"
           value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
       </div>
 
       {status === "MATCHED" && data?.can_apply && (c.MATCHED ?? 0) > 0 && (
-        <div className="row" style={{ gap: 12, margin: "0 0 14px", alignItems: "center", flexWrap: "wrap" }}>
+        <div className="row">
           <button className="btn" disabled={!!busy} onClick={applyAll}>{busy === "apply" ? "Applying…" : `Apply all ${c.MATCHED} exact matches`}</button>
           <span className="small muted">Updates every member below in the portal and WIPO Connect at once. Members who need checking stay in the other tabs.</span>
         </div>

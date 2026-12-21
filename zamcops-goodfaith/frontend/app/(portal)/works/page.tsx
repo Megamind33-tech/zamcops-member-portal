@@ -24,7 +24,7 @@ function List() {
       <section className="phone">
         <div className="st-top"><span /><b>Library</b><span /></div>
         <div className="st-card">
-          <div className="row"><b>Works registered</b></div>
+          <div className="row"><h1>Works registered</h1></div>
           <div className="fig num">{total}</div>
           <div className="s">{total === 0 ? "Start with your first song." : `${n("APPROVED")} approved · ${n("SUBMITTED")} in review`}</div>
           <Link href="/works/new" className="st-card-btn">Register a work</Link>

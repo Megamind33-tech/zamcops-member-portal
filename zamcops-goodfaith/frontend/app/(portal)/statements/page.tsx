@@ -67,7 +67,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Past statements</b></div>
+          <div className="row"><h1>Past statements</h1></div>
           <div className="fig num">{money(String(all))}</div>
           <div className="s">across {data.distributions.length} closed distribution{data.distributions.length === 1 ? "" : "s"}{waiting ? ` · ${waiting} line${waiting === 1 ? "" : "s"} to answer` : ""}</div>
         </div>

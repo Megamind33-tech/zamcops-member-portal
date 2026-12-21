@@ -98,7 +98,7 @@ function Body() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Disputes</b></div>
+          <div className="row"><h1>Disputes</h1></div>
           <div className="fig num">{status === "OPEN" && data ? data.total : "—"}</div>
           <div className="s">open cases{late.data?.total ? ` · ${late.data.total} past deadline` : ""}</div>
         </div>

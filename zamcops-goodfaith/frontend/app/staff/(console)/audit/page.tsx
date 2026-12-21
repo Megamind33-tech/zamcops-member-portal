@@ -14,7 +14,7 @@ export default function Audit() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Audit log</b></div>
+          <div className="row"><h1>Audit log</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">entries.</div>
         </div>

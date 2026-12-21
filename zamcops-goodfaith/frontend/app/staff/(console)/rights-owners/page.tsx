@@ -65,7 +65,7 @@ export default function RightsOwners() {
                   const initials = label.split(/\s+/).filter((x) => /[A-Za-z]/.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "#";
                   return (
                   <tr key={r.id} className="click" onClick={() => router.push(`/staff/rights-owners/${r.id}`)}>
-                    <td><div className="who">
+                    <td data-label="Rights owner"><div className="who">
                       <span className={`av${company ? " co" : ""}`} aria-hidden="true">{initials}</span>
                       <div>
                         <Link className="nm rowlink" href={`/staff/rights-owners/${r.id}`} onClick={(e) => e.stopPropagation()}>{label || "(no name)"}</Link> {main?.name_type && <span className="chip" title={NAME_TYPE[main.name_type] ?? ""}>{main.name_type}</span>}
@@ -76,12 +76,12 @@ export default function RightsOwners() {
                         {r.member && <span className="portal">● In portal · {r.member.name}</span>}
                       </div>
                     </div></td>
-                    <td>{r.international.length ? r.international.map((x) => { const [k, ...v] = x.split(":"); return <div key={x} className="idpair"><span className="k">{k}</span><span className="v">{v.join(":").trim() || "—"}</span></div>; }) : <span className="muted">—</span>}</td>
-                    <td>{r.names.slice(0, 3).map((n, i) => <div key={i} className="idpair"><span className="k">{n.ipi ? "IPI" : "No IPI"}</span><span className="v">{n.ipi || ""} <span className="muted">{n.main_id}</span></span></div>)}</td>
-                    <td className="nowrap">{r.birth_date ? day(r.birth_date) : <span className="muted">—</span>}{r.death_date && <span className="sub">† {day(r.death_date)}</span>}</td>
-                    <td className="nowrap">{day(r.affiliation_start)}<span className="sub">{r.society}</span></td>
-                    <td className={`num big${r.works ? "" : " zero"}`}>{r.works}</td>
-                    <td><div className="stack-col">
+                    <td data-label="Identifiers">{r.international.length ? r.international.map((x) => { const [k, ...v] = x.split(":"); return <div key={x} className="idpair"><span className="k">{k}</span><span className="v">{v.join(":").trim() || "—"}</span></div>; }) : <span className="muted">—</span>}</td>
+                    <td data-label="Name numbers">{r.names.slice(0, 3).map((n, i) => <div key={i} className="idpair"><span className="k">{n.ipi ? "IPI" : "No IPI"}</span><span className="v">{n.ipi || ""} <span className="muted">{n.main_id}</span></span></div>)}</td>
+                    <td data-label="Born / founded" className="nowrap">{r.birth_date ? day(r.birth_date) : <span className="muted">—</span>}{r.death_date && <span className="sub">† {day(r.death_date)}</span>}</td>
+                    <td data-label="Member since" className="nowrap">{day(r.affiliation_start)}<span className="sub">{r.society}</span></td>
+                    <td data-label="Works" className={`num big${r.works ? "" : " zero"}`}>{r.works}</td>
+                    <td data-label="Status"><div className="stack-col">
                       {r.status && <span className={`dot ${r.status === "VALID" || r.status === "SYNC" ? "ok" : r.status === "CONFLICT" ? "bad" : ""}`}>{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>}
                       {r.death_date && <span className="dot">Deceased</span>}
                       {r.open_corrections > 0 && <span className="dot warn">{r.open_corrections} to fix</span>}

@@ -31,7 +31,7 @@ function Body() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Artist</b></div>
-          <div className="fig mn">{a.display_name}</div>
+          <h1 className="fig mn">{a.display_name}</h1>
           <div className="s">{a.is_member ? `ZAMCOPS member ${a.member_number}` : "Not a ZAMCOPS member"}{a.name !== a.display_name ? ` · ${a.name}` : ""} · on your roster since {date(a.added)}</div>
           <div className="pf-tools" style={{ marginTop: 12 }}>
             <Link className="st-card-btn" style={{ marginTop: 0 }} href={`/works/new?artist=${a.party_id}`}>Register a work for them</Link>

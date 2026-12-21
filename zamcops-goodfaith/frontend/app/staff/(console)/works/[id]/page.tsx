@@ -50,7 +50,7 @@ export default function WorkReview() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Work · {d.reference}</b><Badge status={d.status} label={d.status_label} /></div>
-          <div className="fig mn">{d.title}</div>
+          <h1 className="fig mn">{d.title}</h1>
           <div className="s">{`${d.album ? `Track on “${d.album.title}” · ` : ""}${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`}</div>
           <div className="pf-tools" style={{ marginTop: 12 }}>
             {d.status === "APPROVED" && <button className="st-card-btn" style={{ marginTop: 0 }} onClick={() => run(() => download(`/staff/works/${id}/clearance.pdf`, `ZAMCOPS-clearance-${d.reference}.pdf`), "Clearance letter downloaded.")}>Clearance letter</button>}

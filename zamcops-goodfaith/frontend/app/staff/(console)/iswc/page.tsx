@@ -33,7 +33,7 @@ export default function Iswc() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>ISWC requests</b></div>
+          <div className="row"><h1>ISWC requests</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
         </div>

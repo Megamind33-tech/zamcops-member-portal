@@ -38,7 +38,7 @@ function Inner() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Payments</b></div>
+          <div className="row"><h1>Payments</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
         </div>

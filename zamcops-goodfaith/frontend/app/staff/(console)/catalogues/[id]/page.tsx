@@ -25,7 +25,7 @@ export default function CatalogueReview() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Catalogue · {data.publisher}{data.publisher_number ? ` (${data.publisher_number})` : ""}</b><Badge status={data.status} label={data.status_label} /></div>
-          <div className="fig mn">{data.name}</div>
+          <h1 className="fig mn">{data.name}</h1>
           <div className="s">{c.ALL} song{c.ALL === 1 ? "" : "s"} · {c.SUBMITTED} waiting · {c.APPROVED} registered · {c.REJECTED} sent back</div>
           <Link className="st-card-btn" href="/staff/catalogues">← All catalogues</Link>
         </div>
@@ -46,7 +46,7 @@ export default function CatalogueReview() {
                   <td data-label="Song"><Link className="rowlink" href={`/staff/works/${r.id}`}>{r.title}</Link><div className="small muted num">{r.reference}{r.submitted_at ? ` · ${date(r.submitted_at)}` : ""}</div></td>
                   <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
                   <td data-label="Ownership"><Badge status={r.ownership === "complete" ? "VERIFIED" : r.ownership === "incomplete" ? "PENDING" : "REJECTED"} label={r.ownership} /></td>
-                  <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.disputed && <Badge status="REJECTED" label="Disputed" />}{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}</span></td>
+                  <td data-label="Flags"><span className="row tight">{r.disputed && <Badge status="REJECTED" label="Disputed" />}{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}</span></td>
                 </tr>))}</tbody>
             </table>
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

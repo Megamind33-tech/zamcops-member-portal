@@ -30,7 +30,7 @@ export default function Members() {
     <div className="phones">
       <section className="phone stack">
         <div className="st-card">
-          <div className="row"><b>Members</b></div>
+          <div className="row"><h1>Members</h1></div>
           <div className="fig num">{c ? c.ACTIVE : "—"}</div>
           <div className="s">active members{c ? ` · ${c.REGISTERED} registered in all` : ""}{c && c.no_ipi ? ` · ${c.no_ipi} active without an IPI` : ""}</div>
           <button className="st-card-btn" onClick={() => download(`/staff/members/export.csv?${filters}`, "zamcops-members.csv")}>Download this list (CSV)</button>
@@ -39,14 +39,14 @@ export default function Members() {
         {source === "portal" && <>
         <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, IPI, phone, NRC" aria-label="Search members" value={q} onChange={(e) => reset(setQ)(e.target.value)} /></div>
         <Tabs value={status} onChange={reset(setStatus)} items={[["ACTIVE", "Active"], ["SUSPENDED", "Suspended"], ["LAPSED", "Lapsed"], ["DECEASED", "Deceased"], ["REGISTERED", "All registered"]]} />
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <select className="input" aria-label="Category" value={category} onChange={(e) => reset(setCategory)(e.target.value)} style={{ flex: 1 }}>
+        <div className="pick3">
+          <select className="input" aria-label="Category" value={category} onChange={(e) => reset(setCategory)(e.target.value)}>
             <option value="">All categories</option><option value="COMPOSER">Composers</option><option value="AUTHOR">Authors</option><option value="PUBLISHER">Publishers</option>
           </select>
-          <select className="input" aria-label="IPI" value={ipi} onChange={(e) => reset(setIpi)(e.target.value)} style={{ flex: 1 }}>
+          <select className="input" aria-label="IPI" value={ipi} onChange={(e) => reset(setIpi)(e.target.value)}>
             <option value="">Any IPI</option><option value="yes">Has IPI</option><option value="no">No IPI yet</option>
           </select>
-          <select className="input" aria-label="WIPO Connect" value={wipo} onChange={(e) => reset(setWipo)(e.target.value)} style={{ flex: 1 }}>
+          <select className="input" aria-label="WIPO Connect" value={wipo} onChange={(e) => reset(setWipo)(e.target.value)}>
             <option value="">Any WIPO link</option><option value="yes">Linked to WIPO Connect</option><option value="no">Not linked</option>
           </select>
         </div>
@@ -70,7 +70,7 @@ export default function Members() {
                   <td data-label="Category">{r.category_label}</td>
                   <td data-label="IPI" className="mono">{r.ipi_number || <span className="muted">not issued</span>}</td>
                   <td data-label="Works" className="num">{r.works}</td>
-                  <td data-label="Status"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}><Badge status={r.status} label={r.status_label} />{r.wipo_linked && <Badge status="VERIFIED" label="WIPO" />}</span></td>
+                  <td data-label="Status"><span className="row tight"><Badge status={r.status} label={r.status_label} />{r.wipo_linked && <Badge status="VERIFIED" label="WIPO" />}</span></td>
                 </tr>))}</tbody>
             </table>
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

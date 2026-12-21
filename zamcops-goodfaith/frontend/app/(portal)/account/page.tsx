@@ -31,7 +31,7 @@ export default function Account() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>{member.category_label}</b></div>
-          <div className="fig mn">{member.legal_name || member.email}</div>
+          <h1 className="fig mn">{member.legal_name || member.email}</h1>
           <div className="s">{member.email}</div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}

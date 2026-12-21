@@ -37,9 +37,9 @@ export default function Estates() {
           <div className="desk-scroll"><table className="table"><thead><tr><th>Late artist</th><th>Relationship</th><th>Status</th><th /></tr></thead>
             <tbody>{data.claims.map((c) => (
               <tr key={c.id}>
-                <td><b>{(c.owner?.name ?? "a late artist")}</b><div className="small muted mono">{c.owner?.main_id}</div></td>
-                <td>{c.relationship}</td>
-                <td><span className={`dot ${c.status === "APPROVED" ? "ok" : c.status === "REJECTED" ? "bad" : "warn"}`}>{c.status_label}</span>
+                <td data-label="Late artist"><b>{(c.owner?.name ?? "a late artist")}</b><div className="small muted mono">{c.owner?.main_id}</div></td>
+                <td data-label="Relationship">{c.relationship}</td>
+                <td data-label="Status"><span className={`dot ${c.status === "APPROVED" ? "ok" : c.status === "REJECTED" ? "bad" : "warn"}`}>{c.status_label}</span>
                   {c.missing.length > 0 && <div className="small muted">Still needed: {c.missing.filter((x) => !x.includes("portal account")).join(", ")}</div>}
                   {c.decision_note && <div className="small muted">{c.decision_note}</div>}</td>
                 <td><Link className="btn small ghost" href={`/estates/${c.id}`}>{c.status === "APPROVED" ? "Open record" : c.status === "PENDING" ? "Add documents" : "View"}</Link></td>

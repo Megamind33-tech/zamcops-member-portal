@@ -48,7 +48,7 @@ export default function Application() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Application</b><Badge status={d.status} label={d.status_label} /></div>
-          <div className="fig mn">{d.name}</div>
+          <h1 className="fig mn">{d.name}</h1>
           <div className="s">{d.category_label}{d.member_number ? " · " + d.member_number : ""}</div>
           <Link className="st-card-btn" href="/staff/applications">← All applications</Link>
         </div>

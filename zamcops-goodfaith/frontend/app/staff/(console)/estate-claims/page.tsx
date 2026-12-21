@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { KV, Pager, SlideOver } from "@/components/StaffUi";
+import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
 import { Alert, Badge, LoadError } from "@/components/ui";
 import { openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -77,12 +77,11 @@ export default function EstateClaims() {
   return (
     <div className="phones">
       <section className="phone">
-        <div className="st-card"><div className="row"><b>Successor claims</b></div>
+        <div className="st-card"><div className="row"><h1>Successor claims</h1></div>
           <div className="fig num">{data ? data.counts.PENDING ?? 0 : "—"}</div>
           <div className="s">waiting for a decision</div></div>
         <p className="muted small">Family of late artists, from the KYC form or their own portal account. Approving records the estate, adds them as heir and lets their own account manage the late artist&apos;s record.</p>
-        <div className="stack" style={{ gap: 6 }}>{TABS.map(([k, l]) => (
-          <button key={k} className={`btn small ${tab === k ? "" : "ghost"}`} onClick={() => { setTab(k); setPage(1); }}>{l} ({data?.counts[k] ?? 0})</button>))}</div>
+        <Tabs value={tab} onChange={(k) => { setTab(k); setPage(1); }} items={TABS.map(([k, l]) => [k, `${l} (${data?.counts[k] ?? 0})`])} />
       </section>
       <section className="phone">
         <input className="input" type="search" placeholder="Search successor, late artist or phone" aria-label="Search claims" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} style={{ marginBottom: 12 }} />
@@ -95,7 +94,7 @@ export default function EstateClaims() {
                 <span className="pf-thumb coin" aria-hidden>{c.name.charAt(0)}</span>
                 <span><b>{c.name}</b><small>{c.owner ? `${c.relationship || "Successor"} of ${c.owner.name} · ${c.owner.main_id}` : "Late artist not named yet"}</small>
                   <small className="role-line">{c.claimant ? "Has a portal account" : "No portal account yet"}{c.missing.length ? ` · missing ${c.missing.length}` : ""}</small></span>
-                <Badge status={c.status === "APPROVED" ? "VERIFIED" : c.status === "REJECTED" ? "REJECTED" : "PENDING"} label={c.status_label} />
+                <Badge status={c.status === "APPROVED" ? "VERIFIED" : c.status === "REJECTED" ? "REJECTED" : "PENDING"} label={c.status === "PENDING" ? "Waiting" : c.status_label} />
               </button>
             ))}
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

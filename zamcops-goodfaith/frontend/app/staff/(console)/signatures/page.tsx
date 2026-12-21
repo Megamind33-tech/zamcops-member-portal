@@ -25,7 +25,7 @@ export default function Signatures() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Official signatures</b></div>
+          <div className="row"><h1>Official signatures</h1></div>
           <div className="fig num">{list.data ? <>{list.data.length}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of 2 on file</span></> : "—"}</div>
           <div className="s">Signed onto certificates and deeds.</div>
         </div>

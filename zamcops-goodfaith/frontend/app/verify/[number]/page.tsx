@@ -19,12 +19,12 @@ export default function VerifyMember() {
           <div className="row"><b>ZAMCOPS · Membership check</b></div>
           {data?.found ? (
             <>
-              <div className="fig">{data.name}</div>
+              <h1 className="fig">{data.name}</h1>
               <div className="s">{data.category} · <span className="num">{data.member_number}</span>{data.valid && <> · Valid until {date(data.valid_until)}</>}</div>
             </>
           ) : (
             <>
-              <div className="fig">No member found</div>
+              <h1 className="fig">No member found</h1>
               <div className="s">Nobody has the number “{number}”. Check the certificate and try again.</div>
             </>
           )}

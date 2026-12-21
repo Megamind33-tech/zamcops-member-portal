@@ -27,7 +27,7 @@ export default function MockGateway() {
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Test payment page</b></div>
-          <div className="fig mn num">{p ? kwacha(p.amount, p.currency) : "—"}</div>
+          <h1 className="fig mn num">{p ? kwacha(p.amount, p.currency) : "—"}</h1>
           <div className="s">{p ? p.purpose_label : "One moment…"} · This simulates a payment provider. No money moves, and it exists only while the mock provider is enabled.</div>
         </div>
         {error && <Alert kind="red">{error}</Alert>}

@@ -33,7 +33,7 @@ export default function Imports() {
     <div className="phones">
       <section className="phone">
         <div className="st-card">
-          <div className="row"><b>Import existing members &amp; works</b></div>
+          <div className="row"><h1>Import existing members &amp; works</h1></div>
           <div className="fig num">{list.data ? list.data.total : "—"}</div>
           <div className="s">{paid === "1" ? "imported members who have paid and are ready to activate." : "imported members who have not paid yet."}</div>
         </div>
