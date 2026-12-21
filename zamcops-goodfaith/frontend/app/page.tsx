@@ -4,17 +4,20 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { IconNext } from "@/components/icons";
 import { LandFooter } from "@/components/LandFooter";
+import { MusicArt } from "@/components/MusicArt";
 import { PublicFrame } from "@/components/PublicFrame";
 
 export const metadata: Metadata = {
   title: "ZAMCOPS Member Portal | Register works and follow your royalties",
-  description: "The member portal of the Zambian Music Copyright Protection Society (ZAMCOPS), for composers, authors and music publishers. Register works, see your WIPO Connect record, follow royalty statements, and manage a late relative's estate.",
+  description: "The member portal of the Zambian Music Copyright Protection Society (ZAMCOPS), for composers, authors and music publishers. Register works, follow royalty statements, and manage a late relative's estate.",
 };
 
 /** Drawn examples of real screens. Every name in them is made up and the caption says so. */
 function WorkExample() {
   return (
     <figure className="demo o">
+      <MusicArt shape="record" className="art-tr" />
+      <MusicArt shape="notes" className="art-bl" />
       <div className="card">
         <div className="top work">
           <div className="cover c0" aria-hidden>
@@ -33,6 +36,8 @@ function WorkExample() {
 function PayoutExample() {
   return (
     <figure className="demo g">
+      <MusicArt shape="pick" className="art-tr" />
+      <MusicArt shape="bars" className="art-bl" />
       <div className="card">
         <b className="demo-title">Where should we send it?</b>
         <div className="rec-row"><span><b>Mobile money</b><small className="muted">MTN, Airtel or Zamtel</small></span><span className="badge green">Chosen</span></div>
@@ -48,12 +53,6 @@ const SERVICES: { id: string; title: string; text: string; points: string[]; art
     id: "works", title: "Register your works", art: <WorkExample />,
     text: "Put each song on record with its title, covers, writers and the share each writer holds.",
     points: ["Co-writers who are members confirm their own share.", "Officers review every work and tell you what to fix.", "Publishers register for the artists they represent."],
-  },
-  {
-    id: "wipo", title: "See your WIPO Connect record",
-    art: <figure className="land-photo"><Image src="/photos/congas.jpg" alt="Musician playing conga drums" width={1600} height={1067} sizes="(max-width: 860px) 100vw, 620px" /></figure>,
-    text: "WIPO Connect is the system where ZAMCOPS keeps its members and their music. Link your record to see your names, numbers and works in it.",
-    points: ["Link it with your IPI number or WIPO ID.", "We email a code to the address ZAMCOPS holds, so only you can link it.", "If something is wrong, send the correction from the same page."],
   },
   {
     id: "royalties", title: "Follow your royalties", art: <PayoutExample />,
@@ -85,6 +84,8 @@ export default function Landing() {
               </div>
             </div>
             <div className="disc"><Image src="/photos/singer-mic.jpg" alt="Singer performing into a microphone" fill sizes="(max-width: 860px) 112vw, 56vw" preload /></div>
+            <MusicArt shape="notes" className="hero-notes" />
+            <MusicArt shape="wave" className="hero-wave" />
           </div>
         </section>
 
@@ -117,7 +118,10 @@ export default function Landing() {
         </section>
 
         <section className="land-in land-sec" aria-labelledby="start">
-          <h2 id="start" className="land-h">Find your way in</h2>
+          <div className="start-top">
+            <h2 id="start" className="land-h">Find your way in</h2>
+            <div className="art-row"><MusicArt shape="wave" /><MusicArt shape="drum" /><MusicArt shape="bars" /></div>
+          </div>
           <ul className="ways">
             {WAYS.map(([href, title, text]) => <li key={href}><Link href={href}><b>{title}</b><span>{text}</span><IconNext /></Link></li>)}
           </ul>
