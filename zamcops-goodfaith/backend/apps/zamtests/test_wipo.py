@@ -52,9 +52,9 @@ INSERT INTO interested_party_contact VALUES (10,1),(10,2);
 INSERT INTO identifier VALUES (30,'IPBN');
 INSERT INTO interested_party_identifier VALUES (10,30,'I-000000001-1');
 INSERT INTO work_status VALUES (5,'VALID');
-INSERT INTO work VALUES (900,'133-1-W',5,'2010-01-01',0),(901,'133-2-W',5,NULL,0),(902,'133-3-W',5,NULL,0),(905,'133-5-W',5,NULL,0),(906,'133-6-W',5,NULL,0);
-INSERT INTO ownership_view VALUES (1,900),(2,901),(3,902),(4,905),(5,906);
-INSERT INTO ownership_view_name VALUES (1,1,100,6,0),(2,1,101,1,0),(3,2,101,1,0),(4,3,120,8,1),(5,3,100,6,0),(6,4,110,1,0),(7,5,100,6,0),(8,5,110,1,0);
+INSERT INTO work VALUES (900,'133-1-W',5,'2010-01-01',0),(901,'133-2-W',5,NULL,0),(902,'133-3-W',5,NULL,0),(905,'133-5-W',5,NULL,0);
+INSERT INTO ownership_view VALUES (1,900),(2,901),(3,902),(4,905);
+INSERT INTO ownership_view_name VALUES (1,1,100,6,0),(2,1,110,1,0),(3,2,101,1,0),(4,3,120,8,1),(5,3,100,6,0),(6,4,110,1,0);
 INSERT INTO ownership_view_name_share VALUES (1,1,1,50),(2,2,1,50),(3,3,1,100),(4,4,1,40),(5,5,1,60),(6,6,1,100);
 INSERT INTO right_type VALUES (1,'PER');
 INSERT INTO distribution_status VALUES (2,'CLOSED'),(3,'DELETED'),(8,'DONE');
@@ -177,7 +177,7 @@ class WipoTests(TestCase):
     def test_status_page_and_unconfigured_sync(self):
         d = cl(self.fo).get(f"{S}/wipo/").data
         self.assertFalse(d["configured"])
-        self.assertEqual((d["names"], d["lines"], d["last_run"]["ok"]), (3, 5, True))  # the non-member's name is not counted
+        self.assertEqual((d["names"], d["lines"], d["last_run"]["ok"]), (3, 5, True))  # only ZAMCOPS members' names are counted
         self.assertEqual(cl(self.fo).post(f"{S}/wipo/").status_code, 503)
         self.assertEqual(cl(self.m.user).get(f"{S}/wipo/").status_code, 403)
 
@@ -241,7 +241,7 @@ class MembersAndWorksTests(TestCase):
         # party 11 belongs to another society (its ZAMCOPS affiliation ended); party 13 is deleted
         self.assertEqual(sorted(WipoParty.objects.values_list("party_id", flat=True)), [10, 12])
         self.assertEqual((self.run.members, self.run.works), (2, 3))
-        self.assertEqual(sorted(WipoWork.objects.values_list("work_id", flat=True)), [900, 901, 902])  # 905 has no member on it; 906 has a holder outside ZAMCOPS
+        self.assertEqual(sorted(WipoWork.objects.values_list("work_id", flat=True)), [900, 901, 902])  # 905 has no member on it
         p = WipoParty.objects.get(party_id=10)
         self.assertEqual((p.society, p.ipi_base, p.status, str(p.affiliation_start)), ("ZAMCOPS", "I-000000001-1", "", "1996-05-01"))
         self.assertEqual(p.addresses, [{"type": "Home", "text": "Plot 12, Kabwata, Lusaka"}])
@@ -249,7 +249,7 @@ class MembersAndWorksTests(TestCase):
         w = WipoWork.objects.get(work_id=900)
         self.assertEqual((w.title, w.other_titles, w.iswc, w.main_id, w.status), ("Mwana Wanga", ["Mwana (alt)"], "T1234567890", "133-1-W", "VALID"))
         self.assertEqual(sorted((s.holder, s.role, s.right_type, str(s.share)) for s in w.shares.all()),
-                         [("Chanda C", "A", "PER", "50.0000"), ("Chanda Composer", "C", "PER", "50.0000")])
+                         [("Chanda Composer", "C", "PER", "50.0000"), ("Joseph Banda", "A", "PER", "50.0000")])
 
     def test_staff_browse_member_and_work(self):
         from apps.wipo.models import WipoParty, WipoWork
@@ -272,7 +272,7 @@ class MembersAndWorksTests(TestCase):
         works = c.get(f"{S}/wipo/works/", {"party": row["id"]}).data
         self.assertEqual([x["title"] for x in works["results"]], ["Copperbelt", "Lusaka", "Mwana Wanga"])
         self.assertEqual(c.get(f"{S}/wipo/works/", {"party": row["id"], "role": "C"}).data["total"], 2)
-        for q, n in (("mwana", 1), ("Mwana (alt)", 1), ("133-1-W", 1), ("T1234567890", 1), ("Banda", 0), ("133-120-N", 1), ("nothing", 0)):
+        for q, n in (("mwana", 1), ("Mwana (alt)", 1), ("133-1-W", 1), ("T1234567890", 1), ("Banda", 1), ("133-120-N", 1), ("nothing", 0)):
             self.assertEqual(c.get(f"{S}/wipo/works/", {"q": q}).data["total"], n, q)
         self.assertEqual(c.get(f"{S}/wipo/works/", {"iswc": "no"}).data["total"], 2)
         w = c.get(f"{S}/wipo/works/{WipoWork.objects.get(work_id=900).id}/").data
@@ -280,7 +280,7 @@ class MembersAndWorksTests(TestCase):
         own = {o["holder"]: o for o in w["ownership"]}
         self.assertEqual((own["Chanda Composer"]["shares"], own["Chanda Composer"]["name_number"], own["Chanda Composer"]["member_id"]),
                          ({"PER": "50.00"}, "133-100-N", WipoParty.objects.get(party_id=10).id))
-        self.assertNotIn("Joseph Banda", own)  # works with a holder outside ZAMCOPS are not copied at all
+        self.assertIsNone(own["Joseph Banda"]["member_id"])
         self.assertEqual([h["code"] for h in w["history"]], ["133-8-D"])
 
     def test_corrections_are_recorded_not_written_to_wipo(self):
