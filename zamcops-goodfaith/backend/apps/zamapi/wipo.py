@@ -124,7 +124,7 @@ def _name(w: WipoName):
             "lines": agg["n"], "total": _k(agg["t"] or 0)}
 
 
-@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
 def staff_wipo_names(request):
     if f := request.query_params.get("find_member", "").strip():
         hits = Member.objects.filter(Q(legal_name__icontains=f) | Q(stage_name__icontains=f) | Q(member_number__iexact=f) | Q(ipi_number=f))[:8]
@@ -184,3 +184,51 @@ def staff_wipo_claim_action(request, pk, action):
     if isinstance(r, Response):
         return r
     return Response(_claim(r))
+
+
+# ------------------------------------------------------------------ staff: browse distributions and statements
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_distribution(request, pk):
+    """One WIPO Connect distribution: its totals and every rights holder paid in it, largest first."""
+    from apps.wipo.models import WipoDistribution
+
+    d = get_object_or_404(WipoDistribution, pk=pk)
+    lines = StatementLine.objects.filter(distribution=d)
+    agg = lines.aggregate(t=Sum("amount"), n=Count("id"), h=Count("wipo_name", distinct=True), w=Count("work_id", distinct=True))
+    qs = lines.values("wipo_name").annotate(n=Count("id"), t=Sum("amount"))
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(wipo_name__name__icontains=q) | Q(wipo_name__first_name__icontains=q) | Q(wipo_name__ipi=q.replace(" ", "")) | Q(work_title__icontains=q))
+    qs = qs.order_by("-t", "wipo_name")
+    names = {}
+
+    def row(r):
+        w = names.get(r["wipo_name"])
+        return {"name_id": r["wipo_name"], "full_name": w.full_name if w else "", "ipi": w.ipi if w else "", "type": ("Company" if w and w.party_type == "L" else "Person"),
+                "member": {"id": w.member.id, "name": w.member.legal_name} if w and w.member_id and w.match == WipoName.Match.CONFIRMED else None,
+                "lines": r["n"], "total": _k(r["t"] or 0)}
+
+    page = max(int(request.query_params.get("page", 1) or 1), 1)
+    total = qs.count()
+    chunk = list(qs[(page - 1) * 30: page * 30])
+    names.update({w.id: w for w in WipoName.objects.select_related("member").filter(id__in=[r["wipo_name"] for r in chunk])})
+    return Response({"distribution": {"id": d.id, "code": d.code, "name": d.label, "status": d.status, "start_date": d.start_date, "end_date": d.end_date, "closed_date": d.closed_date,
+                                      "total": _k(agg["t"] or 0), "lines": agg["n"], "holders": agg["h"], "works": agg["w"]},
+                     "total": total, "page": page, "pages": max((total + 29) // 30, 1), "results": [row(r) for r in chunk]})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_statement(request, pk):
+    """A rights holder's statement: every line, grouped by distribution. ?distribution= narrows it to one."""
+    w = get_object_or_404(WipoName.objects.select_related("member"), pk=pk)
+    lines = StatementLine.objects.filter(wipo_name=w).select_related("distribution").prefetch_related("claims").order_by("-distribution__closed_date", "-amount")
+    if d := request.query_params.get("distribution"):
+        lines = lines.filter(distribution_id=d)
+    groups = OrderedDict()
+    for l in lines:
+        g = groups.setdefault(l.distribution_id, {"id": l.distribution_id, "code": l.distribution.code, "name": l.distribution.label, "closed_date": l.distribution.closed_date, "total": 0, "lines": []})
+        g["total"] += l.amount
+        g["lines"].append(_line(l))
+    out = list(groups.values())
+    for g in out:
+        g["total"] = _k(g["total"])
+    return Response({"holder": _name(w), "distributions": out})

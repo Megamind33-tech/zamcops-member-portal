@@ -6,6 +6,7 @@ import { Badge, LoadError } from "@/components/ui";
 import { download } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
+import { WipoRegister } from "@/components/WipoBrowse";
 
 type Row = { id: number; name: string; stage_name: string; member_number: string | null; category_label: string; status: string; status_label: string;
   ipi_number: string; phone: string; email: string; registered_on: string | null; expires_on: string | null; works: number; wipo_linked: boolean };
@@ -14,6 +15,7 @@ type Counts = { ACTIVE: number; SUSPENDED: number; LAPSED: number; DECEASED: num
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 export default function Members() {
+  const [source, setSource] = useState<"portal" | "wipo">("portal");
   const [status, setStatus] = useState("ACTIVE");
   const [category, setCategory] = useState("");
   const [ipi, setIpi] = useState("");
@@ -26,13 +28,15 @@ export default function Members() {
   const c = data?.counts;
   return (
     <div className="phones">
-      <section className="phone">
+      <section className="phone stack">
         <div className="st-card">
           <div className="row"><b>Members</b></div>
           <div className="fig num">{c ? c.ACTIVE : "—"}</div>
           <div className="s">active members{c ? ` · ${c.REGISTERED} registered in all` : ""}{c && c.no_ipi ? ` · ${c.no_ipi} active without an IPI` : ""}</div>
           <button className="st-card-btn" onClick={() => download(`/staff/members/export.csv?${filters}`, "zamcops-members.csv")}>Download this list (CSV)</button>
         </div>
+        <Tabs value={source} onChange={(v) => setSource(v as "portal" | "wipo")} items={[["portal", "Registered in the portal"], ["wipo", "WIPO Connect register"]]} />
+        {source === "portal" && <>
         <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, IPI, phone, NRC" aria-label="Search members" value={q} onChange={(e) => reset(setQ)(e.target.value)} /></div>
         <Tabs value={status} onChange={reset(setStatus)} items={[["ACTIVE", "Active"], ["SUSPENDED", "Suspended"], ["LAPSED", "Lapsed"], ["DECEASED", "Deceased"], ["REGISTERED", "All registered"]]} />
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -47,8 +51,11 @@ export default function Members() {
           </select>
         </div>
         <p className="muted small">New applications waiting for review are under <Link href="/staff/applications">Applications</Link>.</p>
+        </>}
+        {source === "wipo" && <p className="muted small">Everyone ZAMCOPS already has in WIPO Connect. Open a name to see their past statements. Link them to a portal member under <Link href="/staff/wipo">WIPO Connect</Link>.</p>}
       </section>
       <section className="phone">
+        {source === "wipo" ? <WipoRegister /> : <>
         {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <div className="pf-empty"><h2 className="st-h">No members</h2><p className="st-empty">{q ? `No member matches “${q}”.` : "No member fits these filters."}</p></div>
         ) : (
@@ -68,6 +75,7 @@ export default function Members() {
             <Pager page={data.page} pages={data.pages} onPage={setPage} />
           </>
         )}
+        </>}
       </section>
     </div>
   );
