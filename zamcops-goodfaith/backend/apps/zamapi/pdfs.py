@@ -100,7 +100,7 @@ def membership_certificate(member) -> bytes:
         c.drawCentredString(w / 2, h - 42 * mm, "ZAMCOPS")
     c.setFillColor(MUTED)
     c.setFont("Barlow", 11)
-    c.drawCentredString(w / 2, h - 58 * mm, "Zambia Copyright Protection Society")
+    c.drawCentredString(w / 2, h - 58 * mm, "Zambian Music Copyright Protection Society")
     c.setFillColor(INK)
     c.setFont("BarlowCond", 32)
     c.drawCentredString(w / 2, h - 75 * mm, "Certificate of Membership")
@@ -138,7 +138,7 @@ def payment_receipt(payment) -> bytes:
         c.drawString(25 * mm, h - 30 * mm, "ZAMCOPS")
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 10)
-    c.drawString(25 * mm, h - 44 * mm, "Zambia Copyright Protection Society")
+    c.drawString(25 * mm, h - 44 * mm, "Zambian Music Copyright Protection Society")
     c.setFillColor(INK)
     c.setFont("Helvetica-Bold", 16)
     c.drawRightString(w - 25 * mm, h - 30 * mm, "RECEIPT")
@@ -257,7 +257,7 @@ def _card_front(c, m, w, h):
     _logo(c, 4 * mm, h - 10.6 * mm, 25 * mm)
     c.setFillColor(SAGE)
     c.setFont("Barlow-SemiBold", 4.5)
-    c.drawRightString(w - 4 * mm, h - 5.3 * mm, "ZAMBIA COPYRIGHT PROTECTION SOCIETY")
+    c.drawRightString(w - 4 * mm, h - 5.3 * mm, "ZAMBIAN MUSIC COPYRIGHT PROTECTION SOCIETY")
     c.setFillColor(ORANGE)
     c.setFont("Barlow-Bold", 4.7)
     c.drawRightString(w - 4 * mm, h - 8.9 * mm, "MEMBER IDENTITY CARD")
@@ -355,7 +355,7 @@ def _card_back(c, m, w, h):
     c.setFillColor(colors.white)
     c.roundRect(w - 27 * mm, 6 * mm, 22 * mm, 22 * mm, 1.6 * mm, stroke=0, fill=1)
     c.drawImage(_qr(_verify_url(m.member_number)), w - 26 * mm, 7 * mm, 20 * mm, 20 * mm)
-    _microtext(c, 0, 2.4 * mm, w, "ZAMCOPS · ZAMBIA COPYRIGHT PROTECTION SOCIETY ·", color=colors.HexColor("#4E6B5C"))
+    _microtext(c, 0, 2.4 * mm, w, "ZAMCOPS · ZAMBIAN MUSIC COPYRIGHT PROTECTION SOCIETY ·", color=colors.HexColor("#4E6B5C"))
 
 
 def membership_card(member) -> bytes:
@@ -408,7 +408,7 @@ def work_clearance_letter(work) -> bytes:
     _logo(c, 20 * mm, h - 34 * mm, 48 * mm)
     c.setFillColor(MUTED)
     c.setFont("Barlow", 8.5)
-    c.drawString(20 * mm, h - 40 * mm, "Zambia Copyright Protection Society")
+    c.drawString(20 * mm, h - 40 * mm, "Zambian Music Copyright Protection Society")
     c.drawRightString(w - 20 * mm, h - 24 * mm, "Lusaka, Zambia")
     c.setFillColor(ORANGE)
     c.rect(20 * mm, h - 45 * mm, w - 40 * mm, 0.9 * mm, stroke=0, fill=1)
@@ -431,7 +431,7 @@ def work_clearance_letter(work) -> bytes:
     c.setFillColor(INK)
     c.setFont("Barlow", 10.5)
     who = work.submitted_by
-    intro = (f"To whom it may concern. The Zambia Copyright Protection Society (ZAMCOPS) confirms that the musical work described below was submitted by "
+    intro = (f"To whom it may concern. The Zambian Music Copyright Protection Society (ZAMCOPS) confirms that the musical work described below was submitted by "
              f"{who.legal_name} (ZAMCOPS member no. {who.member_number or 'on file'}), was reviewed by ZAMCOPS, and has been registered in the ZAMCOPS repertoire.")
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import Paragraph, Table, TableStyle

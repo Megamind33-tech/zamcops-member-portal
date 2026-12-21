@@ -7,7 +7,7 @@ import { PublicFrame } from "@/components/PublicFrame";
 
 export const metadata: Metadata = {
   title: "ZAMCOPS Member Portal | Register works and follow your royalties",
-  description: "The ZAMCOPS member portal, for composers, authors and music publishers. Register works, see your WIPO Connect record, follow royalty statements, and manage a late relative's estate.",
+  description: "The member portal of the Zambian Music Copyright Protection Society (ZAMCOPS), for composers, authors and music publishers. Register works, see your WIPO Connect record, follow royalty statements, and manage a late relative's estate.",
 };
 
 /** Drawn examples of real screens. Every name in them is made up and the caption says so. */
@@ -77,7 +77,7 @@ export default function Landing() {
           <div className="land-in">
             <div className="land-txt">
               <h1>ZAMCOPS member portal</h1>
-              <p className="lead">Your music, on record and in your name. Composers, authors and music publishers use this portal to register works, follow royalties and manage their membership.</p>
+              <p className="lead">The online portal of the Zambian Music Copyright Protection Society, where composers, authors and music publishers register works, follow royalties and manage their membership.</p>
               <div className="row">
                 <Link href="/register" className="btn">Join ZAMCOPS</Link>
                 <Link href="/login" className="btn ghost">Sign in</Link>

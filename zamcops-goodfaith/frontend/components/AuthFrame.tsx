@@ -7,7 +7,7 @@ import { kwacha } from "@/lib/format";
 import type { Tariffs } from "@/lib/types";
 
 /** Sign-in and registration, the form on the left; on the right the brand field with a record and what membership costs. */
-export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society", blurb, facts = true, home = "/", children }: {
+export function AuthFrame({ title, kicker = "Zambian Music Copyright Protection Society", blurb, facts = true, home = "/", children }: {
   title: string; kicker?: string; blurb?: string; facts?: boolean; home?: string; children: ReactNode;
 }) {
   const { data: t } = useApi<Tariffs>("/tariffs/");
@@ -22,7 +22,7 @@ export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society
         <div className="auth-form">{children}</div>
       </div>
       <aside className="auth-art" aria-label="About ZAMCOPS">
-        <div className="disc" aria-hidden><Image src="/photos/drummer.jpg" alt="" fill sizes="(max-width: 960px) 1px, 60vw" /></div>
+        <div className="auth-disc" aria-hidden><div className="disc"><Image src="/photos/drummer.jpg" alt="" fill sizes="(max-width: 960px) 1px, 60vw" /></div></div>
         <div className="auth-card">
           <p>{kicker}</p>
           <h2>{title}</h2>
