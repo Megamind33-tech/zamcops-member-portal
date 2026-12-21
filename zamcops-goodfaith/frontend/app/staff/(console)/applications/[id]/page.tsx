@@ -11,7 +11,7 @@ type D = {
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; expires_on: string | null;
-  has_photo: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
+  has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
 };
 
@@ -49,6 +49,7 @@ export default function Application() {
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>Documents</h2>
         <div className="row spread" style={{ padding: "6px 0" }}><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-photo/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
+        <div className="row spread" style={{ padding: "6px 0" }}><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-signature/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
         {d.documents.length === 0 ? <Alert kind="red">No documents uploaded.</Alert> : d.documents.map((x) => (
           <div key={x.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
             <div><b>{x.type_label}</b><div className="small muted">Uploaded {date(x.uploaded_at)}</div></div>

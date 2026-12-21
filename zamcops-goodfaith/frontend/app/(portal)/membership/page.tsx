@@ -114,8 +114,14 @@ export default function Membership() {
     setApplyErr("");
     if (!(await save())) { setApplyErr("Some details need fixing above before you can continue."); return; }
     try {
-      const p = await post<Payment>("/me/submit/");
-      await startPayment(p.reference);
+      const res = await post<Payment | { submitted: true; status: string }>("/me/submit/");
+      if (!("reference" in res)) {
+        // the registration fee for this window is already paid: there is nothing to pay, so just show the new state
+        await refresh();
+        setMsg({ kind: "green", text: "Your application has been submitted. Your registration fee is already paid." });
+        return;
+      }
+      await startPayment(res.reference);
     } catch (err) {
       // shown beside the button: the member is at the bottom of a long page and would never see a message at the top
       setApplyErr(err instanceof Error ? err.message : "Could not submit.");

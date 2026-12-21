@@ -134,7 +134,9 @@ def me(request):
         except IntegrityError:
             return bad("Those details match another member.", 409)
         m.refresh_from_db()
-    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if m.status == "DRAFT" else []})
+    # same gate as submit_application: a member who is waiting to pay must still have everything the submit checks
+    open_application = m.status in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}
+    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if open_application else []})
 
 
 @api_view(["GET", "POST"])
@@ -985,6 +987,18 @@ def staff_member_photo(request, pk):
     if not m.is_publisher and not has_staff_role(request.user, "MEMBERSHIP_OFFICER"):
         return bad("Member files are handled by membership officers.", 403)
     return _serve(request, m, "memberships.view_member", field="photo")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_member_signature(request, pk):
+    """The member's drawn signature. Shared with ZAMCOPS (members are told it is private to them and ZAMCOPS)."""
+    m = get_object_or_404(Member, pk=pk)
+    if m.is_publisher and not has_staff_role(request.user, "PUBLISHER_OFFICER"):
+        return bad("Publisher files are handled by publisher officers.", 403)
+    if not m.is_publisher and not has_staff_role(request.user, "MEMBERSHIP_OFFICER"):
+        return bad("Member files are handled by membership officers.", 403)
+    return _serve(request, m, "memberships.view_member", field="signature")
 
 
 @api_view(["GET"])

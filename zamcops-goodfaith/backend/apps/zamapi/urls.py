@@ -106,6 +106,7 @@ urlpatterns = [
     path("staff/audit/", st.audit_log),
     path("staff/files/member-document/<int:pk>/", v.staff_member_document),
     path("staff/files/member-photo/<int:pk>/", v.staff_member_photo),
+    path("staff/files/member-signature/<int:pk>/", v.staff_member_signature),
     path("staff/files/work-document/<int:pk>/", v.staff_work_document),
     path("staff/files/recording/<int:pk>/", v.staff_recording),
     path("staff/files/artwork/<int:pk>/", v.staff_artwork),
