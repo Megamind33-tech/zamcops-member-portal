@@ -52,8 +52,8 @@ function Works({ owner }: { owner: Owner }) {
                     <td><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
                     <td className="mono">{w.iswc || <span className="muted">—</span>}</td>
                     <td>{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, color: h.member_id === owner.id ? "var(--ink)" : undefined, fontWeight: h.member_id === owner.id ? 600 : undefined }}>{h.holder} <span className="chip">{h.role || "—"}</span></span>)}</td>
-                    <td>{day(w.registration_date)}</td>
-                    <td><span className="row" style={{ gap: 4, flexWrap: "wrap" }}>{w.status && <span className={`chip ${w.status === "VALID" || w.status === "SYNC" ? "ok" : w.status === "CONFLICT" ? "bad" : ""}`}>{w.status}</span>}{w.open_corrections > 0 && <span className="chip warn">{w.open_corrections} to fix</span>}</span></td>
+                    <td className="nowrap">{day(w.registration_date)}</td>
+                    <td><span className="stack-col">{w.status && <span className={`dot ${w.status === "VALID" || w.status === "SYNC" ? "ok" : w.status === "CONFLICT" ? "bad" : ""}`}>{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
                   </tr>
                 ))}
               </tbody>

@@ -46,35 +46,45 @@ export default function RightsOwners() {
           <div className="desk-scroll" style={{ opacity: loading ? 0.6 : 1 }}>
             <table className="table">
               <thead><tr>
+                <SortTh label="Rights owner" field="name" sort={sort} onSort={reset(setSort)} />
                 <SortTh label="Main ID" field="main_id" sort={sort} onSort={reset(setSort)} />
-                <th>International identifier</th>
-                <SortTh label="Names" field="name" sort={sort} onSort={reset(setSort)} />
-                <th>Name number</th><th>Type</th>
-                <SortTh label="Birth / founded" field="birth" sort={sort} onSort={reset(setSort)} />
+                <th>Identifiers</th>
+                <th>Name numbers</th>
+                <SortTh label="Born / founded" field="birth" sort={sort} onSort={reset(setSort)} />
                 <SortTh label="Member since" field="since" sort={sort} onSort={reset(setSort)} />
-                <th>Works</th><th>Status</th>
+                <th className="num">Works</th><th>Status</th>
               </tr></thead>
               <tbody>
-                {data.results.length === 0 && <tr><td colSpan={9} className="muted">Nobody matches. {q && "Try part of the name, or the number without spaces."}</td></tr>}
-                {data.results.map((r) => (
+                {data.results.length === 0 && <tr><td colSpan={8} className="muted">Nobody matches. {q && "Try part of the name, or the number without spaces."}</td></tr>}
+                {data.results.map((r) => {
+                  const main = r.names[0]; const company = r.type_code === "L";
+                  const label = (main?.full_name || r.name || "?").trim();
+                  const initials = label.split(/\s+/).filter((x) => /[A-Za-z]/.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "#";
+                  return (
                   <tr key={r.id} className="click" onClick={() => router.push(`/staff/rights-owners/${r.id}`)}>
-                    <td className="mono"><Link className="rowlink" href={`/staff/rights-owners/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.main_id || r.party_id}</Link></td>
-                    <td className="mono">{r.international.length ? r.international.map((x) => <span key={x} className="sub" style={{ marginTop: 0 }}>{x}</span>) : <span className="muted">—</span>}</td>
-                    <td>{r.names.length ? r.names.map((n, i) => <span key={i} className={i ? "sub" : undefined} style={i ? undefined : { fontWeight: 600 }}>{n.full_name || "(no name)"} <span className="chip">{n.name_type || "—"}</span></span>) : <b>{r.name}</b>}
-                      {r.member && <span className="sub">Portal: {r.member.name}</span>}</td>
-                    <td className="mono">{r.names.map((n, i) => <span key={i} className="sub" style={{ marginTop: 0 }}>{n.ipi ? `${n.ipi} ` : ""}({n.main_id || "—"})</span>)}</td>
-                    <td>{r.type_code}</td>
-                    <td>{r.birth_date ? day(r.birth_date) : <span className="muted">—</span>}{r.death_date && <span className="sub">† {day(r.death_date)}</span>}</td>
-                    <td>{day(r.affiliation_start)}<span className="sub">{r.society}</span></td>
-                    <td className="num">{r.works}</td>
-                    <td><span className="row" style={{ gap: 4, flexWrap: "wrap" }}>
-                      {r.status && <span className={`chip ${r.status === "VALID" || r.status === "SYNC" ? "ok" : r.status === "CONFLICT" ? "bad" : ""}`}>{r.status}</span>}
-                      {r.death_date && <span className="chip">Deceased</span>}
-                      {r.open_corrections > 0 && <span className="chip warn">{r.open_corrections} to fix</span>}
-                      {r.member && <span className="chip ok">In portal</span>}
-                    </span></td>
+                    <td><div className="who">
+                      <span className={`av${company ? " co" : ""}`} aria-hidden="true">{initials}</span>
+                      <div>
+                        <Link className="nm rowlink" href={`/staff/rights-owners/${r.id}`} onClick={(e) => e.stopPropagation()}>{label || "(no name)"}</Link> {main?.name_type && <span className="chip" title={NAME_TYPE[main.name_type] ?? ""}>{main.name_type}</span>}
+                        {r.names.slice(1, 3).map((n, i) => <span key={i} className="alt">{n.full_name} <span className="chip" title={NAME_TYPE[n.name_type] ?? ""}>{n.name_type || "—"}</span></span>)}
+                        {r.names.length > 3 && <span className="alt">+{r.names.length - 3} more names</span>}
+                        <span className="alt">{company ? "Legal entity" : "Natural person"}</span>
+                        {r.member && <span className="portal">● In portal · {r.member.name}</span>}
+                      </div>
+                    </div></td>
+                    <td className="mono">{r.main_id || r.party_id}</td>
+                    <td>{r.international.length ? r.international.map((x) => { const [k, ...v] = x.split(":"); return <div key={x} className="idpair"><span className="k">{k}</span><span className="v">{v.join(":").trim() || "—"}</span></div>; }) : <span className="muted">—</span>}</td>
+                    <td>{r.names.slice(0, 3).map((n, i) => <div key={i} className="idpair"><span className="k">{n.ipi ? "IPI" : "No IPI"}</span><span className="v">{n.ipi || ""} <span className="muted">{n.main_id}</span></span></div>)}</td>
+                    <td className="nowrap">{r.birth_date ? day(r.birth_date) : <span className="muted">—</span>}{r.death_date && <span className="sub">† {day(r.death_date)}</span>}</td>
+                    <td className="nowrap">{day(r.affiliation_start)}<span className="sub">{r.society}</span></td>
+                    <td className={`num big${r.works ? "" : " zero"}`}>{r.works}</td>
+                    <td><div className="stack-col">
+                      {r.status && <span className={`dot ${r.status === "VALID" || r.status === "SYNC" ? "ok" : r.status === "CONFLICT" ? "bad" : ""}`}>{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>}
+                      {r.death_date && <span className="dot">Deceased</span>}
+                      {r.open_corrections > 0 && <span className="dot warn">{r.open_corrections} to fix</span>}
+                    </div></td>
                   </tr>
-                ))}
+                );})}
               </tbody>
             </table>
           </div>
