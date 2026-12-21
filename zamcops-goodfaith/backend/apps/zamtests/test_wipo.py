@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from apps.memberships.models import Member
 from apps.royalties.models import RoyaltyEntry
 from apps.wipo import sync
-from apps.wipo.models import StatementClaim, StatementLine, WipoName
+from apps.wipo.models import StatementClaim, StatementLine, WipoDistribution, WipoName
 from apps.wipo.source import Source
 
 from .helpers import activate, make_member
@@ -22,7 +22,7 @@ CREATE TABLE name (id_name INTEGER PRIMARY KEY, fk_interested_party INTEGER, nam
 CREATE TABLE distribution_status (id_distribution_status INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE distribution (id_distribution INTEGER PRIMARY KEY, fk_status INTEGER, code TEXT, name TEXT, start_date TEXT, end_date TEXT, closed_date TEXT);
 CREATE TABLE role (id_role INTEGER PRIMARY KEY, code TEXT);
-CREATE TABLE work_allocation_share (id_work_allocation_share INTEGER PRIMARY KEY, fk_distribution INTEGER, fk_name INTEGER, fk_work INTEGER, fk_role INTEGER, sum_amount REAL);
+CREATE TABLE work_allocation_share (id_work_allocation_share INTEGER PRIMARY KEY, fk_distribution INTEGER, fk_name INTEGER, fk_work INTEGER, fk_role INTEGER, sum_amount REAL, estimated_amount REAL, amount_type TEXT);
 CREATE TABLE identifier (id_identifier INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE work_identifier (fk_work INTEGER, fk_identifier INTEGER, value TEXT);
 CREATE TABLE title (id_title INTEGER PRIMARY KEY, fk_type INTEGER, fk_work INTEGER, description TEXT);
@@ -34,8 +34,10 @@ INSERT INTO name VALUES (100,10,'Composer','Chanda','00012345624',0),(101,10,'Ch
 INSERT INTO distribution VALUES (15,2,'133-8-D','2024 PR','2023-05-01','2024-04-30','2024-07-03'),(16,2,'133-9-D','SEPTEMBER DISTRIBUTION','2023-04-26','2024-09-30','2025-01-13'),
   (4,3,'23 WL 2','deleted one','2023-09-22','2023-09-28',NULL),(22,8,'133-15-D','2026 APRIL','2025-10-01','2026-03-31',NULL);
 INSERT INTO work_allocation_share VALUES
-  (1,15,100,900,1,100.50),(2,15,100,900,6,20.00),(3,15,101,901,1,5.25),(4,15,110,900,1,40),(5,16,100,902,1,300),(6,16,120,902,8,60),
-  (7,4,100,900,1,999),(8,22,100,900,1,777),(9,16,110,903,1,0);
+  (1,15,100,900,1,4321.00,100.50,'DISTRIBUTABLE'),(2,15,100,900,6,20.00,20.00,'DISTRIBUTABLE'),(3,15,101,901,1,5.25,5.25,'DISTRIBUTABLE'),
+  (4,15,110,900,1,40,40,'DISTRIBUTABLE'),(5,16,100,902,1,300,300,'DISTRIBUTABLE'),(6,16,120,902,8,60,60,'DISTRIBUTABLE'),
+  (7,4,100,900,1,999,999,'DISTRIBUTABLE'),(8,22,100,900,1,777,777,'DISTRIBUTABLE'),(9,16,110,903,1,0,0,'DISTRIBUTABLE'),
+  (10,15,100,900,1,500,50,'NO_SOCIETY'),(11,16,110,904,1,80,8,'UNKNOWN');
 INSERT INTO work_identifier VALUES (900,25,'T1234567890');
 INSERT INTO title VALUES (1,2,900,'Mwana (alt)'),(2,1,900,'Mwana Wanga'),(3,1,901,'Lusaka'),(4,1,902,'Copperbelt');
 """
@@ -61,7 +63,8 @@ class WipoTests(TestCase):
         self.assertTrue(self.run.ok, self.run.error)
         self.assertEqual(self.run.names, 4)  # deleted party skipped
         self.assertEqual(self.run.distributions, 2)  # CLOSED only
-        self.assertEqual(StatementLine.objects.count(), 5)  # shares summed per name+work; zero lines dropped
+        self.assertEqual(StatementLine.objects.count(), 5)  # shares summed per name+work; zero and non-distributable dropped
+        self.assertEqual(sum(StatementLine.objects.filter(distribution__distribution_id=15).values_list("amount", flat=True)), Decimal("165.75"))
         l = StatementLine.objects.get(wipo_name__name_id=100, work_id=900)
         self.assertEqual((l.amount, l.iswc, l.work_title, set(l.roles.split(","))), (Decimal("120.50"), "T1234567890", "Mwana Wanga", {"A", "C"}))
         w = WipoName.objects.get(name_id=100)
@@ -69,6 +72,11 @@ class WipoTests(TestCase):
         self.assertEqual(WipoName.objects.get(name_id=110).match, WipoName.Match.NONE)  # no IPI: an officer links by hand
         # nothing visible to the member before an officer confirms
         self.assertEqual(cl(self.m.user).get(f"{API}/me/statements/").data, {"linked": False, "distributions": []})
+
+    def test_resync_drops_lines_wipo_no_longer_pays(self):
+        StatementLine.objects.create(distribution=WipoDistribution.objects.get(distribution_id=15), wipo_name=WipoName.objects.get(name_id=110), work_id=999, amount=Decimal("9"))
+        sync.run(fake_wipo())
+        self.assertFalse(StatementLine.objects.filter(work_id=999).exists())
 
     def test_resync_keeps_member_answers(self):
         w = WipoName.objects.get(name_id=100)
