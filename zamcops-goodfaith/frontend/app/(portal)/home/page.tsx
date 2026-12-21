@@ -14,6 +14,8 @@ import { startPayment } from "@/lib/pay";
 import { useSession } from "@/lib/session";
 import type { Artist, Dashboard, Royalties, Work } from "@/lib/types";
 
+const words = (k: string) => k.replace(/_/g, " ").replace(/\bnational id number\b/, "ID number").replace(/\bid document\b/, "ID document");
+
 const ACTION_LINK: Record<string, string> = {
   confirm_credits: "/rights",
   complete_application: "/membership", sign_application: "/membership#signature", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
@@ -30,6 +32,8 @@ export default function Home() {
   if (loading) return <Loading />;
   if (error || !d) return <LoadError message={error || "Could not load your dashboard."} retry={reload} />;
   const m = d.member;
+  const first = d.next_actions[0];
+  const more = d.next_actions.slice(1);
   const active = m.status === "ACTIVE";
   const isMember = active && !!m.is_member;
   if (member && lockState(member) === "locked") {
@@ -48,8 +52,6 @@ export default function Home() {
       {((member?.legacy_import && m.status === "PENDING_PAYMENT") || d.next_actions.some((a) => a.code === "pay_activation")) && <ActivationCard amount={m.fee_due} deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />}
 
       <section className="stagehero" aria-label="You">
-        <span className="beam b1" /><span className="beam b2" /><span className="beam b3" />
-        <span className="lamp l1" /><span className="lamp l2" />
         <Portrait name={m.name} has={!!member?.has_photo} />
         <div className="stage-text">
           <div className="eyebrow">{m.category === "PUBLISHER" ? "Music publisher" : m.category_label}</div>
@@ -67,19 +69,26 @@ export default function Home() {
             {m.expires_on && <span className="chip">Valid until <b>{date(m.expires_on)}</b></span>}
           </div>
           <div className="actions">
-            {isMember && <LinkBtn href="/works/new" kind="glow">Register a work</LinkBtn>}
             {isMember && m.category === "PUBLISHER" && <LinkBtn href="/artists" kind="glass">My artists</LinkBtn>}
             {roy?.can_request && <LinkBtn href="/royalties#request" kind="glass">Request payout</LinkBtn>}
             {!member?.has_photo && <LinkBtn href="/membership#photo" kind="glass">Add your photo</LinkBtn>}
             {isMember && <button className="btn glass" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Certificate</button>}
           </div>
         </div>
+        <div className="sh-side">
+          {roy && <><div className="k">Available to collect</div><div className="fig">{kwacha(roy.available)}</div><div className="s">{Number(roy.available) > 0 ? "Collected for you and ready to be paid." : "Nothing yet. Royalties collected for you will show here."}</div></>}
+          {first ? (
+            <div className="next"><b>{first.label}</b>{first.missing && first.missing.length > 0 && <>Still needed: {first.missing.map(words).join(", ")}<br /></>}<LinkBtn href={ACTION_LINK[first.code] ?? "/home"} kind="glow">Continue</LinkBtn></div>
+          ) : isMember ? (
+            <div className="next"><b>You are up to date.</b><LinkBtn href="/works/new" kind="glow">Register a work</LinkBtn></div>
+          ) : null}
+        </div>
       </section>
 
       {roy && (
         <section aria-label="Royalties" style={{ marginTop: 22 }}>
           <div className="row spread" style={{ marginBottom: -4 }}><h2 style={{ fontSize: 20, margin: 0 }}>Your royalties</h2><Link href="/royalties" className="small"><u>Statements and payouts</u></Link></div>
-          <RoyaltyCards r={roy} action={roy.can_request ? <LinkBtn href="/royalties#request" kind="copper small">Request payout</LinkBtn> : undefined} />
+          <RoyaltyCards r={roy} skipMain />
           <div className="card" style={{ marginTop: 14 }}>
             <div className="row spread"><b>Earned by quarter</b><span className="small muted">Last six quarters</span></div>
             <QuarterBars quarters={roy.quarters} />
@@ -100,12 +109,13 @@ export default function Home() {
         </section>
       )}
 
-      {d.next_actions.length > 0 && (
-        <section style={{ marginTop: 18 }} aria-label="What to do next" className="grid">
-          {d.next_actions.map((a) => (
-            <div key={a.code} className="callout row spread">
-              <div><b>{a.label}</b>{a.missing && a.missing.length > 0 && <div className="small muted">Still needed: {a.missing.join(", ")}</div>}</div>
-              <LinkBtn href={ACTION_LINK[a.code] ?? "/home"} kind="small">Go</LinkBtn>
+      {more.length > 0 && (
+        <section style={{ marginTop: 22 }} aria-label="Also to do">
+          <div className="eyebrow">Also to do</div>
+          {more.map((a) => (
+            <div key={a.code} className="row spread" style={{ padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
+              <div><b>{a.label}</b>{a.missing && a.missing.length > 0 && <div className="small muted">Still needed: {a.missing.map(words).join(", ")}</div>}</div>
+              <LinkBtn href={ACTION_LINK[a.code] ?? "/home"} kind="small ghost">Open</LinkBtn>
             </div>
           ))}
         </section>
@@ -135,7 +145,7 @@ export default function Home() {
       <div className="grid g2" style={{ marginTop: 18, alignItems: "start" }}>
         <section className="card">
           <h2>Payments due</h2>
-          {d.outstanding_payments.count === 0 ? <p className="muted">Nothing outstanding.</p> : (
+          {d.outstanding_payments.count === 0 ? <p className="muted">You are all paid up. Nothing is waiting on you.</p> : (
             <>
               <p className="muted small" style={{ marginTop: -6 }}>{d.outstanding_payments.count} pending · <b className="num">{kwacha(d.outstanding_payments.total)}</b> total</p>
               {d.outstanding_payments.items.map((p) => (
@@ -149,7 +159,7 @@ export default function Home() {
         </section>
         <section className="card">
           <h2>Recent activity</h2>
-          {d.activity.length === 0 ? <p className="muted">Activity from your account will appear here.</p> : (
+          {d.activity.length === 0 ? <p className="muted">Quiet so far. When you register a work or a payment clears, it will show up here.</p> : (
             <ul className="feed">
               {d.activity.slice(0, 6).map((a, i) => (
                 <li key={i}><span className="dot" /><div><b>{a.title}</b>{a.detail && <div className="small muted">{a.detail}</div>}</div><span className="small muted">{dateTime(a.at)}</span></li>

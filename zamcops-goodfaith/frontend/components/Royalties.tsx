@@ -4,16 +4,16 @@ import { kwacha } from "@/lib/format";
 import type { Royalties } from "@/lib/types";
 
 /** Four numbers a writer wants first: what is waiting for them, what they have been paid, this quarter, and what is on its way. */
-export function RoyaltyCards({ r, action }: { r: Royalties; action?: ReactNode }) {
+export function RoyaltyCards({ r, action, skipMain }: { r: Royalties; action?: ReactNode; skipMain?: boolean }) {
   const waiting = Number(r.available) > 0;
   return (
-    <div className="money-grid">
-      <div className={`card money main ${waiting ? "has" : ""}`}>
+    <div className={`money-grid ${skipMain ? "nomain" : ""}`}>
+      {!skipMain && <div className={`card money main ${waiting ? "has" : ""}`}>
         <div className="k">Available to collect</div>
         <div className="v num">{kwacha(r.available)}</div>
         <div className="s">{waiting ? "Collected for you by ZAMCOPS and ready to be paid." : "Nothing waiting yet. When ZAMCOPS collects royalties for you, they appear here."}</div>
         {action}
-      </div>
+      </div>}
       <div className="card money"><div className="k">Collected by you</div><div className="v num">{kwacha(r.collected)}</div><div className="s">Paid out to you so far</div></div>
       <div className="card money"><div className="k">{r.this_quarter.label}</div><div className="v num">{kwacha(r.this_quarter.amount)}</div><div className="s">Earned this quarter</div></div>
       {Number(r.requested) > 0 && <div className="card money"><div className="k">On its way</div><div className="v num">{kwacha(r.requested)}</div><div className="s">Requested, waiting for ZAMCOPS to pay</div></div>}
