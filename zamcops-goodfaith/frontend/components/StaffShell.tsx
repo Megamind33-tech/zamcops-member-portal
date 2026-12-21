@@ -10,6 +10,7 @@ import { IconBooks, IconCard, IconCoin, IconFile, IconLink, IconHash, IconHome, 
 
 const NAV = [
   { href: "/staff", label: "Overview", icon: IconHome, area: null },
+  { href: "/staff/members", label: "Members", icon: IconUser, area: "members" },
   { href: "/staff/applications", label: "Applications", icon: IconCard, area: "applications" },
   { href: "/staff/works", label: "Works", icon: IconNote, area: "works" },
   { href: "/staff/catalogues", label: "Catalogues", icon: IconBooks, area: "catalogues" },

@@ -84,7 +84,7 @@ def staff_me(request):
     names = role_names(u)
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
-                     "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
+                     "areas": {"members": _can(u, MEMBERSHIP, PUBLISHER), "applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
                                "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u), "users": bool(u.is_superuser),
                                "disputes": _can(u, REPERTOIRE, PUBLISHER), "transfers": _can(u, PUBLISHER), "estates": _can(u, MEMBERSHIP, PUBLISHER, FINANCE),
                                "wipo": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE), "wipo_names": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE), "wipo_claims": _can(u, FINANCE)}})
@@ -139,6 +139,18 @@ def applications(request):
     return _page(request, qs.order_by("-id"), _app_row)
 
 
+def _wipo_summary(m: Member) -> dict:
+    from django.db.models import Sum
+
+    from apps.wipo.models import StatementLine, WipoName
+
+    names = list(WipoName.objects.filter(member=m, match=WipoName.Match.CONFIRMED).values_list("name", "first_name", "ipi"))
+    agg = StatementLine.objects.filter(wipo_name__member=m, wipo_name__match=WipoName.Match.CONFIRMED).aggregate(t=Sum("amount"), n=Count("id"),
+                                                                                                                open=Count("id", filter=Q(state="OPEN")), claimed=Count("id", filter=Q(state="CLAIMED")))
+    return {"linked": bool(names), "names": [" ".join(p for p in [f, n] if p) + (f" (IPI {i})" if i else "") for n, f, i in names],
+            "lines": agg["n"], "total": f"{agg['t'] or 0:.2f}", "open": agg["open"], "claimed": agg["claimed"]}
+
+
 def _get_member(request, pk) -> Member:
     return get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
 
@@ -153,7 +165,8 @@ def application_detail(request, pk):
          "documents": [{"id": x.id, "type": x.doc_type, "type_label": x.get_doc_type_display(), "review": x.review, "uploaded_at": x.uploaded_at} for x in m.documents.all()],
          "representatives": [{"name": r.full_name, "position": r.position, "phone": r.phone} for r in m.representatives.all()],
          "payments": [{"reference": p.reference, "purpose": p.get_purpose_display(), "amount": str(p.amount), "status": p.status, "status_label": p.get_status_display()} for p in m.payments.all()],
-         "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]]}
+         "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]],
+         "works_count": m.submitted_works.count(), "wipo": _wipo_summary(m)}
     return Response(d)
 
 

@@ -7,6 +7,7 @@ from . import staff as st
 from . import users as us
 from . import views as v
 from . import wipo as wp
+from . import members as mb
 
 urlpatterns = [
     path("tariffs/", v.tariffs),
@@ -143,6 +144,8 @@ urlpatterns = [
     path("me/statements/", wp.my_statements),
     path("me/statements/distributions/<int:pk>/received/", wp.my_distribution_received),
     path("me/statements/<int:pk>/<str:action>/", wp.my_statement_action),
+    path("staff/members/", mb.members),
+    path("staff/members/export.csv", mb.members_export),
     path("staff/wipo/", wp.staff_wipo),
     path("staff/wipo/names/", wp.staff_wipo_names),
     path("staff/wipo/names/<int:pk>/<str:action>/", wp.staff_wipo_name_action),
