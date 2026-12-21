@@ -38,6 +38,10 @@ export default function RightsOwners() {
         <select className="input" aria-label="Show" value={flag} onChange={(e) => reset(setFlag)(e.target.value)}>
           <option value="">Everyone</option><option value="deceased">Deceased</option><option value="corrections">With open corrections</option><option value="linked">Linked to a portal member</option><option value="unlinked">Not linked to the portal</option>
         </select>
+        <select className="input" aria-label="Sort by" value={sort} onChange={(e) => reset(setSort)(e.target.value)}>
+          <option value="name">Name A–Z</option><option value="-name">Name Z–A</option><option value="main_id">Main ID</option><option value="-main_id">Main ID, newest</option>
+          <option value="since">Member longest</option><option value="-since">Member newest</option><option value="birth">Oldest first</option><option value="-birth">Youngest first</option>
+        </select>
         {(q || type || status || flag) && <button className="btn small ghost" onClick={() => { setQ(""); setType(""); setStatus(""); setFlag(""); setPage(1); }}>Clear</button>}
       </div>
       {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <p className="st-empty">One moment…</p> : (
@@ -47,7 +51,6 @@ export default function RightsOwners() {
             <table className="table">
               <thead><tr>
                 <SortTh label="Rights owner" field="name" sort={sort} onSort={reset(setSort)} />
-                <SortTh label="Main ID" field="main_id" sort={sort} onSort={reset(setSort)} />
                 <th>Identifiers</th>
                 <th>Name numbers</th>
                 <SortTh label="Born / founded" field="birth" sort={sort} onSort={reset(setSort)} />
@@ -55,7 +58,7 @@ export default function RightsOwners() {
                 <th className="num">Works</th><th>Status</th>
               </tr></thead>
               <tbody>
-                {data.results.length === 0 && <tr><td colSpan={8} className="muted">Nobody matches. {q && "Try part of the name, or the number without spaces."}</td></tr>}
+                {data.results.length === 0 && <tr><td colSpan={7} className="muted">Nobody matches. {q && "Try part of the name, or the number without spaces."}</td></tr>}
                 {data.results.map((r) => {
                   const main = r.names[0]; const company = r.type_code === "L";
                   const label = (main?.full_name || r.name || "?").trim();
@@ -66,13 +69,13 @@ export default function RightsOwners() {
                       <span className={`av${company ? " co" : ""}`} aria-hidden="true">{initials}</span>
                       <div>
                         <Link className="nm rowlink" href={`/staff/rights-owners/${r.id}`} onClick={(e) => e.stopPropagation()}>{label || "(no name)"}</Link> {main?.name_type && <span className="chip" title={NAME_TYPE[main.name_type] ?? ""}>{main.name_type}</span>}
+                        <span className="mid">{r.main_id || r.party_id}</span>
                         {r.names.slice(1, 3).map((n, i) => <span key={i} className="alt">{n.full_name} <span className="chip" title={NAME_TYPE[n.name_type] ?? ""}>{n.name_type || "—"}</span></span>)}
                         {r.names.length > 3 && <span className="alt">+{r.names.length - 3} more names</span>}
-                        <span className="alt">{company ? "Legal entity" : "Natural person"}</span>
+                        
                         {r.member && <span className="portal">● In portal · {r.member.name}</span>}
                       </div>
                     </div></td>
-                    <td className="mono">{r.main_id || r.party_id}</td>
                     <td>{r.international.length ? r.international.map((x) => { const [k, ...v] = x.split(":"); return <div key={x} className="idpair"><span className="k">{k}</span><span className="v">{v.join(":").trim() || "—"}</span></div>; }) : <span className="muted">—</span>}</td>
                     <td>{r.names.slice(0, 3).map((n, i) => <div key={i} className="idpair"><span className="k">{n.ipi ? "IPI" : "No IPI"}</span><span className="v">{n.ipi || ""} <span className="muted">{n.main_id}</span></span></div>)}</td>
                     <td className="nowrap">{r.birth_date ? day(r.birth_date) : <span className="muted">—</span>}{r.death_date && <span className="sub">† {day(r.death_date)}</span>}</td>

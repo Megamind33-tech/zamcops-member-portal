@@ -898,7 +898,7 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .desk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 18px; }
 .desk-pager { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .desk-pager button { min-width: 34px; }
-.chip { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--badge); font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+.chip { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--badge); color: var(--ink); border: 1px solid var(--line); font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
 .chip.ok { background: var(--green-bg); color: var(--green); } .chip.warn { background: var(--gold-bg); color: var(--gold); } .chip.bad { background: var(--red-bg); color: var(--red); }
 @media (max-width: 700px) {
   .desk-scroll .table { display: table; } .desk-scroll .table thead { display: table-header-group; } .desk-scroll .table tbody { display: table-row-group; }
@@ -931,3 +931,5 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .stack-col { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .num.zero { color: var(--ink-2); }
 .num.big { font-size: var(--t-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.who { min-width: 0; } .idpair .k { min-width: 0; } .who .mid { display: block; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; color: var(--ink-2); margin-top: 2px; }
