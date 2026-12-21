@@ -38,7 +38,7 @@ function List() {
         <div className="pf-btns"><Link href="/albums" className="pf-btn">Albums</Link><Link href="/royalties" className="pf-btn">Royalties</Link></div>
       </section>
       <section className="phone">
-        <div className="st-top"><span /><b>Your works</b><span /></div>
+        <div className="pf-head"><h2>Your works</h2></div>
         <input className="pf-search" type="search" placeholder="Search title, reference or writer" aria-label="Search works" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="pills pf-filters" role="group" aria-label="Filter by status">
           {FILTERS.map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
