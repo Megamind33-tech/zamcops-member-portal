@@ -67,7 +67,6 @@ export default function Kyc() {
             <label htmlFor="kyc-file" className="small muted">KYC responses (.xlsx)</label>
             <input id="kyc-file" ref={file} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
             <button className="btn" disabled={!!busy}>{busy === "import" ? "Importing…" : "Import responses"}</button>
-            <button type="button" className="btn ghost" disabled={!!busy || !c.MATCHED} onClick={applyAll}>{busy === "apply" ? "Applying…" : `Apply ${c.MATCHED ?? 0} exact match(es)`}</button>
           </form>
         </section>
       )}
@@ -82,6 +81,12 @@ export default function Kyc() {
           value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
       </div>
 
+      {status === "MATCHED" && data?.can_apply && (c.MATCHED ?? 0) > 0 && (
+        <div className="row" style={{ gap: 12, margin: "0 0 14px", alignItems: "center", flexWrap: "wrap" }}>
+          <button className="btn" disabled={!!busy} onClick={applyAll}>{busy === "apply" ? "Applying…" : `Apply all ${c.MATCHED} exact matches`}</button>
+          <span className="small muted">Updates every member below in the portal and WIPO Connect at once. Members who need checking stay in the other tabs.</span>
+        </div>
+      )}
       {loading && !data ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
         <div className="pf-empty"><h2 className="st-h">Nothing here</h2><p className="st-empty">{data.total === 0 && !q && status === "MATCHED" ? "Import the KYC responses file to begin." : "No responses match."}</p></div>
       ) : (

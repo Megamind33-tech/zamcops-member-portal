@@ -51,6 +51,8 @@ class KycTests(TestCase):
         d = rows[0]
         self.assertEqual((d["last_name"], d["email"], d["mobile"], d["kin_phone"], d["birth_date"], d["bank_account"]),
                          ("Composer", "chanda.new@mail.com", "+260977111222", "+260966000000", date(1980, 5, 1), "1234567890"))
+        self.assertEqual([kyc._phone(x) for x in ("09624662440773962004", "0962466244 / 0773962004", "0211 123456", "12345")],
+                         ["+260962466244", "+260962466244", "+260211123456", ""])
         with self.assertRaises(kyc.KycError):
             kyc.read(io.BytesIO(b"not excel"))
 

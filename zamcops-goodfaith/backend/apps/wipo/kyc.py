@@ -46,17 +46,20 @@ def _text(v) -> str:
 
 
 def _phone(v) -> str:
-    s = _text(v)
-    digits = re.sub(r"\D", "", s)
-    if not digits:
-        return ""
-    if digits.startswith("260") and len(digits) == 12:
-        return "+" + digits
-    if digits.startswith("0") and len(digits) == 10:
+    """The first Zambian mobile number in the box, as +260XXXXXXXXX. Some people wrote two numbers in one box
+    ("0962466244 0773962004", or the digits run together): only the first is kept. Anything else is dropped."""
+    digits = re.sub(r"\D", "", _text(v))
+    if len(digits) == 10 and digits[0] == "0":  # one ten-digit number, landlines included
         return "+260" + digits[1:]
-    if len(digits) == 9 and digits[0] in "79":
-        return "+260" + digits
-    return ("+" if s.startswith("+") else "") + digits
+    while digits:
+        if digits.startswith("260") and len(digits) >= 12 and digits[3] in "79":
+            return "+" + digits[:12]
+        if digits.startswith("0") and len(digits) >= 10 and digits[1] in "79":
+            return "+260" + digits[1:10]
+        if len(digits) >= 9 and digits[0] in "79":
+            return "+260" + digits[:9]
+        digits = digits[1:] if digits[0] not in "079" or len(digits) < 9 else ""
+    return ""
 
 
 def _date(v):
@@ -264,6 +267,7 @@ def apply(rec: KycRecord, actor=None, session=None, request=None) -> KycRecord:
     if not rec.party_id:
         raise KycError("Choose the rights owner first.")
     party = rec.party
+    rec.mobile = _phone(rec.mobile)  # responses imported before the two-numbers fix
     changes: list = []
     member = _member_for(party)
     with transaction.atomic():
