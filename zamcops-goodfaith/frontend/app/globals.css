@@ -539,3 +539,22 @@ textarea.input { min-height: 96px; }
 .phone:first-child { padding-top: clamp(20px, 3vw, 36px); }
 @media (max-width: 860px) { .phone:first-child { padding-top: 0; } }
 @media (min-width: 861px) { .phone .linechart { max-height: 320px; } }
+
+/* forms inside the always-dark panels */
+.phone .btn { background: #2fa66a; color: #fff; border: 0; border-radius: 10px; }
+.phone .btn:hover { background: #38b676; }
+.phone .btn.copper { background: #2fa66a; color: #fff; } .phone .btn.copper:hover { background: #38b676; }
+.phone .btn.ghost { background: #14291f; color: #e6f2ea; } .phone .btn.ghost:hover { background: #1b3829; }
+.phone .btn[disabled] { opacity: .45; }
+.phone .card { border-top: 0; padding: 14px 0 6px; }
+.phone .card + .card { border-top: 1px solid #ffffff14; margin-top: 22px; padding-top: 22px; }
+.phone .card h2 { font-size: var(--t-5); font-weight: 700; color: #fff; }
+.phone .input { background: #0e2218; border-color: #ffffff1f; color: #eaf3ed; }
+.phone .input:focus { border-color: #2fa66a; outline: 2px solid #2fa66a55; }
+.phone .field label { color: #cfe3d8; }
+.phone .muted, .phone .field .hint { color: #8fb09e; }
+.st-card .fig.mn { font-size: clamp(28px, 7vw, 42px); }
+.phone .pf-stats { align-items: flex-start; }
+.phone .field { align-content: start; }
+.phone .grid.g2 { align-items: start; }
+.phone .btn[disabled] { opacity: 1; background: #12261b; color: #6f8a7b; }

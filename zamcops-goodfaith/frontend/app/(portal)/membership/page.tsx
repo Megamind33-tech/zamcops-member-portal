@@ -147,31 +147,36 @@ export default function Membership() {
   }
 
   const canRenew = member.status === "ACTIVE" || member.status === "LAPSED";
+  const issued = member.status === "ACTIVE" || member.status === "LAPSED" || member.status === "SUBMITTED";
+  const dl = (path: string, name: string) => download(path, name).catch((e) => setMsg({ kind: "red", text: e.message }));
   return (
-    <>
-      <PageHead eyebrow={member.category_label} title="My Membership" lead={editable ? "Complete your details, add your documents, then pay the registration fee to apply." : undefined}
-        actions={<Badge status={member.status} label={member.status_label} />} />
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {!member.has_signature && <Alert><b>Sign your application.</b> Draw your signature below. Your application form is only issued once it is signed, and it is signed onto your Deed of Assignment too.</Alert>}
-      {member.status === "REJECTED" && <Alert kind="red"><b>Application not approved.</b> {member.rejection_reason || "Contact ZAMCOPS for details."}</Alert>}
-
-      {member.status === "ACTIVE" || member.status === "LAPSED" || member.status === "SUBMITTED" ? (
-        <section className="card" style={{ marginBottom: 18 }}>
-          <div className="grid g3">
-            <div><div className="eyebrow">Member number</div><div className="serif num" style={{ fontSize: 24 }}>{member.member_number ?? "Pending approval"}</div></div>
-            <div><div className="eyebrow">Registered</div><div style={{ fontSize: 18 }}>{date(member.registered_on)}</div></div>
-            <div><div className="eyebrow">Valid until</div><div style={{ fontSize: 18 }}>{date(member.expires_on)}</div></div>
-          </div>
-          <div className="row" style={{ marginTop: 16 }}>
-            {member.status === "ACTIVE" && <button className="btn copper" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => download("/me/card.pdf", "ZAMCOPS-ID-card.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download ID card</button>}
-            {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download certificate</button>}
-            <button className="btn ghost" disabled={!member.has_signature} title={member.has_signature ? "" : "Sign first"} onClick={() => download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch((e) => setMsg({ kind: "red", text: e.message }))}>Download my application form</button>
+    <div className="phones" data-theme="dark">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>{member.category_label} membership</b></div>
+          <div className="fig mn num">{issued ? (member.member_number ?? "Pending approval") : "Not yet a member"}</div>
+          <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Your number is issued when ZAMCOPS approves you.") : editable ? "Complete your details, add your documents, then pay the registration fee to apply." : ""}</div>
+        </div>
+        <div className="pf-stats">
+          <div><span>Status</span><b><Badge status={member.status} label={member.status_label} /></b></div>
+          {issued && member.registered_on && <div><span>Registered</span><b className="num">{date(member.registered_on)}</b></div>}
+          {issued && member.expires_on && <div><span>Valid until</span><b className="num">{date(member.expires_on)}</b></div>}
+        </div>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        {!member.has_signature && <Alert><b>Sign your application.</b> Draw your signature below. Your application form is only issued once it is signed, and it is signed onto your Deed of Assignment too.</Alert>}
+        {member.status === "REJECTED" && <Alert kind="red"><b>Application not approved.</b> {member.rejection_reason || "Contact ZAMCOPS for details."}</Alert>}
+        {issued && (
+          <div className="pf-tools" style={{ marginTop: 16 }}>
+            {member.status === "ACTIVE" && <button className="btn copper" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
+            {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => dl("/me/certificate.pdf", "ZAMCOPS-certificate.pdf")}>Download certificate</button>}
+            <button className="btn ghost" disabled={!member.has_signature} title={member.has_signature ? "" : "Sign first"} onClick={() => dl("/me/application.pdf", "ZAMCOPS-application-form.pdf")}>Application form</button>
             {canRenew && <button className="btn ghost" onClick={renew}>Renew membership</button>}
           </div>
-          {member.status === "SUBMITTED" && <p className="muted" style={{ marginBottom: 0 }}>Your application and payment are with ZAMCOPS for review. You will be notified when it is decided.</p>}
-        </section>
-      ) : null}
+        )}
+        {member.status === "SUBMITTED" && <p className="st-empty" style={{ marginTop: 12 }}>Your application and payment are with ZAMCOPS for review. You will be notified when it is decided.</p>}
+      </section>
 
+      <section className="phone">
       <section className="card" id="photo" style={{ marginBottom: 18 }}>
         <h2>Your ID card</h2>
         <p className="muted small" style={{ marginTop: -6 }}>{member.has_photo ? "This is how your card will look." : "Add a clear, front-facing photo of yourself. It is printed on your membership ID card."} Your photo is private: only you and ZAMCOPS staff can see it.</p>
@@ -185,6 +190,9 @@ export default function Membership() {
         <p className="muted small" style={{ marginTop: -6 }}>Draw it once. It is signed onto your application form and your Deed of Assignment — the agreement that gives ZAMCOPS its mandate. Private to you and ZAMCOPS.</p>
         <SignaturePad has={member.has_signature} onDone={refresh} />
       </section>
+      </section>
+
+      <section className="phone">
       <form onSubmit={save} className="card">
         <h2>Your details</h2>
         {member.missing.length > 0 && editable && <Alert>To apply you still need: <b>{member.missing.map(human).join(", ")}</b>.</Alert>}
@@ -205,7 +213,10 @@ export default function Membership() {
         {!editable && <p className="muted small">Your details are locked while ZAMCOPS reviews them. Contact ZAMCOPS to change anything.</p>}
       </form>
 
-      <section className="card" style={{ marginTop: 18 }}>
+      </section>
+
+      <section className="phone">
+      <section className="card">
         <h2>Supporting documents</h2>
         <p className="muted small" style={{ marginTop: -6 }}>PDF, JPG or PNG. Only ZAMCOPS membership staff can open these. They are never public.</p>
         {docs.loading ? <Loading /> : docs.error ? <LoadError message={docs.error} retry={docs.reload} /> : (docs.data ?? []).length === 0 ? <p className="muted">Nothing uploaded yet.</p> : (
@@ -223,9 +234,11 @@ export default function Membership() {
 
       {member.category === "PUBLISHER" && <Representatives editable={editable} onChange={() => void refresh()} />}
 
+      </section>
+
       {editable && (
-        <section className="card" style={{ marginTop: 18 }}>
-          <h2>Apply</h2>
+        <section className="phone">
+          <h2 className="st-h">Apply</h2>
           <p className="muted">Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed.</p>
           {applyErr && <Alert kind="red">{applyErr}</Alert>}
           <button className="btn copper" onClick={apply} disabled={busy || member.missing.length > 0}>
@@ -234,6 +247,6 @@ export default function Membership() {
           {member.missing.length > 0 && <p className="small muted">Complete the details above first.</p>}
         </section>
       )}
-    </>
+    </div>
   );
 }
