@@ -285,11 +285,6 @@ def apply_correction(c, actor, request=None):
 CODE_LIMIT = 8  # attempts a day per member
 
 
-def _tokens(s: str) -> set[str]:
-    import re
-    return {t for t in re.split(r"[^A-Z0-9]+", (s or "").upper()) if len(t) > 1}
-
-
 def find_party_by_code(code: str):
     """A code a member may hold: IPI name number, name number (133-…-N), main ID (133-…-R), IPI base / IPBN, or WIPOCOS."""
     import re
@@ -314,23 +309,16 @@ def find_party_by_code(code: str):
     return None
 
 
-def _looks_like(member, party) -> bool:
-    from .models import WipoName
-
-    if member.date_of_birth and party.birth_date and member.date_of_birth == party.birth_date:
-        return True
-    mine = _tokens(member.legal_name) | _tokens(member.stage_name)
-    for n in WipoName.objects.filter(party_id=party.party_id):
-        theirs = _tokens(n.full_name)
-        if theirs and len(theirs & mine) >= min(2, len(theirs)):
-            return True
-    return False
-
-
 def connect_with_code(member, code: str, request=None) -> dict:
-    """A member gives a code from WIPO Connect. When their name or date of birth also matches the record, it links at once;
-    otherwise it waits for an officer. The member is never shown someone else's record."""
+    """A signed-in member (for example one who registered as new by mistake) asks to link their WIPO Connect record.
+    A one-time code goes to the email WIPO Connect holds for that record, so knowing someone's number is not enough.
+    With no email on the record, an officer decides. The member is never shown someone else's record."""
+    import secrets
+
+    from django.conf import settings
+    from django.contrib.auth.hashers import make_password
     from django.core.cache import cache
+    from django.core.mail import send_mail
 
     from .models import WipoName
 
@@ -344,20 +332,52 @@ def connect_with_code(member, code: str, request=None) -> dict:
     party = find_party_by_code(code)
     if not party:
         raise WipoError("No ZAMCOPS rights owner has that code. Check it against your ZAMCOPS letter or IPI card.")
-    taken = WipoName.objects.filter(party_id=party.party_id, match=WipoName.Match.CONFIRMED).exclude(member=member).exists()
-    if taken:
+    if WipoName.objects.filter(party_id=party.party_id, match=WipoName.Match.CONFIRMED).exclude(member=member).exists():
         raise WipoError("That record is already linked to another account. Contact ZAMCOPS if it is yours.")
-    if _looks_like(member, party):
-        with transaction.atomic():
-            WipoName.objects.filter(party_id=party.party_id).update(member=member, match=WipoName.Match.CONFIRMED, matched_by=member.user,
-                                                                   matched_at=timezone.now(), match_note=f"Member gave code {code.strip()[:40]}; name or date of birth matches")
-            copy_ipi(member, party.party_id)
-            audit.log(member.user, "wipo.match.member_code", member, f"{member.legal_name} linked WIPO Connect party {party.party_id} with a code", request, party_id=party.party_id)
-        return {"status": "linked"}
+    emails = _emails(party)
+    if emails:
+        otp = f"{secrets.randbelow(10**6):06d}"
+        cache.set(f"wipo-link:{member.pk}", {"hash": make_password(otp), "party_id": party.party_id, "code": code.strip()[:40], "tries": 0}, OTP_MINUTES * 60)
+        send_mail("Your ZAMCOPS portal code", f"Your code to link your WIPO Connect record to your ZAMCOPS portal account is {otp}.\n\nIt works for {OTP_MINUTES} minutes. "
+                  "If you did not ask for it, ignore this email: nobody can link your record without this code.",
+                  getattr(settings, "DEFAULT_FROM_EMAIL", None), [emails[0]], fail_silently=False)
+        return {"status": "code_sent", "to": _mask(emails[0])}
     WipoName.objects.filter(party_id=party.party_id).exclude(match=WipoName.Match.CONFIRMED).update(
-        member=member, match=WipoName.Match.SUGGESTED, match_note=f"Member gave code {code.strip()[:40]}; officer to confirm")
+        member=member, match=WipoName.Match.SUGGESTED, match_note=f"Member gave code {code.strip()[:40]}; no email in WIPO Connect, officer to confirm")
     audit.log(member.user, "wipo.match.member_code_pending", member, f"{member.legal_name} asked to link WIPO Connect party {party.party_id}", request, party_id=party.party_id)
     return {"status": "pending"}
+
+
+def confirm_link_code(member, otp: str, request=None) -> dict:
+    """The code from the email: links the record to this account, copies the IPI and marks the member as an existing ZAMCOPS member."""
+    from django.contrib.auth.hashers import check_password
+    from django.core.cache import cache
+
+    from .models import WipoName
+
+    k = f"wipo-link:{member.pk}"
+    st = cache.get(k)
+    if not st:
+        raise WipoError("That code has expired. Enter your number again for a new one.")
+    if st["tries"] >= OTP_TRIES:
+        cache.delete(k)
+        raise WipoError("Too many wrong codes. Enter your number again for a new one.")
+    if not check_password((otp or "").strip(), st["hash"]):
+        st["tries"] += 1
+        cache.set(k, st, OTP_MINUTES * 60)
+        raise WipoError("That code is not right. Check the email and try again.")
+    pid = st["party_id"]
+    with transaction.atomic():
+        if WipoName.objects.filter(party_id=pid, match=WipoName.Match.CONFIRMED).exclude(member=member).exists():
+            raise WipoError("That record is already linked to another account. Contact ZAMCOPS if it is yours.")
+        WipoName.objects.filter(party_id=pid).update(member=member, match=WipoName.Match.CONFIRMED, matched_by=member.user, matched_at=timezone.now(),
+                                                    match_note=f"Member gave {st['code']} and the code sent to the email in WIPO Connect")
+        copy_ipi(member, pid)
+        if not member.existing_member:
+            type(member).objects.filter(pk=member.pk).update(existing_member=True)
+        audit.log(member.user, "wipo.match.member_code", member, f"{member.legal_name} linked WIPO Connect party {pid} with an emailed code", request, party_id=pid)
+    cache.delete(k)
+    return {"status": "linked"}
 
 
 # ------------------------------------------------------------------ IPI on the member

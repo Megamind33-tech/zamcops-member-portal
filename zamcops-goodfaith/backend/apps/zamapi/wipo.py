@@ -12,7 +12,7 @@ from apps.wipo import sync
 from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName, WipoParty
 from apps.wipo.source import SourceError, configured, open_source
 
-from .permissions import IsActiveMember, has_staff_role
+from .permissions import IsActiveMember, IsMember, has_staff_role
 from .staff import FINANCE, MEMBERSHIP, PUBLISHER, REPERTOIRE, _page, staff_only
 from .views import _member, bad
 
@@ -512,7 +512,7 @@ def _my_party(m):
 
 
 @api_view(["GET"])
-@permission_classes([IsActiveMember])
+@permission_classes([IsMember])
 def my_wipo(request):
     """The member's own record in WIPO Connect, once linked; otherwise whether a link is waiting for ZAMCOPS."""
     from apps.wipo.models import WipoShare, WipoWork
@@ -553,10 +553,16 @@ def my_wipo(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsActiveMember])
+@permission_classes([IsMember])
 def my_wipo_connect(request):
     m = _member(request)
-    r = _guard(lambda: ws.connect_with_code(m, request.data.get("code", ""), request))
+    if request.data.get("otp"):
+        r = _guard(lambda: ws.confirm_link_code(m, request.data.get("otp", ""), request))
+    else:
+        try:
+            r = _guard(lambda: ws.connect_with_code(m, request.data.get("code", ""), request))
+        except OSError:
+            return bad("We could not send the email just now. Try again later, or contact ZAMCOPS.", 503)
     return r if isinstance(r, Response) else Response(r)
 
 

@@ -322,8 +322,22 @@ class LinkAndWriteTests(TestCase):
         c = cl(m.user)
         self.assertEqual(c.get(f"{API}/me/wipo/").data, {"status": "none"})
         self.assertEqual(c.post(f"{API}/me/wipo/connect/", {"code": "133-999-N"}).status_code, 409)
+        import re
+
+        from django.core import mail
+
         r = c.post(f"{API}/me/wipo/connect/", {"code": "133-101-N"})
+        self.assertEqual(r.data, {"status": "code_sent", "to": "c*****@e******.zm"}, r.data)
+        self.assertEqual(WipoName.objects.get(name_id=100).match, WipoName.Match.NONE)  # nothing links before the code
+        otp = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
+        self.assertEqual(c.post(f"{API}/me/wipo/connect/", {"otp": "000000" if otp != "000000" else "111111"}).status_code, 409)
+        # someone else cannot use this member's code
+        other = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Intruder"))
+        self.assertEqual(cl(other.user).post(f"{API}/me/wipo/connect/", {"otp": otp}).status_code, 409)
+        r = c.post(f"{API}/me/wipo/connect/", {"otp": otp})
         self.assertEqual(r.data, {"status": "linked"}, r.data)
+        m.refresh_from_db()
+        self.assertTrue(m.existing_member)
         self.assertEqual(set(WipoName.objects.filter(party_id=10).values_list("match", flat=True)), {WipoName.Match.CONFIRMED})
         d = c.get(f"{API}/me/wipo/").data
         self.assertEqual((d["status"], d["record"]["names"][0]["main_id"], d["works"]["total"]), ("linked", "133-100-N", 3))
@@ -331,15 +345,15 @@ class LinkAndWriteTests(TestCase):
         r = c.post(f"{API}/me/wipo/corrections/", {"field": "birth_place", "proposed_value": "Kitwe"})
         self.assertEqual((r.status_code, r.data["status"]), (201, "OPEN"))
 
-    def test_code_alone_waits_for_an_officer_and_does_not_reveal_the_record(self):
+    def test_no_email_on_the_record_waits_for_an_officer_and_does_not_reveal_it(self):
         from django.core.cache import cache
 
         cache.clear()
         m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Someone Else"))
-        r = cl(m.user).post(f"{API}/me/wipo/connect/", {"code": IPI_A})
+        r = cl(m.user).post(f"{API}/me/wipo/connect/", {"code": "133-120-N"})
         self.assertEqual(r.data, {"status": "pending"})
         self.assertEqual(cl(m.user).get(f"{API}/me/wipo/").data, {"status": "pending"})
-        self.assertEqual(WipoName.objects.get(name_id=100).match, WipoName.Match.SUGGESTED)
+        self.assertEqual(WipoName.objects.get(name_id=120).match, WipoName.Match.SUGGESTED)
 
     def test_member_opens_their_account_with_ipi_and_an_emailed_code(self):
         import re

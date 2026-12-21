@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { NeedsActive } from "@/components/NeedsActive";
 import { RecordHeader, Section, initialsOf } from "@/components/Record";
 import { Alert, Loading, LoadError } from "@/components/ui";
 import { post } from "@/lib/api";
@@ -26,10 +25,13 @@ const ROLE: Record<string, string> = { C: "Composer", A: "Author", CA: "Composer
 function Connect({ pending, onDone }: { pending: boolean; onDone: () => void }) {
   const [code, setCode] = useState(""); const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(""); const [msg, setMsg] = useState(pending ? "pending" : "");
+  const [to, setTo] = useState(""); const [otp, setOtp] = useState("");
   const send = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
-    try { const r = await post<{ status: string }>("/me/wipo/connect/", { code }); if (r.status === "linked") onDone(); else setMsg("pending"); }
-    catch (x) { setErr(x instanceof Error ? x.message : "Could not connect."); } finally { setBusy(false); }
+    try {
+      const r = await post<{ status: string; to?: string }>("/me/wipo/connect/", to ? { otp } : { code });
+      if (r.status === "linked") onDone(); else if (r.status === "code_sent") setTo(r.to ?? ""); else setMsg("pending");
+    } catch (x) { setErr(x instanceof Error ? x.message : "Could not connect."); } finally { setBusy(false); }
   };
   return (
     <div className="desk">
@@ -45,18 +47,29 @@ function Connect({ pending, onDone }: { pending: boolean; onDone: () => void }) 
       </section>
       {msg === "pending" ? (
         <Section title="Waiting for ZAMCOPS">
-          <p style={{ padding: "12px 0" }}>We found a record for that code. Because the name or date of birth on it is not the same as on your account, a ZAMCOPS officer will check and confirm it. You will get a notification when it is done.</p>
+          <p style={{ padding: "12px 0" }}>We found a record for that code, but ZAMCOPS holds no email for it, so we cannot send you a code. A ZAMCOPS officer will check and confirm it is you. You will get a notification when it is done.</p>
         </Section>
       ) : (
         <div className="rec-cols">
           <Section title="Enter one of your codes" hint="Any one of them is enough">
+            {to ? (
+              <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
+                {err && <Alert kind="red">{err}</Alert>}
+                <p>We sent a 6-digit code to <b>{to}</b>, the email ZAMCOPS holds on your record. It works for 15 minutes.</p>
+                <label className="field"><span>Code from the email</span>
+                  <input className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} required /></label>
+                <button className="btn" disabled={busy || otp.length !== 6}>{busy ? "Checking…" : "Link my record"}</button>
+                <button type="button" className="btn ghost" onClick={() => { setTo(""); setOtp(""); setErr(""); }}>Didn&apos;t get it? Start again</button>
+              </form>
+            ) : (
             <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
               {err && <Alert kind="red">{err}</Alert>}
               <label className="field"><span>Your code</span>
                 <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. 01382281056 or 133-10793-N" autoComplete="off" required /></label>
-              <button className="btn" disabled={busy || code.trim().length < 4}>{busy ? "Checking…" : "Connect my record"}</button>
-              <p className="small muted">When the name or date of birth on the record matches your account, it connects at once. Otherwise ZAMCOPS confirms it first.</p>
+              <button className="btn" disabled={busy || code.trim().length < 4}>{busy ? "Checking…" : "Send me a code"}</button>
+              <p className="small muted">Registered as a new member by mistake? This links your existing ZAMCOPS record to this account. To protect it, we email a code to the address ZAMCOPS holds for you.</p>
             </form>
+            )}
           </Section>
           <Section title="Where to find your code">
             <dl className="kv-list">
@@ -175,5 +188,5 @@ function Body() {
 }
 
 export default function WipoRecordPage() {
-  return <NeedsActive><Body /></NeedsActive>;
+  return <Body />;
 }
