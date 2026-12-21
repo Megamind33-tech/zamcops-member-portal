@@ -237,11 +237,14 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   };
   if (w.album) {
     return (
-      <section className="card">
-        <h2>Covers and receipt are on the album</h2>
-        <p className="muted">This track is on <b>{w.album.title}</b>. The front and back cover and the studio receipt are added once, for the whole album — nothing to upload here.</p>
-        <Link className="btn" href={`/albums/${w.album.id}`}>Go to the album</Link>
-      </section>
+      <>
+        <YouTube w={w} setW={setW} say={say} />
+        <section className="card">
+          <h2>Covers and receipt</h2>
+          <p className="muted">On the album <b>{w.album.title}</b>.</p>
+          <Link className="btn" href={`/albums/${w.album.id}`}>Go to the album</Link>
+        </section>
+      </>
     );
   }
   return (
