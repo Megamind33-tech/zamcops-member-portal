@@ -78,7 +78,7 @@ export default function RoyaltiesPage() {
       <PageHead title="Royalties" lead="What ZAMCOPS has collected for you, what you have been paid, and what you can ask for now." />
       {msg && <Alert kind="green">{msg}</Alert>}
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="phones" data-theme="dark">
+      <div className="phones">
         <section className="phone" aria-label="Statistic">
           <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b><span aria-hidden>⋯</span></div>
           <div className="st-card" style={{ marginTop: 10 }}>

@@ -27,7 +27,7 @@ export default function Application() {
   const paid = d.payments.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
   const canDecide = d.status === "SUBMITTED";
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Application</b><Badge status={d.status} label={d.status_label} /></div>

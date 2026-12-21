@@ -34,7 +34,7 @@ export default function Documents() {
   const ready = (signed ? 1 : 0) + (active ? 1 : 0) + (active && signed ? 1 : 0) + approved.length + receipts.length;
   const get = (path: string, name: string) => () => download(path, name).catch((e) => setErr(e.message));
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Documents</b></div>

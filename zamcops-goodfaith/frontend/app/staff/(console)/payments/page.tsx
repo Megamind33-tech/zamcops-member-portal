@@ -35,7 +35,7 @@ function Inner() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/payments/?page=${page}${status ? `&status=${status}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const label = ({ "": "payments", PENDING: "pending payments", SUCCEEDED: "paid", FAILED: "failed payments", REFUNDED: "refunded" } as Record<string, string>)[status] ?? "payments";
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Payments</b></div>

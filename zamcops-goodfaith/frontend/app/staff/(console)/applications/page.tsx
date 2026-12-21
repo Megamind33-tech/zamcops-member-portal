@@ -44,7 +44,7 @@ export default function Applications() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/applications/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const label = ({ SUBMITTED: "waiting for review", ACTIVE: "active members", REJECTED: "sent back", PENDING_PAYMENT: "not yet paid", ALL: "applications" } as Record<string, string>)[status];
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Applications</b></div>

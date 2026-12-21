@@ -328,7 +328,7 @@ function Body({ id }: { id: string }) {
 
   if (!w.editable) {
     return (
-      <div className="phones" data-theme="dark">
+      <div className="phones">
         <section className="phone">
         {head}
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
@@ -362,7 +362,7 @@ function Body({ id }: { id: string }) {
 
   const steps = ["The work", "Co-writers", "Cover & receipt", "Submit"];
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         {head}
         <ol className="stepper" aria-label="Progress">

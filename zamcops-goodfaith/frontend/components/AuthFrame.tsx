@@ -1,23 +1,30 @@
 "use client";
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { PublicFrame } from "@/components/PublicFrame";
 import { useApi } from "@/lib/hooks";
 import { kwacha } from "@/lib/format";
 import type { Tariffs } from "@/lib/types";
 
-/** Sign-in / registration frame: a green hero panel on top, the form as the second panel of the same surface. */
+/** Sign-in and registration, laid out like Handhold's: the form on the left, grain art on the right with what membership gives you. */
 export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society", blurb, facts = true, home = "/login", children }: {
   title: string; kicker?: string; blurb?: string; facts?: boolean; home?: string; children: ReactNode;
 }) {
   const { data: t } = useApi<Tariffs>("/tariffs/");
   const m = t?.membership;
   return (
-    <PublicFrame home={home}>
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>{kicker}</b></div>
-          <div className="fig">{title}</div>
-          <div className="s">{blurb ?? "Register as a composer, author or music publisher, and put your musical works on the record, with ownership stated clearly from the start."}</div>
+    <div className="hauth">
+      <div className="hauth-left">
+        <Link href={home} className="hauth-logo" aria-label="ZAMCOPS">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/zamcops-wordmark.png" alt="ZAMCOPS" width={153} height={36} />
+        </Link>
+        <div className="hauth-form">{children}</div>
+      </div>
+      <aside className="hauth-art art" aria-label="About ZAMCOPS">
+        <div className="hauth-card">
+          <div className="k">{kicker}</div>
+          <h2>{title}</h2>
+          {blurb && <p style={{ margin: "0 0 12px", fontSize: 14, color: "#3f3f46" }}>{blurb}</p>}
           {facts && (
             <ul>
               {m?.COMPOSER && <li>Composers and authors: {kwacha(m.COMPOSER.first)} to join, {kwacha(m.COMPOSER.renewal)} a year to renew</li>}
@@ -26,8 +33,7 @@ export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society
             </ul>
           )}
         </div>
-      </section>
-      <section className="phone">{children}</section>
-    </PublicFrame>
+      </aside>
+    </div>
   );
 }

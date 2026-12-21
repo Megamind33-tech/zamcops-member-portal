@@ -30,7 +30,7 @@ export default function Iswc() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/iswc/?state=${state}&page=${page}`);
   const label = ({ PENDING: "requests waiting", ASSIGNED: "numbers assigned", REJECTED: "requests rejected", ALL: "requests" } as Record<string, string>)[state];
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>ISWC requests</b></div>

@@ -51,7 +51,7 @@ function Form() {
   }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <form onSubmit={submit} noValidate className="phones" data-theme="dark">
+    <form onSubmit={submit} noValidate className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Step 1 of 4 · The work</b></div>

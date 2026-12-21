@@ -18,7 +18,7 @@ export default function Overview() {
   const cards = CARDS.filter(([k]) => k in data);
   const total = cards.reduce((n, [k]) => n + (data[k] || 0), 0);
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Hello, {me?.name.split(" ")[0] ?? ""}</b></div>

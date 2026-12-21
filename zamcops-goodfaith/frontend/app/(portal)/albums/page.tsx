@@ -18,7 +18,7 @@ function Body() {
   }
   const covers = (x: Album) => (x.has_artwork && x.has_artwork_back ? "covers done" : x.has_artwork || x.has_artwork_back ? "one cover missing" : "no covers");
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Albums and EPs</b></div>

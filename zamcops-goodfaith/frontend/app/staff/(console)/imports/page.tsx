@@ -30,7 +30,7 @@ export default function Imports() {
     catch (x) { setErr(x instanceof Error ? x.message : "Could not activate."); } finally { setActing(null); }
   }
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Import existing members &amp; works</b></div>

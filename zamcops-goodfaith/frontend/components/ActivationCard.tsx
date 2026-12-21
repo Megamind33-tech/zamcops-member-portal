@@ -19,7 +19,7 @@ export function ActivationCard({ amount, deadline, lapsed }: { amount?: string |
     catch (x) { setErr(x instanceof Error ? x.message : "Could not start payment."); setBusy(false); }
   }
   return (
-    <div className="phones" data-theme="dark" style={{ marginBottom: 18 }}>
+    <div className="phones" style={{ marginBottom: 18 }}>
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>{lapsed ? "Registration window ended" : "Account activation"}</b></div>

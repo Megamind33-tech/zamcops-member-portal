@@ -21,7 +21,7 @@ export default function CatalogueReview() {
   const c = data.counts;
   const dl = (st: string, name: string) => download(`/staff/catalogues/${id}/export.csv?status=${st}`, name);
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Catalogue · {data.publisher}{data.publisher_number ? ` (${data.publisher_number})` : ""}</b><Badge status={data.status} label={data.status_label} /></div>

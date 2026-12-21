@@ -150,7 +150,7 @@ export default function Membership() {
   const issued = member.status === "ACTIVE" || member.status === "LAPSED" || member.status === "SUBMITTED";
   const dl = (path: string, name: string) => download(path, name).catch((e) => setMsg({ kind: "red", text: e.message }));
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>{member.category_label} membership</b></div>

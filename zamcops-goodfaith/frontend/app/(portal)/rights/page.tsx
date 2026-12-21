@@ -63,7 +63,7 @@ function Body() {
   const verified = mine.filter((c) => c.verification === "VERIFIED").length;
   const attention = data.filter((w) => w.ownership !== "complete").length;
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>My Rights</b></div>

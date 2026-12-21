@@ -29,17 +29,17 @@ function Form() {
   }
   return (
     <form onSubmit={submit} noValidate>
-      <h2 className="auth-h">Welcome back</h2>
-      <p className="muted auth-sub">Sign in with the email you registered with.</p>
+      <h1 className="auth-h">Sign in</h1>
+      <p className="auth-sub">Don&apos;t have an account? <Link href="/register">Sign up</Link></p>
       {error && <Alert kind="red">{error}</Alert>}
-      <div style={{ height: 14 }} />
-      <Field label="Email address" htmlFor="email"><input id="email" className="input" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-      <Field label="Password" htmlFor="pw"><input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
-      <button className="btn" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Log in"}</button>
-      <div className="auth-links">
-        <Link href="/register"><b>I need an account</b></Link>
-        <span className="muted small">Already added by ZAMCOPS? <Link href="/claim"><b>Claim your account</b></Link></span>
+      <Field label="Email address" htmlFor="email"><input id="email" className="input" placeholder="Enter your email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+      <Field label="Password" htmlFor="pw"><input id="pw" className="input" placeholder="Enter your password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+      <div className="auth-row">
+        <button className="btn" disabled={busy || !email || !password}>{busy ? "Signing in…" : "Sign in"}</button>
+        <Link href="/claim">Already added by ZAMCOPS?</Link>
       </div>
+      <div className="auth-or">OR</div>
+      <Link href="/claim" className="btn ghost wide">Claim the account ZAMCOPS holds for you</Link>
     </form>
   );
 }

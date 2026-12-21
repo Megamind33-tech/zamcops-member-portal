@@ -11,7 +11,7 @@ export default function Audit() {
   const [q, setQ] = useState(""); const [action, setAction] = useState(""); const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/audit/?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}${action ? `&action=${encodeURIComponent(action)}` : ""}`);
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Audit log</b></div>

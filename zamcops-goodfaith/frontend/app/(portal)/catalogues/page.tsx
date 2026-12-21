@@ -19,7 +19,7 @@ function Body() {
   const [err, setErr] = useState("");
   if (member?.category !== "PUBLISHER") {
     return (
-      <div className="phones" data-theme="dark">
+      <div className="phones">
         <section className="phone">
           <div className="st-card"><div className="row"><b>My Catalogues</b></div><div className="fig mn">Catalogues are for publishers</div><div className="s">Composers and authors register works one at a time.</div></div>
         </section>
@@ -31,7 +31,7 @@ function Body() {
     try { const c = await post<CatalogueDetail>("/catalogues/", { name }); router.push(`/catalogues/${c.id}`); } catch (x) { setErr(x instanceof Error ? x.message : "Failed"); }
   }
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>My Catalogues</b></div>

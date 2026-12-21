@@ -12,7 +12,7 @@ function Body() {
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const withCode = data.filter((w) => w.iswc?.iswc).length;
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>ISWC Services</b></div>

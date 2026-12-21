@@ -27,7 +27,7 @@ export default function Account() {
   const kycLabel = !member.national_id_number ? "Not provided" : idDoc ? (idDoc.review === "VERIFIED" ? "Verified" : idDoc.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing";
   const locked = member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT";
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>{member.category_label}</b></div>

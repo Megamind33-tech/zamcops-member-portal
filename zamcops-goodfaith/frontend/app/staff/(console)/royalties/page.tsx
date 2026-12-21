@@ -128,7 +128,7 @@ export default function Page() {
   const done = (m: string) => { setMsg(m); void reload(); };
   const t = data.totals;
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Royalties · still owed to members</b></div>

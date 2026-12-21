@@ -31,7 +31,7 @@ export default function WorkReview() {
   const own = d.ownership;
   const blocked = own.status === "conflict" || own.status === "disputed";
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Work · {d.reference}</b><Badge status={d.status} label={d.status_label} /></div>

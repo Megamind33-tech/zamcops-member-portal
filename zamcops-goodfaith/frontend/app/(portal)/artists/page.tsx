@@ -45,7 +45,7 @@ function Body() {
   const { data, error, loading, reload } = useApi<Artist[]>(member?.category === "PUBLISHER" ? "/me/artists/" : null);
   if (member?.category !== "PUBLISHER") {
     return (
-      <div className="phones" data-theme="dark">
+      <div className="phones">
         <section className="phone">
           <div className="st-card"><div className="row"><b>My Artists</b></div><div className="fig mn">Artists are for publishers</div><div className="s">Composers and authors register their own works.</div></div>
         </section>
@@ -53,7 +53,7 @@ function Body() {
     );
   }
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>My Artists</b></div>

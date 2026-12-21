@@ -33,17 +33,16 @@ export default function StaffLogin() {
   return (
     <AuthFrame title="Review with care." kicker="Staff console" facts={false} home="/staff/login" blurb="Applications, works, ISWC requests and payments. Everything you do here is recorded in the audit log.">
         <form onSubmit={go} noValidate>
-          <h2 className="auth-h">Staff sign in</h2>
-          <p className="muted auth-sub">{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
+          <h1 className="auth-h">Staff sign in</h1>
+          <p className="auth-sub">{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
           {error && <Alert kind="red">{error}</Alert>}
-          <div style={{ height: 14 }} />
           {!pending ? (<>
             <Field label="Email" htmlFor="e"><input id="e" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
             <Field label="Password" htmlFor="p"><input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           </>) : (
             <Field label="Authenticator code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></Field>
           )}
-          <button className="btn" style={{ width: "100%" }} disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
+          <button className="btn wide" disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
         </form>
     </AuthFrame>
   );

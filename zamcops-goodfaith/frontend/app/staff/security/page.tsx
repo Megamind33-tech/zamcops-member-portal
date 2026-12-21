@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PublicFrame } from "@/components/PublicFrame";
 import { Alert, Field, Loading } from "@/components/ui";
 import { post } from "@/lib/api";
 import { StaffProvider, useStaff } from "@/lib/staff";
@@ -22,8 +23,8 @@ function Body() {
     try { const r = await post<{ backup_codes: string[] }>("/api/auth/2fa/confirm/", { code }); setBackup(r.backup_codes); await refresh(); } catch (x) { setErr(x instanceof Error ? x.message : "Failed"); } finally { setBusy(false); }
   }
   return (
-    <div style={{ minHeight: "100vh", background: "var(--night)", display: "grid", placeItems: "start center", padding: "40px 16px" }}>
-      <div className="phones" data-theme="dark" style={{ width: "100%", maxWidth: 520 }}>
+    <PublicFrame home="/staff" nav={false}>
+      <div>
         <section className="phone">
           <div className="st-card">
             <div className="row"><b>ZAMCOPS staff console</b></div>
@@ -36,7 +37,7 @@ function Body() {
             <>
               <div className="pf-head"><h2>Backup codes</h2></div>
               <Alert kind="green">Save these somewhere safe. Each works once if you lose your phone. They will not be shown again.</Alert>
-              <pre className="num" style={{ background: "rgba(255,255,255,.05)", padding: 12, borderRadius: 8, fontSize: 16, lineHeight: 1.9 }}>{backup.join("\n")}</pre>
+              <pre className="num" style={{ background: "var(--card)", padding: 12, borderRadius: 8, fontSize: 16, lineHeight: 1.9 }}>{backup.join("\n")}</pre>
               <button className="btn" onClick={() => router.replace("/staff")}>Continue to the console</button>
             </>
           ) : me.two_factor ? (
@@ -62,7 +63,7 @@ function Body() {
           )}
         </section>
       </div>
-    </div>
+    </PublicFrame>
   );
 }
 export default function Security() { return <StaffProvider><Body /></StaffProvider>; }

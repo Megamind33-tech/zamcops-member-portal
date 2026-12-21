@@ -48,8 +48,8 @@ function Form() {
   const fee = t?.membership?.[f.category]?.first;
   return (
     <form onSubmit={submit} noValidate>
-      <h2 className="auth-h">Register as a member</h2>
-      <p className="muted auth-sub">Start now. You can finish your profile and pay afterwards.</p>
+      <h1 className="auth-h">Join ZAMCOPS</h1>
+      <p className="auth-sub">Already have an account? <Link href="/login">Sign in</Link></p>
       {general && <Alert kind="red">{general}{/Sign in|Claim your account/.test(general) && <> <Link href="/login"><b>Sign in</b></Link> · <Link href="/claim"><b>Claim your account</b></Link></>}</Alert>}
       <fieldset style={{ border: 0, padding: 0, margin: "16px 0" }}>
         <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>I am a…</legend>
@@ -71,9 +71,8 @@ function Form() {
         </label>
         {errs.consent && <span className="err" role="alert">{errs.consent}</span>}
       </div>
-      <button className="btn" style={{ width: "100%" }} disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
-      <div className="auth-links"><span className="muted small">Already a member? <Link href="/login"><b>Sign in</b></Link></span></div>
-      <p className="muted small" style={{ marginTop: 14, textAlign: "center" }}>Prefer paper? Download the printable form:{" "}
+      <button className="btn wide" disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
+      <p className="muted small" style={{ marginTop: 20 }}>Prefer paper? Download the printable form:{" "}
         {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l], i) => (
           <span key={k}>{i > 0 && " · "}<a href="#" onClick={(e) => { e.preventDefault(); download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}><b>{l}</b></a></span>))}
       </p>
@@ -84,7 +83,7 @@ function Form() {
 export default function RegisterPage() {
   return (
     <SessionProvider>
-      <AuthFrame title="Join ZAMCOPS."><Form /></AuthFrame>
+      <AuthFrame title="Put your works on the record."><Form /></AuthFrame>
     </SessionProvider>
   );
 }

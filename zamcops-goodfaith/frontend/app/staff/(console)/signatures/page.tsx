@@ -22,7 +22,7 @@ export default function Signatures() {
     } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." }); } finally { setBusy(false); }
   }
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Official signatures</b></div>

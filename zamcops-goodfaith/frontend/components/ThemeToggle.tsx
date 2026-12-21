@@ -5,12 +5,12 @@ type Theme = "dark" | "light";
 const KEY = "zam-theme";
 const EVENT = "zam-theme-change";
 
-const read = (): Theme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 const subscribe = (cb: () => void) => { window.addEventListener(EVENT, cb); return () => window.removeEventListener(EVENT, cb); };
 
 /** Sun/moon switch. The choice is remembered on this device; the page script in layout.tsx applies it before first paint. */
 export function ThemeToggle({ className = "navlink", withLabel = true }: { className?: string; withLabel?: boolean }) {
-  const theme = useSyncExternalStore<Theme>(subscribe, read, () => "dark");
+  const theme = useSyncExternalStore<Theme>(subscribe, read, () => "light");
   const next: Theme = theme === "dark" ? "light" : "dark";
   function flip() {
     document.documentElement.dataset.theme = next;

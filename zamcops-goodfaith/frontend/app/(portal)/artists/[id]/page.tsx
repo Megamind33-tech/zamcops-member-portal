@@ -27,7 +27,7 @@ function Body() {
     try { await api(`/me/artists/${id}/`, { method: "DELETE" }); router.replace("/artists"); } catch (x) { setErr(x instanceof Error ? x.message : "Could not remove."); }
   }
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Artist</b></div>

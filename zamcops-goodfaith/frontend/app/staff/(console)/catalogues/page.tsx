@@ -13,7 +13,7 @@ export default function Catalogues() {
   const [q, setQ] = useState(""); const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/catalogues/?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Publisher catalogues</b></div>

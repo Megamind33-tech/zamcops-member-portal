@@ -26,7 +26,7 @@ function Body({ id }: { id: string }) {
   };
   const full = a.tracks.length >= a.max_tracks;
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b className="num">Album · {a.reference}</b></div>

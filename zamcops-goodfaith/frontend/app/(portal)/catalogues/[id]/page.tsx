@@ -38,7 +38,7 @@ function Body({ id }: { id: string }) {
   const outstanding = Number(c.fee_outstanding) > 0;
 
   return (
-    <div className="phones" data-theme="dark">
+    <div className="phones">
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>Catalogue</b><Badge status={c.status} label={c.status_label} /></div>
