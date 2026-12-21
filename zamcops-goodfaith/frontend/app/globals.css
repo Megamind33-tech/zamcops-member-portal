@@ -558,3 +558,5 @@ textarea.input { min-height: 96px; }
 .phone .field { align-content: start; }
 .phone .grid.g2 { align-items: start; }
 .phone .btn[disabled] { opacity: 1; background: #12261b; color: #6f8a7b; }
+.phone details summary { color: #8fe0b4; }
+.phone .btn.danger { background: transparent; color: #f0968c; border: 1px solid #5e2a25; }
