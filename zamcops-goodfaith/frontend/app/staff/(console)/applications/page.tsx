@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Alert, Badge, Empty, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { Pager, SlideOver, Tabs } from "@/components/StaffUi";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -42,30 +42,39 @@ export default function Applications() {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/applications/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  const label = ({ SUBMITTED: "waiting for review", ACTIVE: "active members", REJECTED: "sent back", PENDING_PAYMENT: "not yet paid", ALL: "applications" } as Record<string, string>)[status];
   return (
-    <>
-      <PageHead title="Applications" lead="Members who have applied and paid. Check identity, documents and duplicates, then approve or send back." />
-      <div className="row" style={{ marginBottom: 14 }}>
-        <input className="input" style={{ maxWidth: 300 }} type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+    <div className="phones" data-theme="dark">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Applications</b></div>
+          <div className="fig num">{data ? data.total : "—"}</div>
+          <div className="s">{label}. Check identity, documents and duplicates, then approve or send back.</div>
+        </div>
+        <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />
-      </div>
-      {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <Empty mark="Queue clear" title="Nothing waiting for review">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</Empty> : (
-        <>
-          <table className="table">
-            <thead><tr><th>Name</th><th>Category</th><th>Status</th><th>Contact</th><th>Flags</th></tr></thead>
-            <tbody>{data.results.map((r) => (
-              <tr key={r.id} className="click" aria-selected={open === r.id} onClick={() => setOpen(r.id)}>
-                <td data-label="Name"><Link className="rowlink" href={`/staff/applications/${r.id}`} onClick={(e) => { e.preventDefault(); setOpen(r.id); }}>{r.name}</Link>{r.member_number && <div className="small muted mono">{r.member_number}</div>}</td>
-                <td data-label="Category">{r.category_label}</td>
-                <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
-                <td data-label="Contact" className="small">{r.phone}<br />{r.email}</td>
-                <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.duplicate && <Badge status="REJECTED" label="Possible duplicate" />}{r.docs_unchecked > 0 && <Badge status="PENDING" label={`${r.docs_unchecked} doc${r.docs_unchecked > 1 ? "s" : ""} to check`} />}</span></td>
-              </tr>))}</tbody>
-          </table>
-          <Pager page={data.page} pages={data.pages} onPage={setPage} />
-        </>
-      )}
+      </section>
+      <section className="phone">
+        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <div className="pf-empty"><h2 className="st-h">Nothing waiting for review</h2><p className="st-empty">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</p></div>
+        ) : (
+          <>
+            <table className="table">
+              <thead><tr><th>Name</th><th>Category</th><th>Status</th><th>Contact</th><th>Flags</th></tr></thead>
+              <tbody>{data.results.map((r) => (
+                <tr key={r.id} className="click" aria-selected={open === r.id} onClick={() => setOpen(r.id)}>
+                  <td data-label="Name"><Link className="rowlink" href={`/staff/applications/${r.id}`} onClick={(e) => { e.preventDefault(); setOpen(r.id); }}>{r.name}</Link>{r.member_number && <div className="small muted mono">{r.member_number}</div>}</td>
+                  <td data-label="Category">{r.category_label}</td>
+                  <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
+                  <td data-label="Contact" className="small">{r.phone}<br />{r.email}</td>
+                  <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.duplicate && <Badge status="REJECTED" label="Possible duplicate" />}{r.docs_unchecked > 0 && <Badge status="PENDING" label={`${r.docs_unchecked} doc${r.docs_unchecked > 1 ? "s" : ""} to check`} />}</span></td>
+                </tr>))}</tbody>
+            </table>
+            <Pager page={data.page} pages={data.pages} onPage={setPage} />
+          </>
+        )}
+      </section>
       {open !== null && <Panel id={open} onClose={() => setOpen(null)} />}
-    </>
+    </div>
   );
 }
