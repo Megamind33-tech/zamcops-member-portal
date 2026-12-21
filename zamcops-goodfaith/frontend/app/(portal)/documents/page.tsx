@@ -1,12 +1,22 @@
 "use client";
 import { useState } from "react";
-import { Alert, Badge, Empty, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { download } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import type { MemberDoc, Payment, Work } from "@/lib/types";
 import Link from "next/link";
+
+function Row({ mark, title, sub, children }: { mark: string; title: string; sub: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="pf-item">
+      <span className="pf-thumb coin" aria-hidden>{mark}</span>
+      <span><b>{title}</b><small>{sub}</small></span>
+      {children}
+    </div>
+  );
+}
 
 export default function Documents() {
   const { member } = useSession();
@@ -18,60 +28,58 @@ export default function Documents() {
   if (docs.loading || pays.loading) return <Loading />;
   if (docs.error || pays.error) return <LoadError message={docs.error || pays.error} retry={() => { void docs.reload(); void pays.reload(); }} />;
   const receipts = (pays.data ?? []).filter((p) => p.has_receipt);
+  const approved = (works.data ?? []).filter((w) => w.status === "APPROVED");
+  const active = member?.status === "ACTIVE";
+  const signed = !!member?.has_signature;
+  const ready = (signed ? 1 : 0) + (active ? 1 : 0) + (active && signed ? 1 : 0) + approved.length + receipts.length;
+  const get = (path: string, name: string) => () => download(path, name).catch((e) => setErr(e.message));
   return (
-    <>
-      <PageHead title="Documents" lead="Your four ZAMCOPS documents, filled in for you, and the receipts and files you have supplied." />
-      {err && <Alert kind="red">{err}</Alert>}
-      {note && <Alert>{note}</Alert>}
-      <div className="row" style={{ marginBottom: 14 }}>
-        <button className="btn copper" onClick={() => download("/me/documents.zip", "ZAMCOPS-my-documents.zip").then((m) => setNote(m ? `Not included yet: ${m}` : "")).catch((e) => setErr(e.message))}>Download all my documents</button>
-        <span className="small muted">One zip with every document that is ready for you.</span>
-      </div>
-      <div className="grid g2" style={{ alignItems: "start" }}>
-        <section className="card">
-          <h2>1 · Application form</h2>
-          <p className="muted small" style={{ marginTop: -6 }}>The society&apos;s own form, filled in from your details{member?.has_signature ? " and signed" : ""}.</p>
-          {member?.has_signature
-            ? <button className="btn copper" onClick={() => download("/me/application.pdf", "ZAMCOPS-application-form.pdf").catch((e) => setErr(e.message))}>Download application form</button>
-            : <p className="muted" style={{ marginBottom: 0 }}>Sign it first: <Link href="/membership#signature"><b>add your signature</b></Link>. The form is only issued signed.</p>}
-        </section>
-        <section className="card">
-          <h2>2 · Membership certificate</h2>
-          {member?.status === "ACTIVE" ? <button className="btn copper" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download membership certificate</button> : <p className="muted">Issued once your membership is approved.</p>}
-        </section>
-        <section className="card">
-          <h2>3 · Deed of Assignment</h2>
-          <p className="muted small" style={{ marginTop: -6 }}>Your mandate to ZAMCOPS, on the society&apos;s own deed, with your signature.</p>
-          {member?.status !== "ACTIVE" ? <p className="muted">Issued once your membership is approved.</p> : !member.has_signature ? <p className="muted">Add your signature first in <Link href="/membership"><b>My Membership</b></Link>.</p> :
-            <button className="btn copper" onClick={() => download("/me/deed.pdf", "ZAMCOPS-deed-of-assignment.pdf").catch((e) => setErr(e.message))}>Download Deed of Assignment</button>}
-        </section>
-        <section className="card">
-          <h2>4 · Clearance letters</h2>
-          <p className="muted small" style={{ marginTop: -6 }}>One for each work ZAMCOPS has approved.</p>
-          {(works.data ?? []).filter((w) => w.status === "APPROVED").length === 0 ? <p className="muted">Appears when a work you registered is approved.</p> :
-            (works.data ?? []).filter((w) => w.status === "APPROVED").map((w) => (
-              <div key={w.id} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                <div><b>{w.title}</b><div className="small muted num">{w.reference}</div></div>
-                <button className="btn small ghost" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => setErr(e.message))}>Download</button>
-              </div>))}
-        </section>
-        <section className="card">
-          <h2>Receipts</h2>
-          {receipts.length === 0 ? <p className="muted">Receipts appear after a payment is confirmed.</p> : receipts.map((p) => (
-            <div key={p.reference} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-              <div><b>{p.purpose_label}</b><div className="small muted num">{p.reference} · {date(p.verified_at)}</div></div>
-              <button className="btn small ghost" onClick={() => download(`/payments/${p.reference}/receipt.pdf`, `receipt-${p.reference}.pdf`).catch((e) => setErr(e.message))}>Download</button>
-            </div>
-          ))}
-        </section>
-      </div>
-      <section className="card" style={{ marginTop: 16 }}>
-        <h2>Supplied documents</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Stored privately. Opened only by authorised ZAMCOPS staff.</p>
-        {(docs.data ?? []).length === 0 ? <Empty title="Nothing uploaded">Add documents from My Membership.</Empty> : (
-          <ul className="feed">{docs.data!.map((d) => <li key={d.id}><span className="dot" /><div><b>{d.doc_type_label}</b><div className="small muted">Uploaded {date(d.uploaded_at)}</div></div><Badge status={d.review} /></li>)}</ul>
+    <div className="phones" data-theme="dark">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Documents</b></div>
+          <div className="fig num">{ready}</div>
+          <div className="s">{ready === 1 ? "document is ready for you." : "documents are ready for you."} Filled in from your details, plus your receipts and files.</div>
+          <button className="st-card-btn" style={{ border: 0, cursor: "pointer" }} onClick={() => download("/me/documents.zip", "ZAMCOPS-my-documents.zip").then((m) => setNote(m ? `Not included yet: ${m}` : "")).catch((e) => setErr(e.message))}>Download all as a zip</button>
+        </div>
+        {err && <Alert kind="red">{err}</Alert>}
+        {note && <Alert>{note}</Alert>}
+      </section>
+
+      <section className="phone">
+        <div className="pf-head"><h2>Your four documents</h2></div>
+        <Row mark="1" title="Application form" sub={signed ? "Filled in from your details and signed." : <>Sign it first: <Link href="/membership#signature">add your signature</Link>.</>}>
+          {signed && <button className="pf-buy" onClick={get("/me/application.pdf", "ZAMCOPS-application-form.pdf")}>Download</button>}
+        </Row>
+        <Row mark="2" title="Membership certificate" sub={active ? "Your certificate of membership." : "Issued once your membership is approved."}>
+          {active && <button className="pf-buy" onClick={get("/me/certificate.pdf", "ZAMCOPS-certificate.pdf")}>Download</button>}
+        </Row>
+        <Row mark="3" title="Deed of Assignment" sub={!active ? "Issued once your membership is approved." : !signed ? <>Add your signature first in <Link href="/membership">My Membership</Link>.</> : "Your mandate to ZAMCOPS, with your signature."}>
+          {active && signed && <button className="pf-buy" onClick={get("/me/deed.pdf", "ZAMCOPS-deed-of-assignment.pdf")}>Download</button>}
+        </Row>
+        <Row mark="4" title="Clearance letters" sub={approved.length === 0 ? "Appears when a work you registered is approved." : `${approved.length} approved ${approved.length === 1 ? "work" : "works"}`} />
+        {approved.map((w) => (
+          <Row key={w.id} mark="·" title={w.title} sub={<span className="num">{w.reference}</span>}>
+            <button className="pf-buy mute" onClick={get(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`)}>Download</button>
+          </Row>
+        ))}
+      </section>
+
+      <section className="phone">
+        <div className="pf-head"><h2>Receipts</h2></div>
+        {receipts.length === 0 ? <p className="st-empty">Receipts appear after a payment is confirmed.</p> : receipts.map((p) => (
+          <Row key={p.reference} mark="K" title={p.purpose_label} sub={<span className="num">{p.reference} · {date(p.verified_at)}</span>}>
+            <button className="pf-buy mute" onClick={get(`/payments/${p.reference}/receipt.pdf`, `receipt-${p.reference}.pdf`)}>Download</button>
+          </Row>
+        ))}
+        <div className="pf-head"><h2>Supplied documents</h2></div>
+        <p className="st-empty">Stored privately. Opened only by authorised ZAMCOPS staff.</p>
+        {(docs.data ?? []).length === 0 ? <p className="st-empty">Nothing uploaded yet. Add documents from <Link href="/membership">My Membership</Link>.</p> : (
+          docs.data!.map((d) => (
+            <Row key={d.id} mark="↑" title={d.doc_type_label} sub={`Uploaded ${date(d.uploaded_at)}`}><Badge status={d.review} /></Row>
+          ))
         )}
       </section>
-    </>
+    </div>
   );
 }

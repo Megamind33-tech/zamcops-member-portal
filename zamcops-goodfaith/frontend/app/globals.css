@@ -572,3 +572,4 @@ textarea.input { min-height: 96px; }
 @media (max-width: 860px) { .actionbar { background: color-mix(in srgb, #06140d 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } }
 .phone .table th { background: #0a1c13; }
 .phone .card .table { margin-top: 12px; }
+.phone .pf-item small a { color: #8fe0b4; }
