@@ -243,3 +243,20 @@ class EstateClaimTests(KycTests):
         other = make_member("COMPOSER", Member.Status.DRAFT, legal_name="Nosy Person")
         self.assertEqual(cl(other.user).get(f"/api/zam/me/estates/{cid}/").status_code, 404)
         self.assertEqual(c.post(f"{S}/estate-claims/{cid}/reject/", {"note": "x"}, format="json").status_code, 409)
+
+    def test_every_successor_answer_is_listed_and_staff_name_the_late_artist(self):
+        r = row("Banda", "Grace", datetime(1970, 1, 1), "grace@mail.com")
+        r[1] = "A Successor to a Deceased Member"
+        kyc.import_rows(kyc.read(xlsx([r])))
+        c = cl(self.mo)
+        lst = c.get(f"{S}/estate-claims/").data
+        self.assertEqual((lst["total"], lst["results"][0]["owner"]), (1, None))
+        cid = lst["results"][0]["id"]
+        self.assertIn("the late artist's WIPO ID", lst["results"][0]["missing"])
+        self.assertEqual(c.post(f"{S}/estate-claims/{cid}/owner/", {"code": "133-100-N"}, format="json").data["owner"]["main_id"], WipoParty.objects.get(party_id=10).main_id)
+        kyc.import_rows(kyc.read(xlsx([r])))  # importing again adds nothing
+        self.assertEqual(c.get(f"{S}/estate-claims/").data["total"], 1)
+        # she signs up and claims: her KYC claim is reused
+        g = make_member("COMPOSER", Member.Status.DRAFT, legal_name="Grace Banda")
+        Member.objects.filter(pk=g.pk).update(email="grace@mail.com")
+        self.assertEqual(cl(g.user).post("/api/zam/me/estates/", {"code": "133-100-N", "relationship": "Wife"}, format="multipart").data["id"], cid)

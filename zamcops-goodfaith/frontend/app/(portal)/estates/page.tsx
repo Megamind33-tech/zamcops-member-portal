@@ -17,7 +17,7 @@ export default function Estates() {
   async function send(e: React.FormEvent) {
     e.preventDefault(); if (!form.current) return;
     setBusy(true); setErr(""); setOk("");
-    try { const c = await upload<Claim>("/me/estates/", new FormData(form.current)); form.current.reset(); setOk(`Your claim to the estate of ${c.owner.name} is with ZAMCOPS.`); await reload(); }
+    try { const c = await upload<Claim>("/me/estates/", new FormData(form.current)); form.current.reset(); setOk(`Your claim to the estate of ${(c.owner?.name ?? "a late artist")} is with ZAMCOPS.`); await reload(); }
     catch (x) { setErr(x instanceof Error ? x.message : "Could not send the claim."); } finally { setBusy(false); }
   }
   if (loading && !data) return <Loading />;
@@ -37,7 +37,7 @@ export default function Estates() {
           <div className="desk-scroll"><table className="table"><thead><tr><th>Late artist</th><th>Relationship</th><th>Status</th><th /></tr></thead>
             <tbody>{data.claims.map((c) => (
               <tr key={c.id}>
-                <td><b>{c.owner.name}</b><div className="small muted mono">{c.owner.main_id}</div></td>
+                <td><b>{(c.owner?.name ?? "a late artist")}</b><div className="small muted mono">{c.owner?.main_id}</div></td>
                 <td>{c.relationship}</td>
                 <td><span className={`dot ${c.status === "APPROVED" ? "ok" : c.status === "REJECTED" ? "bad" : "warn"}`}>{c.status_label}</span>
                   {c.missing.length > 0 && <div className="small muted">Still needed: {c.missing.filter((x) => !x.includes("portal account")).join(", ")}</div>}

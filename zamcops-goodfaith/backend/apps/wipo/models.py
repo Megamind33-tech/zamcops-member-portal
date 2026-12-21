@@ -322,7 +322,8 @@ class EstateClaim(models.Model):
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Not approved"
 
-    party = models.ForeignKey(WipoParty, on_delete=models.CASCADE, related_name="estate_claims")
+    party = models.ForeignKey(WipoParty, null=True, blank=True, on_delete=models.CASCADE, related_name="estate_claims",
+                              help_text="The late rights owner. Empty until staff or the successor name them.")
     claimant = models.ForeignKey("memberships.Member", null=True, blank=True, on_delete=models.SET_NULL, related_name="estate_claims")
     kyc = models.OneToOneField(KycRecord, null=True, blank=True, on_delete=models.SET_NULL, related_name="estate_claim")
     name = models.CharField(max_length=200)

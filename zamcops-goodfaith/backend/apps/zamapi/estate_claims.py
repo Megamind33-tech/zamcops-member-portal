@@ -19,11 +19,14 @@ def _claim(c: EstateClaim, staff=False, finance=False) -> dict:
     d = {"id": c.id, "status": c.status, "status_label": c.get_status_display(), "name": c.name, "relationship": c.relationship,
          "phone": c.phone, "email": c.email, "date_of_death": c.date_of_death, "note": c.note, "share": str(c.share) if c.share is not None else None,
          "decision_note": c.decision_note, "decided_at": c.decided_at, "created_at": c.created_at, "from_kyc": bool(c.kyc_id),
-         "owner": {"id": p.id, "name": p.sort_name, "main_id": p.main_id, "birth_date": p.birth_date},
+         "owner": {"id": p.id, "name": p.sort_name, "main_id": p.main_id, "birth_date": p.birth_date} if p else None,
          "documents": {f: bool(getattr(c, f)) for f in ec.DOCS}, "missing": ec.missing(c) if c.status == EstateClaim.Status.PENDING else []}
     if staff:
         d["claimant"] = {"id": c.claimant.id, "name": c.claimant.legal_name, "number": c.claimant.member_number} if c.claimant_id else None
         d["estate_id"] = c.heir.estate_id if c.heir_id else None
+        k = c.kyc
+        d["kyc"] = {"stage_name": k.stage_name, "group_name": k.group_name, "kind": k.kind, "birth_date": k.birth_date,
+                    "address": ", ".join(x for x in [k.home_address, k.town] if x), "submitted_at": k.submitted_at} if k else None
         if finance:
             d["id_number"] = c.id_number
     return d
@@ -79,12 +82,16 @@ def my_estate(request, pk):
 # ------------------------------------------------------------------ staff
 @staff_only(MEMBERSHIP, PUBLISHER, FINANCE)
 def staff_estate_claims(request):
-    qs = EstateClaim.objects.select_related("party", "claimant", "heir")
+    qs = EstateClaim.objects.select_related("party", "claimant", "heir", "kyc")
     if st := request.query_params.get("status", "PENDING"):
         if st != "ALL":
             qs = qs.filter(status=st)
     if pid := request.query_params.get("owner"):
         qs = qs.filter(party_id=pid)
+    if q := request.query_params.get("q", "").strip():
+        from django.db.models import Q
+
+        qs = qs.filter(Q(name__icontains=q) | Q(party__sort_name__icontains=q) | Q(party__main_id__iexact=q) | Q(phone__icontains=q))
     finance = has_staff_role(request.user, FINANCE)
     r = _page(request, qs, lambda c: _claim(c, True, finance))
     r.data["counts"] = {s: EstateClaim.objects.filter(status=s).count() for s in EstateClaim.Status.values}
@@ -98,6 +105,7 @@ def staff_estate_claim_action(request, pk, action):
         return bad("POST only.", 405)
     c = get_object_or_404(EstateClaim.objects.select_related("party", "claimant"), pk=pk)
     fn = {"approve": lambda: ec.approve(c, request.user, request.data.get("share"), request.data.get("note", ""), request),
+          "owner": lambda: ec.set_owner(c, request.user, request.data.get("code", ""), request),
           "reject": lambda: ec.reject(c, request.user, request.data.get("note", ""), request)}.get(action)
     if not fn:
         return bad("Unknown action.", 404)
@@ -112,4 +120,4 @@ def staff_estate_claim_file(request, pk, which):
     c = get_object_or_404(EstateClaim, pk=pk)
     if which not in ec.DOCS:
         raise Http404
-    return _send(request, getattr(c, which), c.party)
+    return _send(request, getattr(c, which), c.party or c.claimant)

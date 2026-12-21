@@ -32,7 +32,7 @@ export default function EstateRecord() {
   const c = data.claim;
   if (!data.record || !data.works) return (
     <div className="desk">
-      <div className="desk-head"><div><h1>Estate of {c.owner.name}</h1><div className="sub"><Link href="/estates">Back to my estate claims</Link></div></div></div>
+      <div className="desk-head"><div><h1>Estate of {(c.owner?.name ?? "a late artist")}</h1><div className="sub"><Link href="/estates">Back to my estate claims</Link></div></div></div>
       <Section title="Your claim">
         <dl className="kv-list">
           <div><dt>Status</dt><dd>{c.status_label}{c.decision_note ? ` · ${c.decision_note}` : ""}</dd></div>
@@ -57,7 +57,7 @@ export default function EstateRecord() {
   return (
     <div className="desk">
       <RecordHeader initials={initialsOf(main?.full_name || "")} eyebrow={<><Link href="/estates">Estates I manage</Link> · <span className="mono">{r.main_id}</span></>}
-        title={main?.full_name || c.owner.name}
+        title={main?.full_name || (c.owner?.name ?? "a late artist")}
         chips={<><span className="dot">Late member{r.death_date ? ` · died ${day(r.death_date)}` : ""}</span><span className="dot ok">You are heir · {c.share}%</span></>}
         facts={[{ label: "IPI name number", value: main?.ipi, mono: true }, { label: "Works", value: w.total.toLocaleString() }, { label: "Past distributions", value: money(data.earned || "0") }]} />
       <Section title="Their works" flush>

@@ -205,6 +205,9 @@ def import_rows(rows: list[dict]) -> dict:
             continue
         match(head, pw, by_dob)
         head.save(update_fields=["status", "party", "candidates", "match_note"])
+    from .estate_claims import sync_from_kyc
+
+    sync_from_kyc()
     counts = {s: KycRecord.objects.filter(status=s).count() for s in KycRecord.Status.values}
     return {"rows": len(rows), "new": new, "counts": counts}
 
