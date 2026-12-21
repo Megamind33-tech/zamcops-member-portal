@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "ZAMCOPS Membership & Repertoire Portal",
   description: "Register as a composer, author or music publisher, and register your musical works with ZAMCOPS.",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

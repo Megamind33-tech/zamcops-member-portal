@@ -273,7 +273,7 @@ textarea.input { min-height: 96px; }
 /* Membership ID card (a picture rendered from the printed PDF) */
 .idcard-wrap { width: 100%; max-width: 460px; }
 .idcard { display: block; width: 100%; aspect-ratio: 85.6 / 54; border-radius: 14px; box-shadow: 0 10px 30px rgba(13,25,20,.22), 0 0 0 1px rgba(13,25,20,.08); }
-.idcard-empty { display: grid; place-items: center; text-align: center; padding: 24px; background: repeating-linear-gradient(135deg, var(--hover) 0 10px, var(--card) 10px 20px); color: var(--ink-2); font-size: 14px; box-shadow: none; border: 1.5px dashed var(--input-line); }
+.idcard-empty { display: grid; place-items: center; text-align: center; padding: 24px; background: var(--card); color: var(--ink-2); font-size: 14px; box-shadow: none; border: 1.5px dashed var(--input-line); }
 
 /* theme switch */
 .iconbtn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid #ffffff2e; background: transparent; color: inherit; cursor: pointer; }
@@ -283,7 +283,7 @@ textarea.input { min-height: 96px; }
 
 /* ---------- artist dashboard ---------- */
 .stagehero { position: relative; overflow: hidden; isolation: isolate; border-radius: 20px; padding: clamp(20px, 3vw, 34px); display: grid; grid-template-columns: 1fr auto; gap: clamp(16px, 3vw, 34px); align-items: end; min-height: 360px; color: #f3f0e6;
-  background: radial-gradient(90% 110% at 85% 0%, #1b5a3d 0%, #0e2f20 48%, #07140e 100%); }
+  background: #07140e; }
 .stagehero::before { content: ""; position: absolute; right: -90px; top: -90px; width: 300px; height: 300px; border-radius: 50%; z-index: 0; pointer-events: none; border: 1px solid #ffffff1f; box-shadow: 0 0 0 36px transparent, 0 0 0 37px #ffffff14, 0 0 0 76px transparent, 0 0 0 77px #ffffff0d; }
 .stagehero .sh-side { position: relative; z-index: 2; text-align: right; display: grid; gap: 4px; justify-items: end; align-self: stretch; align-content: end; min-width: 190px; }
 .stagehero .sh-side .k { font-size: var(--t-1); letter-spacing: .12em; text-transform: uppercase; color: #9fcdb3; font-weight: 600; }
@@ -307,7 +307,7 @@ textarea.input { min-height: 96px; }
 .btn.glass { background: #ffffff10; color: #f3f0e6; border: 1px solid #ffffff38; border-radius: 999px; }
 .btn.glass:hover { background: #ffffff1f; }
 .portrait { width: clamp(104px, 12vw, 150px); aspect-ratio: 4 / 5; border-radius: 16px; overflow: hidden; display: grid; place-items: center; flex: none;
-  background: linear-gradient(160deg, #1c3a40, #101c1a); border: 2px solid #ffffff2e; box-shadow: 0 20px 44px -18px #000d; font-family: var(--font-display), Georgia, serif; font-size: 52px; color: #e9e3d2; }
+  background: #101c1a; border: 2px solid #ffffff2e; box-shadow: 0 20px 44px -18px #000d; font-family: var(--font-display), Georgia, serif; font-size: 52px; color: #e9e3d2; }
 .portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media (max-width: 860px) { .stagehero { grid-template-columns: auto 1fr; } .stagehero .sh-side { grid-column: 1 / -1; text-align: left; justify-items: start; } .stagehero .next { max-width: none; } }
 @media (max-width: 640px) { .stagehero { grid-template-columns: 1fr; min-height: 0; align-items: start; } .portrait { width: 104px; font-size: 40px; } }
@@ -356,14 +356,14 @@ textarea.input { min-height: 96px; }
 
 /* ---------- portrait-led hero, gradient figure card, line chart ---------- */
 .portrait.bleed { position: absolute; inset: 0; width: 100%; aspect-ratio: auto; border-radius: 0; border: 0; box-shadow: none; background: none; z-index: 0; font-size: clamp(120px, 22vw, 260px); color: #ffffff12; place-items: center end; padding-right: 8%;
-  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 88%); mask-image: linear-gradient(to bottom, #000 25%, transparent 88%); }
+  -webkit-mask-image: none; mask-image: none; }
 .portrait.bleed img { object-position: 50% 18%; filter: grayscale(1) contrast(1.05) brightness(.9); opacity: .85; }
 .stagehero > .stage-text, .stagehero > .sh-side { position: relative; z-index: 2; }
 .hstats { display: flex; gap: clamp(18px, 3vw, 34px); margin-top: 14px; }
 .hstats span { display: block; font-size: var(--t-2); color: #a9c8b6; }
 .hstats b { font-size: var(--t-6); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; color: #fff; }
 .figcard { margin-top: 14px; border-radius: 22px; padding: clamp(20px, 3vw, 28px); display: flex; justify-content: space-between; align-items: end; gap: 18px; flex-wrap: wrap; color: #fff;
-  background: linear-gradient(135deg, #176b42 0%, #27a064 55%, #6fd49b 130%); box-shadow: 0 18px 40px -26px #1c8f58; }
+  background: #6fd49b; box-shadow: 0 18px 40px -26px #1c8f58; }
 .figcard .t { font-size: var(--t-4); font-weight: 600; }
 .figcard .fig { font-size: clamp(34px, 5vw, var(--t-7)); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; margin: 6px 0 4px; }
 .figcard .s { font-size: var(--t-2); color: #dff5e8; max-width: 44ch; }
@@ -378,11 +378,11 @@ textarea.input { min-height: 96px; }
 
 /* ---------- home: two phone-style screens (after the Purrweb music royalties reference, in green) ---------- */
 .phones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 4vw, 56px); padding: clamp(18px, 4vw, 52px); border-radius: 28px; margin-top: 4px;
-  background: radial-gradient(70% 90% at 50% 0%, #1f7a4f 0%, #12432d 42%, #0a2418 100%); }
+  background: #0a2418; }
 .phone { background: #06140d; color: #eaf3ed; border-radius: 40px; overflow: hidden; width: 100%; max-width: 440px; margin: 0 auto; padding: 0 18px 24px; position: relative; font-size: var(--t-3); }
 .phone h2 { color: #fff; }
 .pf-hero { position: relative; margin: 0 calc(var(--pp, 18px) * -1); min-height: 400px; display: flex; align-items: flex-end; }
-.pf-hero .portrait.bleed { font-size: 200px; color: #ffffff14; place-items: center; padding: 0; -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%); mask-image: linear-gradient(to bottom, #000 45%, transparent 100%); }
+.pf-hero .portrait.bleed { font-size: 200px; color: #ffffff14; place-items: center; padding: 0; -webkit-mask-image: none; mask-image: none; }
 .pf-hero .portrait.bleed img { opacity: 1; filter: grayscale(1) contrast(1.1); object-position: 50% 15%; }
 .pf-text { position: relative; z-index: 2; width: 100%; padding: 0 var(--pp, 18px) 8px; }
 .pf-name { font-family: var(--font-body), system-ui, sans-serif; font-size: var(--t-6); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 12px; line-height: 1.1; }
@@ -413,7 +413,7 @@ textarea.input { min-height: 96px; }
 .st-top span:last-child { text-align: right; } .st-top b { font-weight: 500; }
 .st-h { font-size: var(--t-5); font-weight: 700; margin: 12px 0 10px; }
 .st-empty { color: #a9c8b6; font-size: var(--t-2); margin: 0 0 8px; }
-.st-card { margin: 24px 0 18px; border-radius: 14px; padding: 18px 20px 20px; color: #fff; background: linear-gradient(120deg, #15804f 0%, #2fb374 55%, #7be3ad 100%); }
+.st-card { margin: 24px 0 18px; border-radius: 14px; padding: 18px 20px 20px; color: #fff; background: #7be3ad; }
 .st-card > .row b { font-size: var(--t-4); font-weight: 600; }
 .st-card .fig { font-size: 40px; font-weight: 500; letter-spacing: .01em; line-height: 1.1; margin: 14px 0 8px; }
 .st-card .s { font-size: var(--t-2); color: #e3f7ec; }
@@ -460,7 +460,7 @@ textarea.input { min-height: 96px; }
 .phones { grid-template-columns: 1fr !important; gap: 0; }
 .phone + .phone { border-top: 1px solid #ffffff14; }
 @media (min-width: 861px) {
-  .phones { padding: 0; background: radial-gradient(90% 55% at 50% 0%, #12432d 0%, #06140d 72%); border-radius: 28px; }
+  .phones { padding: 0; background: #06140d; border-radius: 28px; }
   .phone { --pp: clamp(24px, 4vw, 52px); background: none; max-width: none; border-radius: 0; margin: 0; padding: 0 var(--pp) 36px; }
   .phone .st-card { padding: 26px 30px 28px; }
   .phone .st-card .fig { font-size: 52px; }
@@ -515,30 +515,20 @@ textarea.input { min-height: 96px; }
 
 /* =====================================================================
    Handhold theme (after handhold.io): white page, warm-grey surfaces,
-   light serif display type, black pill buttons, grainy gradient art in
-   ZAMCOPS green and copper. Layouts stay ours; this layer restyles them.
+   light serif display type, black pill buttons, real photos of
+   live music. Layouts stay ours; this layer restyles them.
    ===================================================================== */
 body { font-size: 14px; line-height: 22px; letter-spacing: .005em; -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 h1, .serif, .display { font-family: var(--font-display), Georgia, serif; font-weight: 300; letter-spacing: -0.03em; line-height: 1; font-variation-settings: "opsz" 60; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* grain: an SVG noise tile laid over the gradient art */
+/* .art: plain warm surface (no gradient) */
 .art { position: relative; isolation: isolate; overflow: hidden;
-  background:
-    radial-gradient(60% 70% at 18% 22%, #9fe0bb 0%, transparent 62%),
-    radial-gradient(55% 60% at 82% 30%, #f3c79a 0%, transparent 60%),
-    radial-gradient(60% 70% at 70% 88%, #3fb37a 0%, transparent 64%),
-    radial-gradient(50% 60% at 12% 92%, #e8955a 0%, transparent 60%),
-    #f6efe2; }
-.art::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .55; mix-blend-mode: soft-light;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  background: #f6efe2; }
+.art::after { content: none; }
 .art > * { position: relative; z-index: 1; }
-.art.b { background:
-    radial-gradient(55% 65% at 80% 18%, #7fd3a5 0%, transparent 60%),
-    radial-gradient(60% 70% at 20% 40%, #f0b27c 0%, transparent 62%),
-    radial-gradient(70% 60% at 60% 95%, #2f9e68 0%, transparent 62%),
-    #f4ecdd; }
+.art.b { background: #f4ecdd; }
 
 /* ---------- navigation: dark product sidebar (as in Handhold's app), light top bar and tab bar ---------- */
 .side { background: #111111; color: #fafafa; padding: 20px 12px; gap: 2px; }
@@ -615,12 +605,7 @@ h1, .serif, .display { font-family: var(--font-display), Georgia, serif; font-we
 
 /* hero: the grain-art card */
 .st-card { margin: 0 0 24px; border-radius: 24px; padding: 28px 32px 30px; color: var(--ink) !important; position: relative; isolation: isolate; overflow: hidden;
-  background:
-    radial-gradient(60% 70% at 18% 22%, #9fe0bb 0%, transparent 62%),
-    radial-gradient(55% 60% at 82% 30%, #f3c79a 0%, transparent 60%),
-    radial-gradient(60% 70% at 70% 88%, #3fb37a 0%, transparent 64%),
-    radial-gradient(50% 60% at 12% 92%, #e8955a 0%, transparent 60%),
-    #f6efe2 !important; }
+  background: #f6efe2 !important; }
 .st-card::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .55; mix-blend-mode: soft-light;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .st-card > * { position: relative; z-index: 1; }
@@ -652,7 +637,7 @@ h1, .serif, .display { font-family: var(--font-display), Georgia, serif; font-we
 .pf-stats b { color: var(--ink); font-family: var(--font-display), Georgia, serif; font-weight: 300; font-size: 34px; letter-spacing: -0.03em; }
 .pf-name { font-family: var(--font-display), Georgia, serif; font-weight: 300; font-size: clamp(40px, 6vw, 64px); letter-spacing: -0.035em; line-height: 1; color: var(--ink); }
 .pf-hero { min-height: 320px; margin: 0 0 8px !important; border-radius: 24px; overflow: hidden; }
-.pf-hero .portrait.bleed { color: #0000000d; -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 100%); mask-image: linear-gradient(to bottom, #000 35%, transparent 100%); }
+.pf-hero .portrait.bleed { color: #0000000d; -webkit-mask-image: none; mask-image: none; }
 .pf-text { padding: 0 0 8px !important; }
 .pf-link, .phone .pf-item small a, .phone details summary { color: var(--ink) !important; }
 .pf-search { background: var(--input); border: 1px solid var(--input-line); border-radius: 999px; color: var(--ink); padding: 10px 18px; font-size: 14px; }
@@ -719,12 +704,7 @@ h1, .serif, .display { font-family: var(--font-display), Georgia, serif; font-we
 .pf-name, .st-card .fig, .pf-head h2, .st-h, .auth-h, .page-head h1, .hauth-card h2, .pf-stats b { font-variation-settings: "opsz" 60; letter-spacing: -0.025em; }
 /* the profile hero becomes a grain-art panel with the name set on it */
 .pf-hero { min-height: 340px; padding: 0 32px 28px !important;
-  background:
-    radial-gradient(60% 70% at 18% 22%, #9fe0bb 0%, transparent 62%),
-    radial-gradient(55% 60% at 82% 30%, #f3c79a 0%, transparent 60%),
-    radial-gradient(60% 70% at 70% 88%, #3fb37a 0%, transparent 64%),
-    radial-gradient(50% 60% at 12% 92%, #e8955a 0%, transparent 60%),
-    #f6efe2; }
+  background: #f6efe2; }
 .pf-hero .pf-name, .pf-hero .pf-stats b { color: #070707; }
 .pf-hero .pf-stats span { color: #3f3f46; }
 .pf-hero .portrait.bleed { color: #ffffff59; }
@@ -739,7 +719,7 @@ div.pf-search .input { border-radius: 999px; padding: 8px 18px; }
    Real photos of live African music replace the gradient art.
    Credits: public/photos/CREDITS.md (Unsplash License).
    ===================================================================== */
-.photo, .st-card, .pf-hero { --scrim: linear-gradient(100deg, rgba(8,8,8,.86) 0%, rgba(8,8,8,.62) 48%, rgba(8,8,8,.18) 100%); }
+.photo, .st-card, .pf-hero { --scrim: linear-gradient(rgba(8,8,8,.6), rgba(8,8,8,.6)); }
 .st-card { background: var(--scrim), url("/photos/sax-stage.jpg") 70% 30% / cover no-repeat, #141414 !important; color: #fff !important; }
 .shell.staff .st-card { background: var(--scrim), url("/photos/stage-keys.jpg") 60% 40% / cover no-repeat, #141414 !important; }
 .phone[aria-label="Statistics"] .st-card, .pubpage .st-card { background: var(--scrim), url("/photos/congas.jpg") 75% 40% / cover no-repeat, #141414 !important; }
@@ -753,14 +733,14 @@ div.pf-search .input { border-radius: 999px; padding: 8px 18px; }
 .st-card-btn:hover, .st-card .btn:hover { background: #e9e9e9 !important; }
 .st-card .badge { background: rgba(255,255,255,.9); }
 
-.pf-hero { background: linear-gradient(180deg, rgba(8,8,8,.12) 0%, rgba(8,8,8,.35) 45%, rgba(8,8,8,.88) 100%), url("/photos/singer-mic.jpg") 30% 30% / cover no-repeat, #141414 !important; }
+.pf-hero { background: linear-gradient(rgba(8,8,8,.55), rgba(8,8,8,.55)), url("/photos/singer-mic.jpg") 30% 30% / cover no-repeat, #141414 !important; }
 .pf-hero .portrait.bleed span { display: none; }
-.pf-hero .portrait.bleed { -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); mask-image: linear-gradient(to bottom, #000 40%, transparent 100%); }
+.pf-hero .portrait.bleed { -webkit-mask-image: none; mask-image: none; }
 .pf-hero .pf-name, .pf-hero .pf-stats b { color: #fff; }
 .pf-hero .pf-stats span { color: rgba(255,255,255,.72); }
 .pf-hero .pf-round { background: #fff; color: #070707; }
 
-.hauth-art.photo { background: linear-gradient(180deg, rgba(8,8,8,0) 40%, rgba(8,8,8,.45) 100%), url("/photos/drummer.jpg") 72% 50% / cover no-repeat, #141414; overflow: hidden; }
+.hauth-art.photo { background: url("/photos/drummer.jpg") 72% 50% / cover no-repeat, #141414; overflow: hidden; }
 .hauth-art .photo-credit { order: -1; align-self: flex-end; text-shadow: 0 1px 3px #0009; margin: 0 4px auto 0; white-space: nowrap; font-size: 11px; color: rgba(255,255,255,.8); }
 .hauth-art { position: sticky; }
 
@@ -817,3 +797,19 @@ div.pf-search .input { border-radius: 999px; padding: 8px 18px; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet-back { animation: none; } .topbar b, .tab svg { transition: none; } }
 @media (max-width: 860px) { .phone .st-card > :not(.row):not(.fig):not(.s):not(ul) { align-self: flex-start; } }
+/* notch and home-indicator room (viewport-fit=cover) */
+@media (max-width: 860px) {
+  .topbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .main { padding-left: max(16px, env(safe-area-inset-left)) !important; padding-right: max(16px, env(safe-area-inset-right)) !important; }
+  .tabbar { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+}
+.pubnav { padding-top: max(16px, env(safe-area-inset-top)); }
+@media (max-width: 960px) { .hauth-left { padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(32px, env(safe-area-inset-bottom)); } }
+/* slide-over clears the notch and home bar; full-screen sheet on phones */
+.so header { padding-top: max(22px, calc(env(safe-area-inset-top) + 10px)); }
+.so footer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+@media (max-width: 860px) { .so { border-radius: 0; border-left: 0; } }
+/* status badges on photo heroes stay readable */
+.st-card .badge { background: #fff !important; color: #070707 !important; }
+/* photo heroes keep an edge on the dark page */
+[data-theme="dark"] .st-card, [data-theme="dark"] .pf-hero { box-shadow: inset 0 0 0 1px #ffffff1f; }

@@ -62,13 +62,9 @@ export function RoyaltyLine({ quarters }: { quarters: Royalties["quarters"] }) {
         {([[2, "6M"], [4, "1Y"], [6, "All time"]] as const).map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{l}</button>)}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="linechart" role="img" aria-label={`Royalties by quarter: ${q.map((x) => `${x.label} ${kwacha(x.amount)}`).join(", ")}`}>
-        <defs>
-          <linearGradient id="rl-stroke" x1="0" x2="1"><stop offset="0" stopColor="#2fa66a" /><stop offset="1" stopColor="#9be8b8" /></linearGradient>
-          <linearGradient id="rl-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2fa66a" stopOpacity=".28" /><stop offset="1" stopColor="#2fa66a" stopOpacity="0" /></linearGradient>
-        </defs>
         {grid.map((g) => { const y = T + (1 - g) * (H - T - B); return <g key={g}><line x1={L} x2={W - R + 8} y1={y} y2={y} className="gl" /><text x={W - 2} y={y + 4} textAnchor="end" className="yl">{g === 0 ? "0" : fmt(top * g)}</text></g>; })}
-        <path d={`${d} L${pts[pts.length - 1][0]},${H - B} L${pts[0][0]},${H - B} Z`} fill="url(#rl-fill)" />
-        <path d={d} fill="none" stroke="url(#rl-stroke)" strokeWidth="3" strokeLinecap="round" />
+        <path d={`${d} L${pts[pts.length - 1][0]},${H - B} L${pts[0][0]},${H - B} Z`} fill="#2fa66a" fillOpacity=".12" />
+        <path d={d} fill="none" stroke="#2fa66a" strokeWidth="3" strokeLinecap="round" />
         {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i === pts.length - 1 ? 5 : 3} className={i === pts.length - 1 ? "dot cur" : "dot"} />)}
         {q.map((x, i) => <text key={x.label} x={pts[i][0]} y={H - 8} textAnchor="middle" className="xl">{x.label.replace(" 20", " ’")}</text>)}
       </svg>

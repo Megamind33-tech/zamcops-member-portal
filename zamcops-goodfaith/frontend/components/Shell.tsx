@@ -75,7 +75,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const tabs = allowed ? items.slice(0, 3) : [items[0], pick("/works"), pick("/royalties"), pick("/payments")].filter((i): i is (typeof items)[number] => !!i);
 
   const here = items.filter((i) => isCurrent(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
-  const title = here ? here.label : "ZAMCOPS";
+  const title = here ? here.label : path.startsWith("/albums") ? "Albums" : "ZAMCOPS";
 
   return (
     <div className="shell">
