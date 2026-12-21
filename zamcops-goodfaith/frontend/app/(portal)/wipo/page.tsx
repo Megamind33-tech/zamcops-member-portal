@@ -122,15 +122,13 @@ function Body() {
               <input className="input grow" type="search" placeholder="Search title, ISWC or work number" aria-label="Search my works" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
             </div>
             <div className="desk-scroll"><table className="table">
-              <thead><tr><th>Title</th><th>ISWC</th><th>My role</th><th>My share</th></tr></thead>
+              <thead><tr><th>Title</th><th>My part</th></tr></thead>
               <tbody>
-                {data.works.results.length === 0 && <tr><td colSpan={4} className="muted">No work matches.</td></tr>}
+                {data.works.results.length === 0 && <tr><td colSpan={2} className="muted">No work matches.</td></tr>}
                 {data.works.results.map((w) => (
                   <tr key={w.id}>
-                    <td><b>{w.title || "(untitled)"}</b><span className="sub mono">{w.main_id}</span></td>
-                    <td className="mono">{w.iswc || <span className="muted">—</span>}</td>
-                    <td>{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x} style={{ marginRight: 4 }}>{x}</span>)}</td>
-                    <td className="nowrap">{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
+                    <td><b>{w.title || "(untitled)"}</b><span className="sub mono" style={{ display: "block" }}>{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span></td>
+                    <td className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x} style={{ marginRight: 6 }}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -164,8 +162,8 @@ function Body() {
           {data.corrections.length > 0 && (
             <Section title="What I asked to change">
               <dl className="kv-list">{data.corrections.map((c) => (
-                <div key={c.id}><dt>{c.field_label}<span className="sub">{day(c.raised_at)}</span></dt>
-                  <dd><b>{c.proposed_value}</b><span className="sub">{c.status === "OPEN" ? <span className="dot warn">Waiting for ZAMCOPS</span> : c.status === "DONE" ? <span className="dot ok">Updated in WIPO Connect</span> : <span className="dot bad">Not changed{c.close_note ? `: ${c.close_note}` : ""}</span>}</span></dd></div>))}
+                <div key={c.id}><dt>{c.field_label}<span className="small muted" style={{ display: "block" }}>{day(c.raised_at)}</span></dt>
+                  <dd><b>{c.proposed_value}</b><span style={{ display: "block", marginTop: 4 }}>{c.status === "OPEN" ? <span className="dot warn">Waiting for ZAMCOPS</span> : c.status === "DONE" ? <span className="dot ok">Updated in WIPO Connect</span> : <span className="dot bad">Not changed{c.close_note ? `: ${c.close_note}` : ""}</span>}</span></dd></div>))}
               </dl>
             </Section>
           )}

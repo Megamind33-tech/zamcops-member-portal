@@ -996,3 +996,5 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .desk-tabs button { border-radius: 8px 8px 0 0; padding: 11px 16px; font-weight: 500; }
 .desk-tabs button:hover { color: var(--ink); background: var(--card); }
 .desk-tabs button[aria-selected="true"] { background: var(--card); border-bottom-width: 3px; }
+.sec .desk-scroll { border: 0; border-radius: 0; }
+.sec .desk-scroll .table { min-width: 0; }
