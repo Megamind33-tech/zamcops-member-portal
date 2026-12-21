@@ -20,11 +20,12 @@ export const Badge = ({ status, label }: { status: string; label?: string }) => 
   <span className={`badge ${tone(status)}`}>{label ?? status.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</span>
 );
 
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function Empty({ title, children, action, mark }: { title: string; children?: ReactNode; action?: ReactNode; mark?: string }) {
   return (
-    <div className="card empty">
+    <div className="empty">
+      {mark && <div className="mark">[ {mark} ]</div>}
       <h3>{title}</h3>
-      {children && <p style={{ margin: "0 auto 14px", maxWidth: 46 + "ch" }}>{children}</p>}
+      {children && <p>{children}</p>}
       {action}
     </div>
   );
@@ -49,7 +50,7 @@ export const LinkBtn = ({ href, children, kind = "" }: { href: string; children:
   <Link href={href} className={`btn ${kind}`}>{children}</Link>
 );
 
-export const Loading = () => <p className="muted" aria-live="polite">Loading…</p>;
+export const Loading = () => <p className="muted" aria-live="polite">One moment…</p>;
 export const LoadError = ({ message, retry }: { message: string; retry?: () => void }) => (
   <Alert kind="red">{message} {retry && <button className="btn small ghost" onClick={retry}>Try again</button>}</Alert>
 );

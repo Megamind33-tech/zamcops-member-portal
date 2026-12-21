@@ -1,6 +1,7 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
+import { PublicFrame } from "@/components/PublicFrame";
 import { Alert } from "@/components/ui";
 import { post } from "@/lib/api";
 import { kwacha } from "@/lib/format";
@@ -22,18 +23,22 @@ export default function MockGateway() {
     }
   };
   return (
-    <div className="public">
-      <div className="callout"><b>Test payment page.</b> This simulates a payment provider. No money moves. It exists only while the mock provider is enabled.</div>
-      <h1 style={{ marginTop: 22 }}>Confirm payment</h1>
-      {error && <Alert kind="red">{error}</Alert>}
-      {err && <Alert kind="red">{err}</Alert>}
-      {p && (
-        <div className="card">
-          <p className="muted" style={{ margin: 0 }}>{p.purpose_label}</p>
-          <p className="serif num" style={{ fontSize: 40, margin: "4px 0 16px" }}>{kwacha(p.amount, p.currency)}</p>
-          <div className="row"><button className="btn copper" onClick={() => settle("pay")}>Simulate successful payment</button><button className="btn ghost" onClick={() => settle("fail")}>Simulate failure</button></div>
+    <PublicFrame home="/home">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Test payment page</b></div>
+          <div className="fig mn num">{p ? kwacha(p.amount, p.currency) : "—"}</div>
+          <div className="s">{p ? p.purpose_label : "One moment…"} · This simulates a payment provider. No money moves, and it exists only while the mock provider is enabled.</div>
         </div>
+        {error && <Alert kind="red">{error}</Alert>}
+        {err && <Alert kind="red">{err}</Alert>}
+      </section>
+      {p && (
+        <section className="phone">
+          <div className="pf-head"><h2>Confirm payment</h2></div>
+          <div className="row"><button className="btn" onClick={() => settle("pay")}>Simulate successful payment</button><button className="btn ghost" onClick={() => settle("fail")}>Simulate failure</button></div>
+        </section>
       )}
-    </div>
+    </PublicFrame>
   );
 }

@@ -16,7 +16,7 @@ from apps.memberships.models import Member
 from . import services as svc
 from .models import AlternativeTitle, CatalogueSubmission, Contribution, RightsClaim, Work
 
-COLUMNS = ["title", "alternative_titles", "work_type", "language", "existing_iswc", "composers", "authors", "publisher_share_percent"]
+COLUMNS = ["title", "alternative_titles", "work_type", "language", "existing_iswc", "composers", "authors", "publisher_share_percent", "youtube_link"]
 MAX_ROWS = 2000
 TYPES = {k.lower(): k for k, _ in Work.WorkType.choices}
 
@@ -25,7 +25,7 @@ def template_csv() -> str:
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(COLUMNS)
-    w.writerow(["Example Song Title", "Alt Title One | Alt Title Two", "SONG", "Bemba", "", "Jane Banda | John Mwale", "Peter Phiri", "50"])
+    w.writerow(["Example Song Title", "Alt Title One | Alt Title Two", "SONG", "Bemba", "", "Jane Banda | John Mwale", "Peter Phiri", "50", "https://youtu.be/xxxxxxxxxxx"])
     return out.getvalue()
 
 
@@ -104,8 +104,9 @@ def import_works(catalogue: CatalogueSubmission, filename: str, data: bytes, act
                     raise ValueError("publisher_share_percent must be a number")
                 if not 0 < share <= 100:
                     raise ValueError("publisher_share_percent must be between 0 and 100")
+            yt = svc.clean_youtube(row.get("youtube_link", ""))
             with transaction.atomic():
-                w = svc.create_work(pub, title, work_type=wt, language=row.get("language", ""), catalogue=catalogue)
+                w = svc.create_work(pub, title, work_type=wt, language=row.get("language", ""), catalogue=catalogue, youtube_url=yt)
                 for a in _split(row.get("alternative_titles", "")):
                     AlternativeTitle.objects.create(work=w, title=a)
                 for name in composers:

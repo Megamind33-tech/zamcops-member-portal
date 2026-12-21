@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Alert, Badge, Empty, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { download, post } from "@/lib/api";
 import { dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -32,34 +32,51 @@ function Body() {
   if (loading) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const pending = data.filter((p) => p.status === "PENDING");
+  const paid = data.filter((p) => p.status === "SUCCEEDED");
+  const total = paid.reduce((a, p) => a + Number(p.amount), 0);
 
   return (
-    <>
-      <PageHead title="Payments" lead="Fees, confirmations and receipts. A payment counts only once ZAMCOPS has confirmed it with the payment provider." />
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {data.length === 0 ? <Empty title="No payments yet">When you pay a registration fee, renewal or catalogue fee it will appear here with its receipt.</Empty> : (
-        <table className="table card" style={{ padding: 8 }}>
-          <thead><tr><th>Reference</th><th>For</th><th>Amount</th><th>Status</th><th>Date</th><th /></tr></thead>
-          <tbody>
-            {data.map((p) => (
-              <tr key={p.reference}>
-                <td data-label="Reference" className="num">{p.reference}</td>
-                <td data-label="For">{p.purpose_label}{p.catalogue ? ` — ${p.catalogue}` : ""}</td>
-                <td data-label="Amount" className="num">{kwacha(p.amount, p.currency)}</td>
-                <td data-label="Status"><Badge status={p.status} label={p.status_label} /></td>
-                <td data-label="Date">{dateTime(p.created_at)}</td>
-                <td>
-                  {p.status === "PENDING" && <button className="btn small copper" onClick={() => act(() => startPayment(p.reference))}>Pay now</button>}
-                  {p.has_receipt && <button className="btn small ghost" onClick={() => act(() => download(`/payments/${p.reference}/receipt.pdf`, `receipt-${p.reference}.pdf`))}>Receipt</button>}
-                  {p.status === "PENDING" && <button className="btn small ghost" style={{ marginLeft: 6 }} onClick={() => act(async () => { await post(`/payments/${p.reference}/verify/`); await reload(); })}>Check status</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {pending.length > 0 && <p className="muted small" style={{ marginTop: 12 }}>Paid but still showing as pending? Use “Check status” — we ask the provider directly.</p>}
-    </>
+    <div className="phones">
+      <section className="phone">
+        <div className="st-top"><span /><b>Payments</b><span /></div>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <div className="st-card">
+          <div className="row"><b>Paid to ZAMCOPS</b></div>
+          <div className="fig num">{kwacha(total)}</div>
+          <div className="s">{pending.length ? `${pending.length} waiting on you` : paid.length ? "You are all paid up." : "Nothing paid yet."}</div>
+          {pending[0] && <button className="st-card-btn" onClick={() => act(() => startPayment(pending[0].reference))}>Pay {kwacha(pending[0].amount, pending[0].currency)}</button>}
+        </div>
+        <div className="pf-stats">
+          <div><span>Receipts</span><b className="num">{paid.length}</b></div>
+          <div><span>Pending</span><b className="num">{pending.length}</b></div>
+          <div><span>All payments</span><b className="num">{data.length}</b></div>
+        </div>
+        {pending.length > 0 && <p className="st-empty" style={{ marginTop: 14 }}>Paid already? Tap Check status.</p>}
+      </section>
+      <section className="phone">
+        <div className="pf-head"><h2>History</h2></div>
+        {data.length === 0 ? (
+          <div className="pf-empty">
+            <h2 className="st-h">No payments yet</h2>
+            <p className="st-empty">No payments yet.</p>
+          </div>
+        ) : data.map((p) => (
+          <div key={p.reference} className="pf-item pay">
+            <span className="pf-thumb coin" aria-hidden>K</span>
+            <span><b>{p.purpose_label}{p.catalogue ? ` · ${p.catalogue}` : ""}</b><small className="num">{p.reference} · {dateTime(p.created_at)}</small></span>
+            <span className="pf-end">
+              <span className="pf-amt num">{kwacha(p.amount, p.currency)}</span>
+              <Badge status={p.status} label={p.status_label} />
+              <span className="pf-tools">
+                {p.status === "PENDING" && <button className="pf-buy" onClick={() => act(() => startPayment(p.reference))}>Pay now</button>}
+                {p.status === "PENDING" && <button className="pf-buy mute" onClick={() => act(async () => { await post(`/payments/${p.reference}/verify/`); await reload(); })}>Check status</button>}
+                {p.has_receipt && <button className="pf-buy mute" onClick={() => act(() => download(`/payments/${p.reference}/receipt.pdf`, `receipt-${p.reference}.pdf`))}>Receipt</button>}
+              </span>
+            </span>
+          </div>
+        ))}
+      </section>
+    </div>
   );
 }
 

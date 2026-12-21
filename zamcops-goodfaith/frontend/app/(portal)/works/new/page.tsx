@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
 import { MemberPicker } from "@/components/MemberPicker";
-import { Alert, Field, PageHead } from "@/components/ui";
+import { Alert, Field } from "@/components/ui";
 import { ApiError, post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -15,7 +15,7 @@ const TYPES: [string, string][] = [["SONG", "Song (music and lyrics)"], ["INSTRU
 function Form() {
   const { member } = useSession();
   const router = useRouter();
-  const [f, setF] = useState({ title: "", work_type: "SONG", language: "", lyrics: "", existing_cwr_reference: "" });
+  const [f, setF] = useState({ title: "", work_type: "SONG", language: "", lyrics: "", existing_cwr_reference: "", youtube_url: "" });
   const [onBehalf, setOnBehalf] = useState<MemberHit | null>(null);
   const roster = useApi<Artist[]>(member?.category === "PUBLISHER" ? "/me/artists/" : null);
   const [artistId, setArtistId] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("artist") ?? ""));
@@ -51,18 +51,24 @@ function Form() {
   }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <>
-      <PageHead eyebrow="Step 1 of 4 · The work" title="Register a work" lead="Name it and add its front and back cover. Next you will say who worked on it." />
-      <Alert>Releasing an album or EP of up to 10 tracks? <Link href="/albums"><b>Start an album</b></Link> instead — you add the front and back cover and the studio receipt once for all tracks.</Alert>
-      {general && <Alert kind="red">{general}</Alert>}
-      <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Step 1 of 4 · The work</b></div>
+          <div className="fig mn">Register a work</div>
+          <div className="s">Name and covers.</div>
+        </div>
+        <Alert>Releasing an album or EP of up to 10 tracks? <Link href="/albums"><b>Start an album</b></Link> instead: you add the front and back cover and the studio receipt once for all tracks.</Alert>
+        {general && <Alert kind="red">{general}</Alert>}
+      </section>
+      <section className="phone">
         <section className="card" style={{ marginBottom: 14 }}>
           <b>Cover art — front and back</b>
-          <p className="muted small" style={{ margin: "2px 0 12px" }}>Use the real covers you will use to market this release. Both are needed to submit a song or instrumental; generic or placeholder covers are not accepted. Only you and ZAMCOPS staff can see them.</p>
+          <p className="muted small" style={{ margin: "2px 0 12px" }}>Your real front and back covers.</p>
           <div className="grid g2">
             {(["front", "back"] as const).map((side) => (
               <div key={side} className="cover-pick">
-                <div className="cover" style={{ background: preview[side] ? "transparent" : "var(--paper)", border: preview[side] ? 0 : "1.5px dashed #c9c2b0" }}>
+                <div className="cover" style={{ background: preview[side] ? "transparent" : "var(--paper)", border: preview[side] ? 0 : "1.5px dashed #ffffff30" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {preview[side] ? <img src={preview[side]!} alt={`Chosen ${side} cover`} /> : <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--ink-2)", fontSize: 12 }}>No {side} cover</span>}
                 </div>
@@ -74,6 +80,8 @@ function Form() {
             ))}
           </div>
         </section>
+      </section>
+      <section className="phone">
         <section className="card">
           <Field label="Title of the work" htmlFor="t" error={errs.title}><input id="t" className="input" value={f.title} onChange={set("title")} required autoFocus /></Field>
           <div className="grid g2">
@@ -91,6 +99,7 @@ function Form() {
               {!artistId && <MemberPicker label="Or a ZAMCOPS member" hint="Optional. Search for a registered member." value={onBehalf} onChange={setOnBehalf} />}
             </>
           )}
+          <Field label="▶ YouTube link" htmlFor="yt" error={errs.youtube_url}><input id="yt" className="input" type="url" inputMode="url" placeholder="Paste link (optional)" value={f.youtube_url} onChange={set("youtube_url")} /></Field>
           <details style={{ marginBottom: 14 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600, padding: "6px 0" }}>More details (optional)</summary>
             <div style={{ marginTop: 10 }}>
@@ -103,10 +112,10 @@ function Form() {
               <Field label="Lyrics" htmlFor="ly"><textarea id="ly" className="input" value={f.lyrics} onChange={set("lyrics")} /></Field>
             </div>
           </details>
-          <button className="btn copper" disabled={busy || !f.title.trim()} style={{ width: "100%" }}>{busy ? "Saving…" : "Save and add co-writers"}</button>
+          <button className="btn" disabled={busy || !f.title.trim()} style={{ width: "100%" }}>{busy ? "Saving…" : "Save and add co-writers"}</button>
         </section>
-      </form>
-    </>
+      </section>
+    </form>
   );
 }
 

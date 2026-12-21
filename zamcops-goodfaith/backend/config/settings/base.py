@@ -93,8 +93,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
+        "apps.accounts.authentication.ExpiringTokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.TokenAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
@@ -104,6 +104,10 @@ REST_FRAMEWORK = {
         "two_factor": "20/min",
     },
 }
+
+# Sign-in lifetime (absolute, from login). Staff sessions are shorter.
+SESSION_MEMBER_DAYS = env.int("SESSION_MEMBER_DAYS", default=7)
+SESSION_STAFF_HOURS = env.int("SESSION_STAFF_HOURS", default=12)
 
 # Cap multipart uploads (royalty statements, contracts, DAM).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 26 * 1024 * 1024
@@ -184,7 +188,7 @@ STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 
 # Run tasks synchronously under `manage.py test` / pytest so tests don't need a live broker.
-if "test" in sys.argv or "pytest" in sys.modules:
+if sys.argv[1:2] == ["test"] or "pytest" in sys.modules:
     MOCK_PROVIDER_ENABLED = True
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True

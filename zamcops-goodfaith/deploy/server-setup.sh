@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # First-time install of ZAMCOPS Good Faith on the shared server, next to the live portal.
-# It never touches the live portal's containers, database, volumes or nginx file.
+# It never touches the live portal's containers, database, volumes or web-server sites.
+# Works with Apache or nginx, whichever already serves port 80.
 #
 #   DOMAIN   public hostname (DNS must already point at this server)   default members.zamcopsportal.org
 #   BASE     install folder                                            default /opt/zamcops-goodfaith
@@ -26,7 +27,7 @@ step "Pre-flight checks"
 command -v docker >/dev/null || die "docker is not installed"
 docker compose version >/dev/null || die "docker compose is not available"
 docker info >/dev/null 2>&1 || die "this user cannot talk to docker"
-sudo -n true 2>/dev/null || die "this user needs passwordless sudo (for nginx and certbot)"
+sudo -n true 2>/dev/null || die "this user needs passwordless sudo (for the web server and certbot)"
 FREE_GB=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
 [ "$FREE_GB" -ge 6 ] || die "only ${FREE_GB}G free on / (need at least 6G to build the images)"
 getent hosts "$DOMAIN" >/dev/null || die "$DOMAIN does not resolve yet. Add its DNS A record first."
@@ -80,31 +81,46 @@ for i in $(seq 1 40); do
 done
 if [ "$OK" != 1 ]; then
   $DC logs --tail 60 backend || true
-  die "the API did not become healthy. nginx was NOT changed. See the log above."
+  die "the API did not become healthy. the web server was NOT changed. See the log above."
 fi
 echo "API is up and the database answers."
 
-step "nginx: adding the $DOMAIN site (the live portal's site is not touched)"
-SITE="/etc/nginx/sites-available/$DOMAIN"
-if [ ! -f "$SITE" ]; then
-  sed "s/@DOMAIN@/$DOMAIN/g" deploy/nginx-members.conf | sudo tee "$SITE" >/dev/null
+# Use whichever web server already owns port 80 on this machine. The other sites are never edited.
+if systemctl is-active --quiet apache2; then WEB=apache; elif systemctl is-active --quiet nginx; then WEB=nginx; else die "neither apache2 nor nginx is running"; fi
+command -v certbot >/dev/null || die "certbot is not installed (apt install certbot python3-certbot-$WEB)"
+
+if [ "$WEB" = apache ]; then
+  step "Apache: adding the $DOMAIN site (other sites are not touched)"
+  sudo a2enmod -q proxy proxy_http headers >/dev/null
+  SITE="/etc/apache2/sites-available/$DOMAIN.conf"
+  [ -f "$SITE" ] || sed "s/@DOMAIN@/$DOMAIN/g" deploy/apache-members.conf | sudo tee "$SITE" >/dev/null
+  sudo a2ensite -q "$DOMAIN.conf" >/dev/null
+  if ! sudo apache2ctl configtest; then
+    sudo a2dissite -q "$DOMAIN.conf" >/dev/null || true
+    die "Apache rejected the configuration, so the new site was disabled again. Apache was not reloaded."
+  fi
+  sudo systemctl reload apache2
+else
+  step "nginx: adding the $DOMAIN site (other sites are not touched)"
+  SITE="/etc/nginx/sites-available/$DOMAIN"
+  [ -f "$SITE" ] || sed "s/@DOMAIN@/$DOMAIN/g" deploy/nginx-members.conf | sudo tee "$SITE" >/dev/null
+  sudo ln -sf "$SITE" "/etc/nginx/sites-enabled/$DOMAIN"
+  if ! sudo nginx -t; then
+    sudo rm -f "/etc/nginx/sites-enabled/$DOMAIN"
+    die "nginx rejected the configuration, so the new site was removed again. Other sites were not reloaded."
+  fi
+  sudo systemctl reload nginx
 fi
-sudo ln -sf "$SITE" "/etc/nginx/sites-enabled/$DOMAIN"
-if ! sudo nginx -t; then
-  sudo rm -f "/etc/nginx/sites-enabled/$DOMAIN"
-  die "nginx rejected the configuration, so the new site was removed again. Other sites were not reloaded."
-fi
-sudo systemctl reload nginx
 
 step "HTTPS certificate"
 ACCT_FLAG="--register-unsafely-without-email"
 if sudo sh -c 'ls /etc/letsencrypt/accounts/*/directory/* >/dev/null 2>&1'; then ACCT_FLAG=""; fi
-if sudo certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos $ACCT_FLAG --redirect; then
+if sudo certbot --$WEB -d "$DOMAIN" --non-interactive --agree-tos $ACCT_FLAG --redirect; then
   echo "Certificate issued."
 else
   echo "WARNING: certbot could not issue the certificate. The app is running but not reachable over HTTPS yet."
   echo "Check that $DOMAIN points at this server and that port 80 is reachable, then run:"
-  echo "  sudo certbot --nginx -d $DOMAIN --redirect"
+  echo "  sudo certbot --$WEB -d $DOMAIN --redirect"
 fi
 
 step "Daily jobs (registration-window sweep 02:00, database backup 01:30)"

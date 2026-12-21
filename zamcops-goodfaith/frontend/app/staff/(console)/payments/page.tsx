@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Alert, Badge, Empty, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
 import { post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
@@ -33,27 +33,36 @@ function Inner() {
   const [page, setPage] = useState(1);
   const [msg, setMsg] = useState("");
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/payments/?page=${page}${status ? `&status=${status}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  const label = ({ "": "payments", PENDING: "pending payments", SUCCEEDED: "paid", FAILED: "failed payments", REFUNDED: "refunded" } as Record<string, string>)[status] ?? "payments";
   return (
-    <>
-      <PageHead title="Payments" lead="A payment is only ever marked paid by the provider's own confirmation. “Check with provider” asks the provider; it cannot be forced." />
-      {msg && <Alert kind="green">{msg}</Alert>}
-      <div className="row" style={{ marginBottom: 14 }}>
-        <input className="input" style={{ maxWidth: 300 }} type="search" placeholder="Reference, member or number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+    <div className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Payments</b></div>
+          <div className="fig num">{data ? data.total : "—"}</div>
+          <div className="s">{label}.</div>
+        </div>
+        {msg && <Alert kind="green">{msg}</Alert>}
+        <div className="pf-search"><input className="input" type="search" placeholder="Reference, member or number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["", "All"], ["PENDING", "Pending"], ["SUCCEEDED", "Paid"], ["FAILED", "Failed"], ["REFUNDED", "Refunded"]]} />
-      </div>
-      {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <Empty title="No payments">Nothing matches.</Empty> : (
-        <>
-          {data.results.map((r) => (
-            <div key={r.reference} className="card row spread" style={{ marginBottom: 10 }}>
-              <div><b>{r.member}</b> <span className="muted">{r.member_number}</span><div className="small muted">{r.purpose} · <span className="num">{r.reference}</span> · {date(r.created_at)}{r.receipt ? ` · receipt ${r.receipt}` : ""}</div>{r.failure_reason && <div className="small">{r.failure_reason}</div>}</div>
-              <div className="row" style={{ gap: 8 }}><span className="num">{kwacha(r.amount)}</span><Badge status={r.status} label={r.status_label} /></div>
-              {(r.status === "PENDING" || r.status === "FAILED") && <button className="btn small ghost" onClick={async () => { try { await post(`/staff/payments/${r.reference}/verify/`); setMsg(`Asked the provider about ${r.reference}.`); await reload(); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed"); } }}>Check with provider</button>}
-              {Number(r.refundable) > 0 && <Refund r={r} done={reload} />}
-            </div>))}
-          <Pager page={data.page} pages={data.pages} onPage={setPage} />
-        </>
-      )}
-    </>
+      </section>
+      <section className="phone">
+        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <div className="pf-empty"><h2 className="st-h">No payments</h2><p className="st-empty">Nothing matches.</p></div>
+        ) : (
+          <>
+            {data.results.map((r) => (
+              <div key={r.reference} className="row spread" style={{ padding: "14px 0", borderTop: "1px solid var(--line)" }}>
+                <div><b>{r.member}</b> <span className="muted">{r.member_number}</span><div className="small muted">{r.purpose} · <span className="num">{r.reference}</span> · {date(r.created_at)}{r.receipt ? ` · receipt ${r.receipt}` : ""}</div>{r.failure_reason && <div className="small">{r.failure_reason}</div>}</div>
+                <div className="row" style={{ gap: 8 }}><span className="num">{kwacha(r.amount)}</span><Badge status={r.status} label={r.status_label} /></div>
+                {(r.status === "PENDING" || r.status === "FAILED") && <button className="btn small ghost" onClick={async () => { try { await post(`/staff/payments/${r.reference}/verify/`); setMsg(`Asked the provider about ${r.reference}.`); await reload(); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed"); } }}>Check with provider</button>}
+                {Number(r.refundable) > 0 && <Refund r={r} done={reload} />}
+              </div>))}
+            <Pager page={data.page} pages={data.pages} onPage={setPage} />
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 export default function Payments() { return <Suspense fallback={<Loading />}><Inner /></Suspense>; }

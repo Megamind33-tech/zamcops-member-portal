@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useStaff } from "@/lib/staff";
 import { Loading } from "./ui";
+import { useScrolled } from "./useScrolled";
 import { IconBooks, IconCard, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconUser } from "./icons";
 
 const NAV = [
@@ -26,6 +27,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const [moreFor, setMoreFor] = useState<string | null>(null);
+  const up = useScrolled();
   const more = moreFor === path;
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const cur = (h: string) => (h === "/staff" ? path === "/staff" : path.startsWith(h));
   const tabs = items.slice(0, 4);
   const out = async () => { await logout(); router.replace("/staff/login"); };
+  const title = [...items].filter((i) => cur(i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.label ?? "Staff";
   return (
     <div className="shell staff">
       <aside className="side" aria-label="Staff">
@@ -59,7 +62,10 @@ export function StaffShell({ children }: { children: ReactNode }) {
           <button className="navlink" style={{ padding: "10px 0" }} onClick={out}><IconOut />Sign out</button>
         </div>
       </aside>
-      <div className="topbar"><b>ZAMCOPS</b><span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--on-night-2)" }}>Staff<ThemeToggle className="iconbtn" withLabel={false} /></span></div>
+      <header className={up ? "topbar up" : "topbar"}>
+        <b>{title}</b>
+        <Link href="/staff/security" className="me" aria-label={`Staff account: ${me.name}`}>{me.name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("")}</Link>
+      </header>
       <main className="main" id="content" style={{ maxWidth: 1320 }}>{children}</main>
       <nav className="tabbar" aria-label="Staff" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, 1fr)` }}>
         {tabs.map((i) => <Link key={i.href} href={i.href} className="tab" aria-current={cur(i.href) ? "page" : undefined}><i.icon /><span>{i.label}</span></Link>)}
@@ -68,6 +74,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
       {more && (<>
         <div className="sheet-back" onClick={() => setMoreFor(null)} />
         <div className="sheet" role="dialog" aria-label="More">
+          <i className="grab" aria-hidden />
+          <b className="sheet-h">More</b>
           {items.filter((i) => !tabs.includes(i)).map((i) => <Link key={i.href} href={i.href}><i.icon />{i.label}</Link>)}
           <ThemeToggle className="item" />
           <button className="item" onClick={out}><IconOut />Sign out</button>

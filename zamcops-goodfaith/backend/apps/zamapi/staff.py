@@ -138,7 +138,7 @@ def application_detail(request, pk):
     audit.log(request.user, "member.view", m, m.legal_name, request)
     fields = ["legal_name", "stage_name", "email", "phone", "physical_address", "postal_address", "nationality", "date_of_birth", "national_id_type", "national_id_number",
               "ipi_number", "biography", "author_category", "contribution_notes", "registration_number", "contact_person", "publisher_identifier", "rejection_reason"]
-    d = {**_app_row(m), **{f: getattr(m, f) for f in fields}, "expires_on": m.expires_on, "has_photo": bool(m.photo), "missing": ms.missing_fields(m) if m.status in {"DRAFT", "PENDING_PAYMENT"} else [],
+    d = {**_app_row(m), **{f: getattr(m, f) for f in fields}, "expires_on": m.expires_on, "has_photo": bool(m.photo), "has_signature": bool(m.signature), "missing": ms.missing_fields(m) if m.status in {"DRAFT", "PENDING_PAYMENT"} else [],
          "documents": [{"id": x.id, "type": x.doc_type, "type_label": x.get_doc_type_display(), "review": x.review, "uploaded_at": x.uploaded_at} for x in m.documents.all()],
          "representatives": [{"name": r.full_name, "position": r.position, "phone": r.phone} for r in m.representatives.all()],
          "payments": [{"reference": p.reference, "purpose": p.get_purpose_display(), "amount": str(p.amount), "status": p.status, "status_label": p.get_status_display()} for p in m.payments.all()],

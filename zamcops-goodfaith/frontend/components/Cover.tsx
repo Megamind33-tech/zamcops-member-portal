@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { API_URL, tokenStore } from "@/lib/api";
+import { API_URL } from "@/lib/api";
 
 const PALETTE = [
   ["#0d1914", "#ece6d6", "#a9541d"], ["#a9541d", "#fff3e6", "#f0c9a3"], ["#25506f", "#e8f1f8", "#8fb4cf"],
@@ -14,14 +14,13 @@ function hash(s: string) {
 
 const cache = new Map<string, string>();
 
-/** Authenticated image: fetched with the member's token (artwork is private), cached per session. */
+/** Authenticated image: fetched with the member's sign-in cookie (artwork is private), cached per session. */
 export function useArtwork(path: string | null) {
   const [url, setUrl] = useState<string | null>(path ? (cache.get(path) ?? null) : null);
   useEffect(() => {
     if (!path || cache.has(path)) return;
     let live = true;
-    const token = tokenStore.get();
-    fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Token ${token}` } : {} })
+    fetch(`${API_URL}${path}`, { credentials: "include" })
       .then((r) => (r.ok ? r.blob() : Promise.reject()))
       .then((b) => {
         const u = URL.createObjectURL(b);

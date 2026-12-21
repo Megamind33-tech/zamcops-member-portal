@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/session";
 import { Loading } from "./ui";
+import { useScrolled } from "./useScrolled";
 import { IconBars, IconBooks, IconCard, IconMic, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconPie, IconPlus, IconUser } from "./icons";
 
 type Item = { href: string; label: string; icon: () => ReactNode; publisherOnly?: boolean };
@@ -31,6 +32,8 @@ export function lockState(m: { status: string; legacy_import: boolean; fee_paid_
 }
 const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/account"] };
 
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+
 function isCurrent(path: string, href: string) {
   if (href === "/works") return path === "/works" || (path.startsWith("/works/") && !path.startsWith("/works/new"));
   return path === href || path.startsWith(href + "/");
@@ -41,6 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const [moreFor, setMoreFor] = useState<string | null>(null);
+  const up = useScrolled();
   const more = moreFor === path; // closes automatically when the route changes
   const setMore = (open: boolean) => setMoreFor(open ? path : null);
 
@@ -67,7 +71,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const items = NAV.filter((i) => (!i.publisherOnly || member.category === "PUBLISHER") && (!allowed || allowed.includes(i.href)));
   const out = async () => { await logout(); router.replace("/login"); };
-  const tabs = allowed ? items.slice(0, 3) : [items[0], items[2], items[3], items.find((i) => i.href === "/payments")!];
+  const pick = (h: string) => items.find((i) => i.href === h);
+  const tabs = allowed ? items.slice(0, 3) : [items[0], pick("/works"), pick("/royalties"), pick("/payments")].filter((i): i is (typeof items)[number] => !!i);
+
+  const here = items.filter((i) => isCurrent(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
+  const title = here ? here.label : path.startsWith("/albums") ? "Albums" : "ZAMCOPS";
 
   return (
     <div className="shell">
@@ -88,14 +96,17 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="topbar"><b>ZAMCOPS</b><span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--on-night-2)" }}>{member.category_label}<ThemeToggle className="iconbtn" withLabel={false} /></span></div>
+      <header className={up ? "topbar up" : "topbar"}>
+        <b>{title}</b>
+        <Link href="/account" className="me" aria-label={`Account: ${member.stage_name || member.legal_name}`}>{initials(member.stage_name || member.legal_name)}</Link>
+      </header>
       <main className="main" id="content">{children}</main>
 
       <nav className="tabbar" aria-label="Main">
-        {tabs.map((i, n) => (
-          <Link key={i.href} href={i.href} className={`tab ${n === 2 && !allowed ? "primary" : ""}`} aria-current={isCurrent(path, i.href) ? "page" : undefined}>
-            {n === 2 && !allowed ? <span className="fab"><i.icon /></span> : <i.icon />}
-            <span>{n === 2 && !allowed ? "Register" : i.label.replace("My ", "")}</span>
+        {tabs.map((i) => (
+          <Link key={i.href} href={i.href} className="tab" aria-current={isCurrent(path, i.href) ? "page" : undefined}>
+            <i.icon />
+            <span>{i.label.replace("My ", "")}</span>
           </Link>
         ))}
         <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more}><IconMore /><span>More</span></button>
@@ -105,6 +116,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <>
           <div className="sheet-back" onClick={() => setMore(false)} />
           <div className="sheet" role="dialog" aria-label="More">
+            <i className="grab" aria-hidden />
+            <b className="sheet-h">More</b>
             {items.filter((i) => !tabs.includes(i)).map((i) => (
               <Link key={i.href} href={i.href}><i.icon />{i.label}</Link>
             ))}

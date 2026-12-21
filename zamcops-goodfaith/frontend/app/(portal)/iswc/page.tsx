@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, Empty, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import type { Tariffs, Work } from "@/lib/types";
 
@@ -10,24 +10,30 @@ function Body() {
   const t = useApi<Tariffs>("/tariffs/").data;
   if (loading) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
+  const withCode = data.filter((w) => w.iswc?.iswc).length;
   return (
-    <>
-      <PageHead title="ISWC Services" lead="The International Standard Musical Work Code identifies a work worldwide. ZAMCOPS requests and records codes — it never makes one up." />
-      {t && !t.iswc_billing_enabled && <Alert kind="green">ISWC requests are currently free of charge.</Alert>}
-      {data.length === 0 ? <Empty title="No approved works yet">ISWC requests open once ZAMCOPS has approved a work.</Empty> : (
-        <table className="table card" style={{ padding: 8, marginTop: 14 }}>
-          <thead><tr><th>Work</th><th>Reference</th><th>ISWC</th><th>State</th></tr></thead>
-          <tbody>{data.map((w) => (
-            <tr key={w.id}>
-              <td data-label="Work"><Link className="rowlink" href={`/works/${w.id}`}>{w.title}</Link></td>
-              <td data-label="Reference" className="num">{w.reference}</td>
-              <td data-label="ISWC" className="num">{w.iswc?.iswc || "—"}</td>
-              <td data-label="State">{w.iswc ? <Badge status={w.iswc.state} label={w.iswc.state_label} /> : <Link href={`/works/${w.id}`} className="btn small ghost">Add or request</Link>}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      )}
-    </>
+    <div className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>ISWC Services</b></div>
+          <div className="fig num">{withCode}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of {data.length}</span></div>
+          <div className="s">approved songs with an ISWC.</div>
+        </div>
+        {t && !t.iswc_billing_enabled && <Alert kind="green">ISWC requests are currently free of charge.</Alert>}
+      </section>
+      <section className="phone">
+        <div className="pf-head"><h2>Approved works</h2></div>
+        {data.length === 0 ? (
+          <div className="pf-empty"><h2 className="st-h">No approved works yet</h2><p className="st-empty">ISWC requests open once ZAMCOPS has approved a work.</p></div>
+        ) : data.map((w) => (
+          <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
+            <span className="pf-thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>
+            <span><b>{w.title}</b><small className="num">{w.iswc?.iswc || w.reference}</small></span>
+            {w.iswc ? <Badge status={w.iswc.state} label={w.iswc.state_label} /> : <span className="pf-buy">Add or request</span>}
+          </Link>
+        ))}
+      </section>
+    </div>
   );
 }
 export default function IswcPage() { return <NeedsActive><Body /></NeedsActive>; }

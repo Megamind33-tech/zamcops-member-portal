@@ -1,7 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Alert, Badge, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { KV, ReasonButton } from "@/components/StaffUi";
 import { openFile, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
@@ -11,7 +12,7 @@ type D = {
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; expires_on: string | null;
-  has_photo: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
+  has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
 };
 
@@ -26,14 +27,22 @@ export default function Application() {
   const paid = d.payments.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
   const canDecide = d.status === "SUBMITTED";
   return (
-    <>
-      <PageHead eyebrow="Application" title={d.name} lead={`${d.category_label}${d.member_number ? " · " + d.member_number : ""}`} actions={<Badge status={d.status} label={d.status_label} />} />
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving.</Alert>}
-      {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
+    <div className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Application</b><Badge status={d.status} label={d.status_label} /></div>
+          <div className="fig mn">{d.name}</div>
+          <div className="s">{d.category_label}{d.member_number ? " · " + d.member_number : ""}</div>
+          <Link className="st-card-btn" href="/staff/applications">← All applications</Link>
+        </div>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving.</Alert>}
+        {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
+        {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
+      </section>
 
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Identity (KYC)</h2>
+      <section className="phone">
+        <div className="pf-head"><h2>Identity (KYC)</h2></div>
         <div className="grid g3">
           <KV k="Legal name">{d.name}</KV>
           {person && <KV k="Date of birth">{date(d.date_of_birth)}</KV>}
@@ -46,9 +55,10 @@ export default function Application() {
         </div>
       </section>
 
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Documents</h2>
+      <section className="phone">
+        <div className="pf-head"><h2>Documents</h2></div>
         <div className="row spread" style={{ padding: "6px 0" }}><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-photo/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
+        <div className="row spread" style={{ padding: "6px 0" }}><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-signature/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
         {d.documents.length === 0 ? <Alert kind="red">No documents uploaded.</Alert> : d.documents.map((x) => (
           <div key={x.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
             <div><b>{x.type_label}</b><div className="small muted">Uploaded {date(x.uploaded_at)}</div></div>
@@ -60,24 +70,23 @@ export default function Application() {
           </div>))}
       </section>
 
-      {d.representatives.length > 0 && <section className="card" style={{ marginBottom: 16 }}><h2>Representatives</h2>{d.representatives.map((r, i) => <div key={i} style={{ padding: "6px 0" }}><b>{r.name}</b> <span className="muted">{r.position} · {r.phone}</span></div>)}</section>}
+      {d.representatives.length > 0 && <section className="phone"><div className="pf-head"><h2>Representatives</h2></div>{d.representatives.map((r, i) => <div key={i} style={{ padding: "6px 0" }}><b>{r.name}</b> <span className="muted">{r.position} · {r.phone}</span></div>)}</section>}
 
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Payments</h2>
-        {d.payments.length === 0 ? <p className="muted">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread" style={{ padding: "6px 0" }}><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
+      <section className="phone">
+        <div className="pf-head"><h2>Payments</h2></div>
+        {d.payments.length === 0 ? <p className="st-empty">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread" style={{ padding: "6px 0" }}><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
       </section>
 
-      {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
       {canDecide && (
-        <section className="card">
-          <h2>Decision</h2>
+        <section className="phone">
+          <div className="pf-head"><h2>Decision</h2></div>
           {!paid && <Alert kind="red">No confirmed payment is recorded. Approval will be refused.</Alert>}
           <div className="row">
-            <button className="btn copper" onClick={() => run(() => post(`/staff/applications/${id}/approve/`), "Approved. The member has been given a number and notified.")}>Approve and issue member number</button>
+            <button className="btn" onClick={() => run(() => post(`/staff/applications/${id}/approve/`), "Approved. The member has been given a number and notified.")}>Approve and issue member number</button>
             <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/applications/${id}/reject/`, { reason }), "Application rejected; the member was told why.")} />
           </div>
         </section>
       )}
-    </>
+    </div>
   );
 }

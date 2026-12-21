@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
-import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { post } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -23,39 +23,46 @@ export default function Account() {
     try { await post("/api/auth/password/", pw); await logout(); router.replace("/login"); }
     catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not change password." }); }
   }
+  const idDoc = (docs.data ?? []).find((d) => d.doc_type === "ID");
+  const kycLabel = !member.national_id_number ? "Not provided" : idDoc ? (idDoc.review === "VERIFIED" ? "Verified" : idDoc.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing";
+  const locked = member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT";
   return (
-    <>
-      <PageHead title="Account" />
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      <section className="card" style={{ marginBottom: 16 }} aria-label="Identity verification">
-        <div className="row spread"><h2 style={{ margin: 0 }}>Identity verification (KYC)</h2>{(() => { const id = (docs.data ?? []).find((d) => d.doc_type === "ID"); return <Badge status={id?.review ?? "PENDING"} label={!member.national_id_number ? "Not provided" : id ? (id.review === "VERIFIED" ? "Verified" : id.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing"} />; })()}</div>
-        <p className="muted small">Your NRC is checked once, here, when you join. It is never asked for again when you register works.</p>
-        <div className="grid g2">
-          <div><div className="eyebrow">{member.national_id_type || "ID"} number</div><div className="num" style={{ fontSize: 18 }}>{member.national_id_number ? `••••••${member.national_id_number.slice(-4)}` : "—"}</div></div>
-          <div><div className="eyebrow">ID document</div><div style={{ fontSize: 18 }}>{(docs.data ?? []).some((d) => d.doc_type === "ID") ? "Uploaded" : "Not uploaded"}</div></div>
+    <div className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>{member.category_label}</b></div>
+          <div className="fig mn">{member.legal_name || member.email}</div>
+          <div className="s">{member.email}</div>
         </div>
-        {(member.status === "DRAFT" || member.status === "PENDING_PAYMENT") && <p style={{ marginBottom: 0 }}><Link className="btn small ghost" href="/membership">Add or update in My Membership</Link></p>}
-        {member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT" && <p className="muted small" style={{ marginBottom: 0 }}>To change your NRC or ID document, contact ZAMCOPS.</p>}
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <div className="pf-head"><h2>Identity verification</h2><Badge status={idDoc?.review ?? "PENDING"} label={kycLabel} /></div>
+        <p className="st-empty">Checked once, when you join.</p>
+        <div className="pf-stats">
+          <div><span>{member.national_id_type || "ID"} number</span><b className="num">{member.national_id_number ? `••••••${member.national_id_number.slice(-4)}` : "—"}</b></div>
+          <div><span>ID document</span><b>{idDoc ? "Uploaded" : "Not uploaded"}</b></div>
+        </div>
+        {!locked && <p style={{ marginTop: 14 }}><Link className="btn small ghost" href="/membership">Add or update in My Membership</Link></p>}
+        {locked && <p className="st-empty" style={{ marginTop: 12 }}>To change your NRC or ID document, contact ZAMCOPS.</p>}
       </section>
-      <div className="grid g2" style={{ alignItems: "start" }}>
-        <section className="card">
-          <h2>Sign-in</h2>
-          <p style={{ margin: "0 0 14px" }}><span className="muted small">Email</span><br />{member.email}</p>
-          <form onSubmit={change}>
-            <Field label="Current password" htmlFor="op"><input id="op" className="input" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></Field>
-            <Field label="New password" htmlFor="np" hint="At least 10 characters"><input id="np" className="input" type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></Field>
-            <button className="btn ghost" disabled={!pw.current_password || pw.new_password.length < 10}>Change password</button>
-          </form>
-          <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
-          <button className="btn danger" onClick={async () => { await logout(); router.replace("/login"); }}>Sign out</button>
-        </section>
-        <section className="card">
-          <h2>Notifications</h2>
-          {notes.loading ? <Loading /> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="muted">Nothing yet.</p> : (
-            <ul className="feed">{notes.data!.map((n) => <li key={n.id}><span className="dot" /><div><b>{n.title}</b><div className="small muted">{n.body}</div></div><span className="small muted">{dateTime(n.created_at)}</span></li>)}</ul>
-          )}
-        </section>
-      </div>
-    </>
+
+      <section className="phone">
+        <div className="pf-head"><h2>Sign-in</h2></div>
+        <form onSubmit={change}>
+          <Field label="Current password" htmlFor="op"><input id="op" className="input" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></Field>
+          <Field label="New password" htmlFor="np" hint="At least 10 characters"><input id="np" className="input" type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></Field>
+          <div className="pf-tools">
+            <button className="btn" disabled={!pw.current_password || pw.new_password.length < 10}>Change password</button>
+            <button type="button" className="btn danger" onClick={async () => { await logout(); router.replace("/login"); }}>Sign out</button>
+          </div>
+        </form>
+      </section>
+
+      <section className="phone">
+        <div className="pf-head"><h2>Notifications</h2></div>
+        {notes.loading ? <p className="st-empty">One moment…</p> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="st-empty">Nothing new.</p> : (
+          <ul className="feed">{notes.data!.map((n) => <li key={n.id}><span className="dot" /><div><b>{n.title}</b><div className="small muted">{n.body}</div></div><span className="small muted">{dateTime(n.created_at)}</span></li>)}</ul>
+        )}
+      </section>
+    </div>
   );
 }

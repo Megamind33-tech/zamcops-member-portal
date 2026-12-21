@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, ApiError, post, tokenStore } from "./api";
+import { api, ApiError, post } from "./api";
 import type { Member } from "./types";
 
 type Ctx = {
@@ -9,7 +9,7 @@ type Ctx = {
   loading: boolean;
   notMember: boolean;
   login: (email: string, password: string) => Promise<void>;
-  adopt: (token: string) => Promise<void>;
+  adopt: () => Promise<void>;
   refresh: () => Promise<Member | null>;
   logout: () => Promise<void>;
 };
@@ -21,11 +21,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [notMember, setNotMember] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (!tokenStore.get()) {
-      setMember(null);
-      setLoading(false);
-      return null;
-    }
     try {
       const m = await api<Member>("/me/");
       setMember(m);
@@ -33,7 +28,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return m;
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) setNotMember(true);
-      else if (e instanceof ApiError && (e.status === 401 || e.status === 404)) tokenStore.clear();
+      /* 401/404: not signed in (or the session expired) */
       // A dropped connection (or leaving the page mid-request) must not sign anyone out.
       setMember(null);
       return null;
@@ -47,20 +42,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  const adopt = useCallback(async (token: string) => {
-    tokenStore.set(token);
+  const adopt = useCallback(async () => {
     await refresh();
   }, [refresh]);
 
   const login = useCallback(async (email: string, password: string) => {
     const r = await post<{ token?: string; requires_2fa?: boolean }>("/api/auth/login/", { username: email.trim().toLowerCase(), password });
     if (!r.token) throw new ApiError("This account needs two-factor sign-in. Staff sign in at the ZAMCOPS admin.", 400);
-    await adopt(r.token);
+    await adopt();
   }, [adopt]);
 
   const logout = useCallback(async () => {
     try { await post("/api/auth/logout/"); } catch { /* token may already be invalid */ }
-    tokenStore.clear();
     setMember(null);
     setNotMember(false);
   }, []);

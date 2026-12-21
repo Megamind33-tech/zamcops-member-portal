@@ -1,4 +1,5 @@
 from django.contrib.auth.models import Group
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.authtoken.models import Token
@@ -312,6 +313,8 @@ def png(w=900, h=600):
 
 class CoWriterTests(TestCase):
     def setUp(self):
+        # the NRC lookup limit is counted per user id in the shared cache; user ids repeat across tests
+        cache.clear()
         self.me = activate(make_member("COMPOSER", Member.Status.DRAFT))
         self.mumba = activate(make_member("AUTHOR", Member.Status.DRAFT))
         self.mumba.legal_name, self.mumba.national_id_type, self.mumba.national_id_number = "Mumba Chanda", "NRC", "445566/10/1"

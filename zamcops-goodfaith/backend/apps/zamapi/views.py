@@ -13,7 +13,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.authtoken.models import Token
+from apps.accounts.authentication import issue_token, set_session_cookie
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -114,8 +114,8 @@ def register(request):
     except IntegrityError:
         return bad("Those details match an existing member. Sign in, or contact ZAMCOPS.", 409)
     audit.log(user, "member.register", m, d["category"], request)
-    token, _ = Token.objects.get_or_create(user=user)
-    return Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201)
+    token = issue_token(user)
+    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201), token, user)
 
 
 # ------------------------------------------------------------------ me
@@ -134,7 +134,9 @@ def me(request):
         except IntegrityError:
             return bad("Those details match another member.", 409)
         m.refresh_from_db()
-    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if m.status == "DRAFT" else []})
+    # same gate as submit_application: a member who is waiting to pay must still have everything the submit checks
+    open_application = m.status in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}
+    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if open_application else []})
 
 
 @api_view(["GET", "POST"])
@@ -194,8 +196,8 @@ def claim_account(request):
     m.user.save(update_fields=["password"])
     ms.record_consent(m)
     audit.log(m.user, "member.claim_account", m, "", request)
-    token, _ = Token.objects.get_or_create(user=m.user)
-    return Response({"token": token.key, "member": S.MemberSerializer(m).data})
+    token = issue_token(m.user)
+    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
 
 
 @api_view(["POST"])
@@ -431,7 +433,7 @@ def work_dict(w: Work, detail=False) -> dict:
     if detail:
         r = svc.reconcile(w)
         d.update({
-            "lyrics": w.lyrics, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
+            "lyrics": w.lyrics, "youtube_url": w.youtube_url, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
             "alt_titles": [a.title for a in w.alt_titles.all()],
             "on_behalf_of": w.on_behalf_of.name if w.on_behalf_of_id else None,
             "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
@@ -476,7 +478,7 @@ def works(request):
             extra["on_behalf_of"] = who
         try:
             w = svc.create_work(m, d["title"], work_type=d["work_type"], language=d["language"], lyrics=d["lyrics"],
-                                existing_cwr_reference=d["existing_cwr_reference"], **extra)
+                                existing_cwr_reference=d["existing_cwr_reference"], youtube_url=svc.clean_youtube(d["youtube_url"]), **extra)
         except svc.RepertoireError as e:
             return bad(str(e), 409)
         for t in d["alt_titles"]:
@@ -510,6 +512,19 @@ def _guard(fn):
 
     wrapper.__name__ = fn.__name__
     return wrapper
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_youtube(request, pk):
+    """Set or clear the song's YouTube link. Allowed until the work is approved."""
+    w = _own_work(request, pk)
+    if w.status == Work.Status.APPROVED:
+        raise svc.RepertoireError("This work is approved; ask ZAMCOPS to change its link.")
+    w.youtube_url = svc.clean_youtube(str(request.data.get("youtube_url") or ""))
+    w.save(update_fields=["youtube_url"])
+    return Response(work_dict(w, True))
 
 
 @api_view(["POST"])
@@ -985,6 +1000,18 @@ def staff_member_photo(request, pk):
     if not m.is_publisher and not has_staff_role(request.user, "MEMBERSHIP_OFFICER"):
         return bad("Member files are handled by membership officers.", 403)
     return _serve(request, m, "memberships.view_member", field="photo")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_member_signature(request, pk):
+    """The member's drawn signature. Shared with ZAMCOPS (members are told it is private to them and ZAMCOPS)."""
+    m = get_object_or_404(Member, pk=pk)
+    if m.is_publisher and not has_staff_role(request.user, "PUBLISHER_OFFICER"):
+        return bad("Publisher files are handled by publisher officers.", 403)
+    if not m.is_publisher and not has_staff_role(request.user, "MEMBERSHIP_OFFICER"):
+        return bad("Member files are handled by membership officers.", 403)
+    return _serve(request, m, "memberships.view_member", field="signature")
 
 
 @api_view(["GET"])

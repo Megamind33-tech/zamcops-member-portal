@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Badge, Loading, LoadError, PageHead } from "@/components/ui";
+import { Badge, Loading, LoadError } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
@@ -16,13 +16,32 @@ export default function Overview() {
   if (loading) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const cards = CARDS.filter(([k]) => k in data);
+  const total = cards.reduce((n, [k]) => n + (data[k] || 0), 0);
   return (
-    <>
-      <PageHead eyebrow="Staff console" title={`Hello, ${me?.name.split(" ")[0] ?? ""}`} lead="What needs attention, for your role." actions={me?.roles.map((r) => <Badge key={r.code} status="VERIFIED" label={r.label} />)} />
-      <div className="grid g3">
-        {cards.map(([k, l, href]) => <Link key={k} href={href} className="card stat" style={{ textDecoration: "none" }}><div className="v num" style={{ color: data[k] ? "var(--copper)" : undefined }}>{data[k]}</div><div className="l">{l}</div></Link>)}
-      </div>
-      {cards.every(([k]) => !data[k]) && <p className="muted" style={{ marginTop: 18 }}>Nothing is waiting. New applications and works will show up here.</p>}
-    </>
+    <div className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Hello, {me?.name.split(" ")[0] ?? ""}</b></div>
+          <div className="fig num">{total}</div>
+          <div className="s">{total === 0 ? "All clear." : `item${total === 1 ? "" : "s"} need${total === 1 ? "s" : ""} attention${me?.roles.length ? ` · ${me.roles.map((r) => r.label).join(", ")}` : ""}.`}</div>
+        </div>
+        <nav className="quick" aria-label="Quick actions">
+          <Link href="/staff/applications"><i aria-hidden>☺</i><span>Members</span></Link>
+          <Link href="/staff/works"><i aria-hidden>♪</i><span>Songs</span></Link>
+          <Link href="/staff/payments"><i aria-hidden>K</i><span>Payments</span></Link>
+          <Link href="/staff/royalties"><i aria-hidden>↗</i><span>Royalties</span></Link>
+        </nav>
+      </section>
+      <section className="phone">
+        <div className="pf-head"><h2>To do</h2></div>
+        {cards.map(([k, l, href]) => (
+          <Link key={k} href={href} className="pf-item">
+            <span className="pf-thumb coin num" aria-hidden>{data[k]}</span>
+            <span><b>{l}</b><small>{data[k] ? "Open" : "Clear"}</small></span>
+            {data[k] > 0 ? <Badge status="PENDING" label="To do" /> : <Badge status="VERIFIED" label="Clear" />}
+          </Link>
+        ))}
+      </section>
+    </div>
   );
 }

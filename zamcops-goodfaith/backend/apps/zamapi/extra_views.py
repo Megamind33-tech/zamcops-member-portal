@@ -1,6 +1,7 @@
 """Artists roster (publishers), royalties (members and finance staff) and the document pack."""
 import io
 import zipfile
+from decimal import Decimal
 from urllib.parse import quote
 
 from django.db.models import Count, Q, Sum
@@ -23,7 +24,9 @@ from .permissions import IsUnlockedMember, IsUnlockedPublisher
 from .staff import FINANCE, staff_only
 from .views import _data_url, _member, bad, work_dict
 
-D = lambda v: str(v)  # noqa: E731  money goes out as exact decimal strings
+def D(v) -> str:
+    """Money goes out as an exact decimal string with two places: SUM() can return 250.5 for K250.50."""
+    return str(Decimal(str(v)).quantize(Decimal("0.01")))
 
 
 # ------------------------------------------------------------------ publisher: artists

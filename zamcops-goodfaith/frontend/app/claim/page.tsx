@@ -16,18 +16,17 @@ function Form() {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const r = await post<{ token: string }>("/claim-account/", { email: f.email.trim().toLowerCase(), phone: f.phone, password: f.password, consent: f.consent });
-      await adopt(r.token);
+      await post<{ token: string }>("/claim-account/", { email: f.email.trim().toLowerCase(), phone: f.phone, password: f.password, consent: f.consent });
+      await adopt();
       router.replace("/membership");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not claim the account."); }
     finally { setBusy(false); }
   }
   return (
     <form onSubmit={submit} noValidate>
-      <h2 className="auth-h serif">Claim your account</h2>
-      <p className="muted auth-sub">ZAMCOPS has already added you and your works. Confirm the email and mobile number we hold, and choose a password.</p>
+      <h1 className="auth-h">Claim your account</h1>
+      <p className="auth-sub">ZAMCOPS has already added you and your works. Confirm the email and mobile number we hold, and choose a password. Already claimed? <Link href="/login">Sign in</Link></p>
       {error && <Alert kind="red">{error}</Alert>}
-      <div style={{ height: 14 }} />
       <Field label="Email" htmlFor="ce"><input id="ce" className="input" type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
       <Field label="Mobile number" htmlFor="cp"><input id="cp" className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></Field>
       <Field label="Choose a password" htmlFor="cw" hint="At least 12 characters"><input id="cw" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
@@ -35,8 +34,9 @@ function Form() {
         <input type="checkbox" style={{ width: 22, height: 22, marginTop: 2 }} checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
         <span className="small">I agree to ZAMCOPS handling my personal data as set out in the privacy notice.</span>
       </label>
-      <button className="btn copper" style={{ width: "100%" }} disabled={busy || !f.email || !f.phone || f.password.length < 12 || !f.consent}>{busy ? "Checking…" : "Claim account"}</button>
-      <p className="muted small" style={{ marginTop: 18, textAlign: "center" }}>Not on the list? <Link href="/register"><b>Register as a new member</b></Link> · <Link href="/login">Sign in</Link></p>
+      <button className="btn wide" disabled={busy || !f.email || !f.phone || f.password.length < 12 || !f.consent}>{busy ? "Checking…" : "Claim account"}</button>
+      <div className="auth-or">OR</div>
+      <Link href="/register" className="btn ghost wide">Not on the list? Register as a new member</Link>
     </form>
   );
 }

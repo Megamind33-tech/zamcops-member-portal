@@ -19,15 +19,20 @@ export function ActivationCard({ amount, deadline, lapsed }: { amount?: string |
     catch (x) { setErr(x instanceof Error ? x.message : "Could not start payment."); setBusy(false); }
   }
   return (
-    <section className="card" style={{ marginBottom: 18 }}>
-      <h2>{lapsed ? "Your registration window ended" : "Activate your ZAMCOPS account"}</h2>
-      <p className="muted" style={{ marginTop: -6 }}>{lapsed ? "The 3-month window ended before your registration was completed. The fee is non-refundable — pay it again to start a new 3-month window." : "The activation fee is non-refundable. To become a member, pay it and get your first work approved"}{!lapsed && deadline ? ` by ${deadline}.` : !lapsed ? " within 3 months." : ""}</p>
-      {err && <Alert kind="red">{err}</Alert>}
-      {paid ? (
-        <p><Badge status="VERIFIED" label="Fee paid" /> Thank you. If ZAMCOPS added you, an officer will activate your account and register your works; otherwise register your first work now.</p>
-      ) : (
-        <button className="btn copper" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : amount ? `Pay K${Number(amount)} activation fee` : "Pay the activation fee"}</button>
-      )}
-    </section>
+    <div className="phones" style={{ marginBottom: 18 }}>
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>{lapsed ? "Registration window ended" : "Account activation"}</b></div>
+          <div className="fig">{lapsed ? "Pay again to restart" : amount ? `K${Number(amount)}` : "Activation fee"}</div>
+          <div className="s">{lapsed ? "The 3-month window ended before your registration was completed. The fee is non-refundable: pay it again to start a new 3-month window." : "The activation fee is non-refundable. To become a member, pay it and get your first work approved"}{!lapsed && deadline ? ` by ${deadline}.` : !lapsed ? " within 3 months." : ""}</div>
+        </div>
+        {err && <Alert kind="red">{err}</Alert>}
+        {paid ? (
+          <p><Badge status="VERIFIED" label="Fee paid" /> Thank you. If ZAMCOPS added you, an officer will activate your account and register your works; otherwise register your first work now.</p>
+        ) : (
+          <button className="btn" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : amount ? `Pay K${Number(amount)} activation fee` : "Pay the activation fee"}</button>
+        )}
+      </section>
+    </div>
   );
 }

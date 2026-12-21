@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthFrame } from "@/components/AuthFrame";
 import { Alert, Field } from "@/components/ui";
-import { post, tokenStore } from "@/lib/api";
+import { post } from "@/lib/api";
 
 export default function StaffLogin() {
   const router = useRouter();
@@ -20,10 +20,10 @@ export default function StaffLogin() {
       if (!pending) {
         const r = await post<{ token?: string; pending_token?: string; requires_2fa?: boolean }>("/api/auth/login/", { username: email.trim().toLowerCase(), password });
         if (r.requires_2fa && r.pending_token) { setPending(r.pending_token); return; }
-        if (r.token) { tokenStore.set(r.token); router.replace("/staff"); }
+        if (r.token) router.replace("/staff");
       } else {
-        const r = await post<{ token: string }>("/api/auth/2fa/verify/", { pending_token: pending, code });
-        tokenStore.set(r.token); router.replace("/staff");
+        await post<{ token: string }>("/api/auth/2fa/verify/", { pending_token: pending, code });
+        router.replace("/staff");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");
@@ -33,17 +33,16 @@ export default function StaffLogin() {
   return (
     <AuthFrame title="Review with care." kicker="Staff console" facts={false} home="/staff/login" blurb="Applications, works, ISWC requests and payments. Everything you do here is recorded in the audit log.">
         <form onSubmit={go} noValidate>
-          <h2 className="auth-h serif">Staff sign in</h2>
-          <p className="muted auth-sub">{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
+          <h1 className="auth-h">Staff sign in</h1>
+          <p className="auth-sub">{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
           {error && <Alert kind="red">{error}</Alert>}
-          <div style={{ height: 14 }} />
           {!pending ? (<>
             <Field label="Email" htmlFor="e"><input id="e" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
             <Field label="Password" htmlFor="p"><input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           </>) : (
             <Field label="Authenticator code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></Field>
           )}
-          <button className="btn copper" style={{ width: "100%" }} disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
+          <button className="btn wide" disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
         </form>
     </AuthFrame>
   );
