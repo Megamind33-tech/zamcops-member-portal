@@ -18,7 +18,7 @@ export default function Catalogues() {
         <div className="st-card">
           <div className="row"><b>Publisher catalogues</b></div>
           <div className="fig num">{data ? data.total : "—"}</div>
-          <div className="s">Works that publisher members have uploaded in bulk. Open a catalogue to review the songs one by one, or download its lists.</div>
+          <div className="s">From publishers.</div>
         </div>
         <div className="pf-search"><input className="input" type="search" placeholder="Catalogue, publisher or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>

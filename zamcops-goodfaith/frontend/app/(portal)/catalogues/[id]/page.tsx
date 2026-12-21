@@ -15,21 +15,24 @@ type ImportResult = { created: number; errors: { row: number; title: string; pro
 function Body({ id }: { id: string }) {
   const { data: c, error, loading, reload, setData } = useApi<CatalogueDetail>(`/catalogues/${id}/`);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
-  const [problems, setProblems] = useState<ImportResult["errors"]>([]);
   const [busy, setBusy] = useState(false);
   if (loading) return <Loading />;
   if (error || !c) return <LoadError message={error || "Catalogue not found."} retry={reload} />;
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]; e.target.value = "";
-    if (!f) return;
+  async function addSong(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget; const f = new FormData(form);
+    const q = (v: FormDataEntryValue | null) => `"${String(v ?? "").trim().replace(/"/g, '""')}"`;
+    const csv = "title,composers,authors,publisher_share_percent,youtube_link\n" +
+      ["title", "composers", "authors", "share", "youtube"].map((k) => q(k === "composers" || k === "authors" ? String(f.get(k) ?? "").replace(/[;,]/g, "|") : f.get(k))).join(",") + "\n";
     setBusy(true); setMsg(null);
     try {
-      const fd = new FormData(); fd.set("file", f);
+      const fd = new FormData(); fd.set("file", new File([csv], "song.csv", { type: "text/csv" }));
       const r = await upload<ImportResult>(`/catalogues/${id}/import/`, fd);
-      setData(r.catalogue); setProblems(r.errors);
-      setMsg({ kind: r.errors.length ? "" : "green", text: `${r.created} song${r.created === 1 ? "" : "s"} added${r.errors.length ? `; ${r.errors.length} row${r.errors.length === 1 ? "" : "s"} need fixing` : ""}.` });
-    } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Import failed." }); } finally { setBusy(false); }
+      setData(r.catalogue);
+      if (r.errors.length) setMsg({ kind: "red", text: r.errors[0].problem });
+      else { setMsg({ kind: "green", text: "Song added." }); form.reset(); }
+    } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not add the song." }); } finally { setBusy(false); }
   }
   const pay = async () => {
     try { const p = await post<Payment>(`/catalogues/${id}/pay/`); await startPayment(p.reference); } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not start payment." }); }
@@ -43,7 +46,7 @@ function Body({ id }: { id: string }) {
         <div className="st-card">
           <div className="row"><b>Catalogue</b><Badge status={c.status} label={c.status_label} /></div>
           <div className="fig mn">{c.name}</div>
-          <div className="s">{c.song_count} song{c.song_count === 1 ? "" : "s"} · {c.calculation}</div>
+          <div className="s">{c.song_count} song{c.song_count === 1 ? "" : "s"}</div>
           {outstanding && <button className="st-card-btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
@@ -55,21 +58,16 @@ function Body({ id }: { id: string }) {
         </div>
       </section>
       <section className="phone">
-        <div className="pf-head"><h2>Upload songs</h2></div>
-        <p className="st-empty">CSV or Excel, up to 5 MB. Rows with problems are skipped and listed so you can fix and re-upload them.</p>
-        <div className="pf-tools">
-          <label className="btn" style={{ cursor: "pointer" }}>{busy ? "Importing…" : "Choose file"}<input type="file" hidden disabled={busy} accept=".csv,.xlsx" onChange={onFile} /></label>
-          <button className="btn ghost" onClick={() => dl("/catalogues/template.csv", "template.csv")}>Download template</button>
-          {(problems.length > 0 || c.has_import_errors) && <button className="btn ghost" onClick={() => dl(`/catalogues/${id}/errors.csv`, "import-problems.csv")}>Download problem rows</button>}
-          {c.song_count > 0 && <button className="btn ghost" onClick={() => dl(`/catalogues/${id}/report.csv`, "catalogue-report.csv")}>Download report</button>}
-        </div>
-        {problems.length > 0 && (
-          <table className="table" style={{ marginTop: 14 }}><thead><tr><th>Row</th><th>Title</th><th>Problem</th></tr></thead><tbody>
-            {problems.slice(0, 50).map((p, i) => <tr key={i}><td data-label="Row" className="num">{p.row}</td><td data-label="Title">{p.title || "—"}</td><td data-label="Problem">{p.problem}</td></tr>)}
-          </tbody></table>
-        )}
-        <div className="pf-head"><h2>Submit</h2></div>
-        {outstanding ? <><p className="st-empty">Paying {kwacha(c.fee_outstanding)} submits these songs to ZAMCOPS. Each work is still reviewed individually.</p><div className="pf-tools"><button className="btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button></div></> : <p className="st-empty">{c.song_count === 0 ? "Upload songs to see the fee." : "Nothing left to pay."}</p>}
+        <div className="pf-head"><h2>Add a song</h2></div>
+        <form className="song-form" onSubmit={addSong}>
+          <label><span>Song title</span><input className="input" name="title" required maxLength={200} /></label>
+          <label><span>Music by</span><input className="input" name="composers" required placeholder="Name, name" /></label>
+          <label><span>Words by</span><input className="input" name="authors" placeholder="Name, name" /></label>
+          <label><span>Your share %</span><input className="input" name="share" inputMode="decimal" required defaultValue="50" /></label>
+          <label className="wide"><span>YouTube link</span><input className="input" name="youtube" type="url" inputMode="url" placeholder="https://youtu.be/…" /></label>
+          <button className="btn wide" disabled={busy}>{busy ? "Adding…" : "＋ Add song"}</button>
+        </form>
+        {c.song_count > 0 && <div className="pf-tools"><button className="btn ghost" onClick={() => dl(`/catalogues/${id}/report.csv`, "catalogue-report.csv")}>Download list</button></div>}
       </section>
       {c.works.length > 0 && (
         <section className="phone">

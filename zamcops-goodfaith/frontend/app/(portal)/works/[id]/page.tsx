@@ -114,7 +114,7 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
     <>
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Who worked on it?</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>List everyone who wrote or composed it, with their share. They do not send you letters or IDs — members you pick here simply confirm their own credit.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>Everyone who wrote it, and their share.</p>
 
         <div className="person" style={{ borderTop: 0, gridTemplateColumns: "44px 1fr" }}>
           <div className="avatar" aria-hidden>{initial(w.contributions.find((c) => c.party_id === w.me_party_id)?.name ?? "Y")}</div>
@@ -188,7 +188,7 @@ function Publisher({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
   return (
     <details className="card" style={{ marginTop: 14 }} open={member?.category === "PUBLISHER" || extra.length > 0}>
       <summary style={{ cursor: "pointer", fontWeight: 600 }}>Publisher or administrator? (optional)</summary>
-      <p className="muted small">Only use this if a publisher owns part of the work, or administers it for the writers.</p>
+      <p className="muted small">Only if a publisher owns part.</p>
       {extra.map((x) => <div key={x.id} className="row spread" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}><span><b>{x.holder}</b> · {x.kind_label} · {x.percentage}% · {x.rights_category.toLowerCase()}</span>{x.verification !== "VERIFIED" && <button type="button" className="btn small danger" onClick={() => api<WorkDetail>(`/works/${w.id}/claims/${x.id}/`, { method: "DELETE" }).then(setW).catch((e) => say("red", e.message))}>Remove</button>}</div>)}
       <form onSubmit={(e) => { e.preventDefault(); post<WorkDetail>(`/works/${w.id}/claims/`, k).then(() => api<WorkDetail>(`/works/${w.id}/`)).then((r) => { setW(r); setK({ ...k, holder: "", percentage: "" }); }).catch((x) => say("red", x.message)); }} style={{ marginTop: 10 }}>
         <div className="grid g3">
@@ -201,6 +201,24 @@ function Publisher({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
         <button className="btn ghost small">Add</button>
       </form>
     </details>
+  );
+}
+
+function YouTube({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
+  const [url, setUrl] = useState(w.youtube_url ?? "");
+  const save = (v: string) => post<WorkDetail>(`/works/${w.id}/youtube/`, { youtube_url: v }).then((r) => { setW(r); setUrl(r.youtube_url); say("green", v ? "YouTube link saved." : "Link removed."); }).catch((x) => say("red", x.message));
+  return (
+    <section className="card yt-card" style={{ marginBottom: 14 }}>
+      <h2><span className="yt-ico" aria-hidden>▶</span> YouTube</h2>
+      {w.youtube_url && <a className="yt-link" href={w.youtube_url} target="_blank" rel="noopener noreferrer">▶ Play song</a>}
+      {w.status !== "APPROVED" && (
+        <form className="row" onSubmit={(e) => { e.preventDefault(); save(url.trim()); }}>
+          <input className="input" style={{ flex: 1, minWidth: 0 }} type="url" inputMode="url" aria-label="YouTube link" placeholder="Paste YouTube link" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button className="btn">Save</button>
+          {w.youtube_url && <button type="button" className="btn ghost" onClick={() => save("")}>Remove</button>}
+        </form>
+      )}
+    </section>
   );
 }
 
@@ -230,7 +248,7 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
     <>
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Front and back cover {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>The covers you will use to market this release. Generic or placeholder covers are not accepted.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>Your real release covers.</p>
         <div className="grid g2">
           {(["front", "back"] as const).map((which) => {
             const has = which === "front" ? w.has_artwork : w.has_artwork_back;
@@ -245,9 +263,10 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
           })}
         </div>
       </section>
+      <YouTube w={w} setW={setW} say={say} />
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Studio receipt {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Photo or scan of the receipt from the studio that recorded the work. That is the only document needed — your identity is already verified in Account.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>Photo of the studio receipt.</p>
         <label className={`upload-drop ${w.studio_receipt ? "ok" : ""}`}>
           <b>{w.studio_receipt ? "✓ Studio receipt attached" : "Tap to add your studio receipt"}</b>
           <span className="small muted">{w.studio_receipt ? "Tap to add another page" : "PDF, JPG or PNG"}</span>
@@ -352,7 +371,7 @@ function Body({ id }: { id: string }) {
                 {w.iswc?.state !== "PENDING" && <button className="btn ghost" onClick={() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "request" }).then((r) => { setW(r); say("green", "ISWC request sent to ZAMCOPS."); }).catch((e) => say("red", e.message))}>Request one</button>}
               </div>
             )}
-            <p className="muted small">ZAMCOPS never invents an ISWC. A number appears only when you enter an existing one or it has been officially assigned.</p>
+            <p className="muted small">Only official numbers.</p>
           </section>
         )}
         </section>

@@ -27,13 +27,13 @@ export default function Signatures() {
         <div className="st-card">
           <div className="row"><b>Official signatures</b></div>
           <div className="fig num">{list.data ? <>{list.data.length}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of 2 on file</span></> : "—"}</div>
-          <div className="s">The Society&apos;s signatures, applied automatically to documents: the General Manager on membership certificates and clearance letters, the Board Secretary counter-signing Deeds of Assignment. Super administrators only; the images are never shown back.</div>
+          <div className="s">Signed onto certificates and deeds.</div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </section>
       <section className="phone">
         <div className="pf-head"><h2>On file</h2></div>
-        {list.loading ? <p className="st-empty">One moment…</p> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.length === 0 ? <p className="st-empty">No signatures yet. Documents are issued without the Society&apos;s mark until you add one.</p> :
+        {list.loading ? <p className="st-empty">One moment…</p> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.length === 0 ? <p className="st-empty">No signatures yet.</p> :
           list.data.map((r) => <div key={r.office} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}><div><b>{r.office_label}</b> — {r.officer_name}{r.officer_title && ` (${r.officer_title})`}</div><span className="small muted">{dateTime(r.updated_at)} · {r.updated_by}</span></div>)}
       </section>
       <section className="phone">

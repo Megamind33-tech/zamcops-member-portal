@@ -22,7 +22,7 @@ export default function Works() {
         <div className="st-card">
           <div className="row"><b>Works</b></div>
           <div className="fig num">{data ? data.total : "—"}</div>
-          <div className="s">{label}. Check ownership, disputes and the studio receipt, then approve or send back.</div>
+          <div className="s">{label}.</div>
           <button className="st-card-btn" onClick={() => download(`/staff/works/export.csv?status=${status}`, "zamcops-works.csv")}>Download this list (CSV)</button>
         </div>
         <div className="pf-search"><input className="input" type="search" placeholder="Title, reference or writer" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>

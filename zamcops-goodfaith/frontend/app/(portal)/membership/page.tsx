@@ -57,7 +57,7 @@ function Representatives({ editable, onChange }: { editable: boolean; onChange: 
   return (
     <section className="card" style={{ marginTop: 18 }}>
       <h2>Representatives</h2>
-      <p className="muted small" style={{ marginTop: -6 }}>People authorised to act for your company. At least one is required.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>At least one person.</p>
       {(reps.data ?? []).map((x) => <div key={x.id} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}><div><b>{x.full_name}</b> <span className="muted">{x.position}</span></div>{x.is_authorised_signatory && <Badge status="VERIFIED" label="Signatory" />}</div>)}
       {editable && (
         <form onSubmit={add} style={{ marginTop: 12 }}>
@@ -155,7 +155,7 @@ export default function Membership() {
         <div className="st-card">
           <div className="row"><b>{member.category_label} membership</b></div>
           <div className="fig mn num">{issued ? (member.member_number ?? "Pending approval") : "Not yet a member"}</div>
-          <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Your number is issued when ZAMCOPS approves you.") : editable ? "Complete your details, add your documents, then pay the registration fee to apply." : ""}</div>
+          <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Issued on approval.") : editable ? "Details, documents, then pay." : ""}</div>
         </div>
         <div className="pf-stats">
           <div><span>Status</span><b><Badge status={member.status} label={member.status_label} /></b></div>
@@ -173,7 +173,7 @@ export default function Membership() {
             {canRenew && <button className="btn ghost" onClick={renew}>Renew membership</button>}
           </div>
         )}
-        {member.status === "SUBMITTED" && <p className="st-empty" style={{ marginTop: 12 }}>Your application and payment are with ZAMCOPS for review. You will be notified when it is decided.</p>}
+        {member.status === "SUBMITTED" && <p className="st-empty" style={{ marginTop: 12 }}>With ZAMCOPS for review.</p>}
       </section>
 
       <section className="phone">
@@ -187,7 +187,7 @@ export default function Membership() {
       </section>
       <section className="card" id="signature" style={{ marginBottom: 18 }}>
         <h2>Your signature</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Draw it once. It is signed onto your application form and your Deed of Assignment — the agreement that gives ZAMCOPS its mandate. Private to you and ZAMCOPS.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>Draw it once.</p>
         <SignaturePad has={member.has_signature} onDone={refresh} />
       </section>
       </section>
@@ -210,7 +210,7 @@ export default function Membership() {
           ))}
         </div>
         {editable && <button className="btn ghost" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>}
-        {!editable && <p className="muted small">Your details are locked while ZAMCOPS reviews them. Contact ZAMCOPS to change anything.</p>}
+        {!editable && <p className="muted small">Locked during review.</p>}
       </form>
 
       </section>
@@ -218,7 +218,7 @@ export default function Membership() {
       <section className="phone">
       <section className="card">
         <h2>Supporting documents</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>PDF, JPG or PNG. Only ZAMCOPS membership staff can open these. They are never public.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>PDF or photo. Private.</p>
         {docs.loading ? <Loading /> : docs.error ? <LoadError message={docs.error} retry={docs.reload} /> : (docs.data ?? []).length === 0 ? <p className="muted">Nothing uploaded yet.</p> : (
           <ul className="feed">{docs.data!.map((d) => <li key={d.id}><span className="dot" /><div><b>{d.doc_type_label}</b><div className="small muted">{date(d.uploaded_at)}</div></div><Badge status={d.review} /></li>)}</ul>
         )}

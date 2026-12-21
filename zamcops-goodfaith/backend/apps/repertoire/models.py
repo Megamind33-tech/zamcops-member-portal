@@ -155,6 +155,7 @@ class Work(models.Model):
     work_type = models.CharField(max_length=14, choices=WorkType.choices, default=WorkType.SONG)
     language = models.CharField(max_length=60, blank=True)
     lyrics = models.TextField(blank=True)
+    youtube_url = models.URLField(max_length=300, blank=True, help_text="YouTube link to the song, so officers can hear it.")
     existing_cwr_reference = models.CharField(max_length=60, blank=True, help_text="Work code from another society, if any.")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
     submitted_by = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="submitted_works")

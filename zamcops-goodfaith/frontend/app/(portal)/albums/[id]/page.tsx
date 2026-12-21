@@ -40,7 +40,7 @@ function Body({ id }: { id: string }) {
       <section className="phone">
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Front and back cover <span className="badge copper" style={{ verticalAlign: "middle" }}>Once for the whole album</span></h2>
-        <p className="muted small" style={{ marginTop: -6 }}>The covers you will use to market this release. Generic or placeholder covers are not accepted. Tracks do not need their own.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>Once for the whole album.</p>
         <div className="grid g2">
           {(["front", "back"] as const).map((side) => {
             const has = side === "front" ? a.has_artwork : a.has_artwork_back;
@@ -58,7 +58,7 @@ function Body({ id }: { id: string }) {
 
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Studio receipt <span className="badge copper" style={{ verticalAlign: "middle" }}>Once for the whole album</span></h2>
-        <p className="muted small" style={{ marginTop: -6 }}>One receipt from the studio that recorded the album. Your identity is already verified in Account.</p>
+        <p className="muted small" style={{ marginTop: -6 }}>From the recording studio.</p>
         <label className={`upload-drop ${a.has_receipt ? "ok" : ""}`}>
           <b>{a.has_receipt ? "✓ Studio receipt attached" : "Tap to add the studio receipt"}</b><span className="small muted">PDF, JPG or PNG</span>
           {a.editable && <input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={file(`/albums/${a.id}/receipt/`, {}, "Studio receipt added.")} />}

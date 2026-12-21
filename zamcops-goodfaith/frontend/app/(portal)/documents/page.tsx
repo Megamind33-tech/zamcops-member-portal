@@ -39,7 +39,7 @@ export default function Documents() {
         <div className="st-card">
           <div className="row"><b>Documents</b></div>
           <div className="fig num">{ready}</div>
-          <div className="s">{ready === 1 ? "document is ready for you." : "documents are ready for you."} Filled in from your details, plus your receipts and files.</div>
+          <div className="s">{ready === 1 ? "document is ready for you." : "documents are ready for you."}</div>
           <button className="st-card-btn" style={{ border: 0, cursor: "pointer" }} onClick={() => download("/me/documents.zip", "ZAMCOPS-my-documents.zip").then((m) => setNote(m ? `Not included yet: ${m}` : "")).catch((e) => setErr(e.message))}>Download all as a zip</button>
         </div>
         {err && <Alert kind="red">{err}</Alert>}

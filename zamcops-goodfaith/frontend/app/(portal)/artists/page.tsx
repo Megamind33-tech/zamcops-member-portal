@@ -26,7 +26,7 @@ function AddArtist({ done }: { done: () => void }) {
   return (
     <form onSubmit={submit} className="card" noValidate>
       <div className="pf-head" style={{ marginTop: 0 }}><h2>Add an artist</h2></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Anyone you publish or administer works for. They do not need to be a ZAMCOPS member. Adding them here does not make them one.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>Members or not.</p>
       {err && <Alert kind="red">{err}</Alert>}
       <MemberPicker label="Already a ZAMCOPS member?" hint="Search by name to link their member record. Leave empty for someone who is not a member." value={link} onChange={setLink} />
       <div className="grid g2">
@@ -47,7 +47,7 @@ function Body() {
     return (
       <div className="phones">
         <section className="phone">
-          <div className="st-card"><div className="row"><b>My Artists</b></div><div className="fig mn">Artists are for publishers</div><div className="s">Composers and authors register their own works.</div></div>
+          <div className="st-card"><div className="row"><b>My Artists</b></div><div className="fig mn">Artists are for publishers</div><div className="s">For publishers only.</div></div>
         </section>
       </div>
     );
@@ -58,14 +58,14 @@ function Body() {
         <div className="st-card">
           <div className="row"><b>My Artists</b></div>
           <div className="fig num">{data?.length ?? 0}</div>
-          <div className="s">The artists you represent. Register their works on their behalf, and see how each artist&apos;s catalogue is going.</div>
+          <div className="s">on your roster.</div>
         </div>
         {member.status !== "ACTIVE" && <Alert>You can build your roster now. Registering works for them opens once your membership is approved.</Alert>}
       </section>
       <section className="phone">
         <div className="pf-head"><h2>Your roster</h2></div>
         {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No artists on your roster yet</h2><p className="st-empty">Add your first artist below. Then choose them when you register a work.</p></div>
+          <div className="pf-empty"><h2 className="st-h">No artists on your roster yet</h2><p className="st-empty">No artists yet.</p></div>
         ) : data.map((a) => (
           <Link key={a.id} href={`/artists/${a.id}`} className="pf-item">
             <span className="pf-thumb coin" aria-hidden>{a.display_name.charAt(0).toUpperCase()}</span>

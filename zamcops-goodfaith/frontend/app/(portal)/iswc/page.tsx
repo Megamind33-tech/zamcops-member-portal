@@ -17,7 +17,7 @@ function Body() {
         <div className="st-card">
           <div className="row"><b>ISWC Services</b></div>
           <div className="fig num">{withCode}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of {data.length}</span></div>
-          <div className="s">approved works with an ISWC. The code identifies a work worldwide. ZAMCOPS requests and records codes; it never makes one up.</div>
+          <div className="s">approved songs with an ISWC.</div>
         </div>
         {t && !t.iswc_billing_enabled && <Alert kind="green">ISWC requests are currently free of charge.</Alert>}
       </section>

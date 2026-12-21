@@ -35,7 +35,7 @@ export default function Imports() {
         <div className="st-card">
           <div className="row"><b>Import existing members &amp; works</b></div>
           <div className="fig num">{list.data ? list.data.total : "—"}</div>
-          <div className="s">{paid === "1" ? "imported members who have paid and are ready to activate." : "imported members who have not paid yet."} Upload metadata only, no audio. Members stay inactive until they pay the K55 activation fee (non-refundable); you then activate them.</div>
+          <div className="s">{paid === "1" ? "imported members who have paid and are ready to activate." : "imported members who have not paid yet."}</div>
         </div>
         <div className="pf-head"><h2>1. Upload a file</h2></div>
         <p className="st-empty">CSV with one row per work. Writers are written as <code>Name:COMPOSER:50|Name:AUTHOR:50</code> and must total 100.</p>

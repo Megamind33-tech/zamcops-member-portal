@@ -65,6 +65,7 @@ urlpatterns = [
     path("works/<int:pk>/claims/<int:claim_id>/", v.work_delete_claim),
     path("works/<int:pk>/documents/", v.work_add_document),
     path("works/<int:pk>/recordings/", v.work_add_recording),
+    path("works/<int:pk>/youtube/", v.work_youtube),
     path("works/<int:pk>/submit/", v.work_submit),
     path("works/<int:pk>/collaborators/", v.work_collaborator),
     path("works/<int:pk>/collaborators/<int:contribution_id>/", v.work_collaborator_delete),

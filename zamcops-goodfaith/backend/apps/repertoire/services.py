@@ -44,6 +44,24 @@ def find_or_create_party(name: str, ipi: str = "") -> Party:
     return hit or Party.objects.create(name=name.strip(), ipi_number=ipi)
 
 
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+
+
+def clean_youtube(url: str) -> str:
+    """Accept only a https YouTube link; '' clears it."""
+    from urllib.parse import urlparse
+
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    u = urlparse(url)
+    if (u.hostname or "").lower() not in YOUTUBE_HOSTS or not (u.path.strip("/") or u.query):
+        raise RepertoireError("That is not a YouTube link. Copy the link from the Share button on YouTube.")
+    return "https://" + u.netloc.lower() + u.path + ("?" + u.query if u.query else "")
+
+
 @transaction.atomic
 def create_work(member: Member, title: str, imported: bool = False, **fields) -> Work:
     if member.status != Member.Status.ACTIVE and not imported:

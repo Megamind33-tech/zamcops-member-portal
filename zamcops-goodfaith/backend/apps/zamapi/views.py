@@ -433,7 +433,7 @@ def work_dict(w: Work, detail=False) -> dict:
     if detail:
         r = svc.reconcile(w)
         d.update({
-            "lyrics": w.lyrics, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
+            "lyrics": w.lyrics, "youtube_url": w.youtube_url, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
             "alt_titles": [a.title for a in w.alt_titles.all()],
             "on_behalf_of": w.on_behalf_of.name if w.on_behalf_of_id else None,
             "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
@@ -478,7 +478,7 @@ def works(request):
             extra["on_behalf_of"] = who
         try:
             w = svc.create_work(m, d["title"], work_type=d["work_type"], language=d["language"], lyrics=d["lyrics"],
-                                existing_cwr_reference=d["existing_cwr_reference"], **extra)
+                                existing_cwr_reference=d["existing_cwr_reference"], youtube_url=svc.clean_youtube(d["youtube_url"]), **extra)
         except svc.RepertoireError as e:
             return bad(str(e), 409)
         for t in d["alt_titles"]:
@@ -512,6 +512,19 @@ def _guard(fn):
 
     wrapper.__name__ = fn.__name__
     return wrapper
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def work_youtube(request, pk):
+    """Set or clear the song's YouTube link. Allowed until the work is approved."""
+    w = _own_work(request, pk)
+    if w.status == Work.Status.APPROVED:
+        raise svc.RepertoireError("This work is approved; ask ZAMCOPS to change its link.")
+    w.youtube_url = svc.clean_youtube(str(request.data.get("youtube_url") or ""))
+    w.save(update_fields=["youtube_url"])
+    return Response(work_dict(w, True))
 
 
 @api_view(["POST"])

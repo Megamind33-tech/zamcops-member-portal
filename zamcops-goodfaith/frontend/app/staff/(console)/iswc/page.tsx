@@ -35,7 +35,7 @@ export default function Iswc() {
         <div className="st-card">
           <div className="row"><b>ISWC requests</b></div>
           <div className="fig num">{data ? data.total : "—"}</div>
-          <div className="s">{label}. Numbers are only ever recorded as issued by the agency. This console never generates one; the check digit is verified when you enter it.</div>
+          <div className="s">{label}.</div>
         </div>
         <Tabs value={state} onChange={(v) => { setState(v); setPage(1); }} items={[["PENDING", "Waiting"], ["ASSIGNED", "Assigned"], ["REJECTED", "Rejected"], ["ALL", "All"]]} />
       </section>

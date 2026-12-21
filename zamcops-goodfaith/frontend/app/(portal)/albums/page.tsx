@@ -23,7 +23,7 @@ function Body() {
         <div className="st-card">
           <div className="row"><b>Albums and EPs</b></div>
           <div className="fig num">{data?.length ?? 0}</div>
-          <div className="s">An album or EP holds up to 10 tracks. You add the front cover, back cover and studio receipt once, for all of them.</div>
+          <div className="s">Up to 10 tracks each.</div>
         </div>
         {err && <Alert kind="red">{err}</Alert>}
         <form onSubmit={create} className="pf-new">
@@ -36,7 +36,7 @@ function Body() {
         {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
           <div className="pf-empty">
             <h2 className="st-h">No albums yet</h2>
-            <p className="st-empty">Single works are registered from My Works. Start an album when you are releasing several tracks together.</p>
+            <p className="st-empty">No albums yet.</p>
           </div>
         ) : data.map((a) => (
           <Link key={a.id} href={`/albums/${a.id}`} className="pf-item">

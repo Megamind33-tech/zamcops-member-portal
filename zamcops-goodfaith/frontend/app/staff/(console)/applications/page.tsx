@@ -49,7 +49,7 @@ export default function Applications() {
         <div className="st-card">
           <div className="row"><b>Applications</b></div>
           <div className="fig num">{data ? data.total : "—"}</div>
-          <div className="s">{label}. Check identity, documents and duplicates, then approve or send back.</div>
+          <div className="s">{label}.</div>
         </div>
         <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />

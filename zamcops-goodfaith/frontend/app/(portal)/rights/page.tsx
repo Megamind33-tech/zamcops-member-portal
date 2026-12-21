@@ -68,7 +68,7 @@ function Body() {
         <div className="st-card">
           <div className="row"><b>My Rights</b></div>
           <div className="fig num">{data.length}</div>
-          <div className="s">{data.length === 0 ? "Declare ownership when you register a work and it will be listed here." : `${data.length === 1 ? "work" : "works"} with rights, as declared and as verified by ZAMCOPS.`}</div>
+          <div className="s">{data.length === 0 ? "Nothing yet." : `${data.length === 1 ? "work" : "works"} with rights, as declared and as verified by ZAMCOPS.`}</div>
           {data.length === 0 && <Link href="/works/new" className="st-card-btn">Register a work</Link>}
         </div>
         {data.length > 0 && (

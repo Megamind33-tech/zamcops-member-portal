@@ -104,7 +104,7 @@ function ImportCsv({ done }: { done: (m: string) => void }) {
   return (
     <div>
       <div className="pf-head"><h2>Import a statement (CSV)</h2></div>
-      <p className="muted small" style={{ marginTop: -6 }}>One row per member per quarter. Either every row posts, or none do and each problem is listed.</p>
+      <p className="muted small" style={{ marginTop: -6 }}>One row per member per quarter.</p>
       {err && <Alert kind="red">{err}</Alert>}
       {res && res.problems.length > 0 && (
         <Alert kind="red"><b>Nothing was posted.</b> Fix these rows and upload again:
@@ -133,7 +133,7 @@ export default function Page() {
         <div className="st-card">
           <div className="row"><b>Royalties · still owed to members</b></div>
           <div className="fig mn num">{kwacha(t.still_owed)}</div>
-          <div className="s">Post what has been collected for members, and pay out their requests. This system records; it does not move money. Pay from your own account, then mark it paid here with the reference.</div>
+          <div className="s">still owed to members.</div>
         </div>
         {msg && <Alert kind="green">{msg}</Alert>}
         <div className="pf-stats">

@@ -21,7 +21,7 @@ function Body() {
     return (
       <div className="phones">
         <section className="phone">
-          <div className="st-card"><div className="row"><b>My Catalogues</b></div><div className="fig mn">Catalogues are for publishers</div><div className="s">Composers and authors register works one at a time.</div></div>
+          <div className="st-card"><div className="row"><b>My Catalogues</b></div><div className="fig mn">Catalogues are for publishers</div><div className="s">For publishers only.</div></div>
         </section>
       </div>
     );
@@ -36,7 +36,7 @@ function Body() {
         <div className="st-card">
           <div className="row"><b>My Catalogues</b></div>
           <div className="fig num">{data?.length ?? 0}</div>
-          <div className="s">{t?.catalogue ? `Upload your works in bulk. The fee is ${kwacha(t.catalogue.amount)} for every ${t.catalogue.block_size} songs or part of ${t.catalogue.block_size}.` : "Upload your works in bulk."}</div>
+          <div className="s">{t?.catalogue ? `${kwacha(t.catalogue.amount)} per ${t.catalogue.block_size} songs.` : "Many songs at once."}</div>
         </div>
         {err && <Alert kind="red">{err}</Alert>}
         <form onSubmit={create} className="pf-new">

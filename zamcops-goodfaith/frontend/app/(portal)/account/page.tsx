@@ -36,7 +36,7 @@ export default function Account() {
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         <div className="pf-head"><h2>Identity verification</h2><Badge status={idDoc?.review ?? "PENDING"} label={kycLabel} /></div>
-        <p className="st-empty">Your NRC is checked once, here, when you join. It is never asked for again when you register works.</p>
+        <p className="st-empty">Checked once, when you join.</p>
         <div className="pf-stats">
           <div><span>{member.national_id_type || "ID"} number</span><b className="num">{member.national_id_number ? `••••••${member.national_id_number.slice(-4)}` : "—"}</b></div>
           <div><span>ID document</span><b>{idDoc ? "Uploaded" : "Not uploaded"}</b></div>
@@ -59,7 +59,7 @@ export default function Account() {
 
       <section className="phone">
         <div className="pf-head"><h2>Notifications</h2></div>
-        {notes.loading ? <p className="st-empty">One moment…</p> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="st-empty">Nothing yet. Updates about your application, works and payments will appear here.</p> : (
+        {notes.loading ? <p className="st-empty">One moment…</p> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="st-empty">Nothing new.</p> : (
           <ul className="feed">{notes.data!.map((n) => <li key={n.id}><span className="dot" /><div><b>{n.title}</b><div className="small muted">{n.body}</div></div><span className="small muted">{dateTime(n.created_at)}</span></li>)}</ul>
         )}
       </section>

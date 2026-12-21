@@ -44,7 +44,7 @@ function RequestForm({ r, done }: { r: Royalties; done: (msg: string) => void })
         {bank && <Field label="Bank" htmlFor="pb"><input id="pb" className="input" value={v("bank_name")} onChange={(e) => setF({ ...f, bank_name: e.target.value })} /></Field>}
       </div>
       <button className="btn" disabled={busy || !Number(v("amount"))}>{busy ? "Sending…" : `Request ${kwacha(v("amount") || 0)}`}</button>
-      <p className="muted small" style={{ marginBottom: 0 }}>ZAMCOPS checks the request and pays it by hand. This page shows when it has been sent, with the payment reference.</p>
+      <p className="muted small" style={{ marginBottom: 0 }}>You will see it here once sent.</p>
     </form>
   );
 }
@@ -75,7 +75,7 @@ export default function RoyaltiesPage() {
   }
   return (
     <>
-      <PageHead title="Royalties" lead="What ZAMCOPS has collected for you, what you have been paid, and what you can ask for now." />
+      <PageHead title="Royalties" />
       {msg && <Alert kind="green">{msg}</Alert>}
       {err && <Alert kind="red">{err}</Alert>}
       <div className="phones">
@@ -84,7 +84,7 @@ export default function RoyaltiesPage() {
           <div className="st-card" style={{ marginTop: 10 }}>
             <div className="row spread"><b>Available to collect</b><span aria-hidden>⋯</span></div>
             <div className="fig num">{kwacha(r.available)}</div>
-            <div className="s">{Number(r.available) > 0 ? "Collected for you by ZAMCOPS and ready to be paid." : "Nothing yet. When ZAMCOPS collects royalties for you, they appear here."}</div>
+            <div className="s">{Number(r.available) > 0 ? "Ready to collect." : "Nothing yet."}</div>
             {r.can_request && <a href="#request" className="st-card-btn">Request payout</a>}
           </div>
           <div className="pf-stats" style={{ margin: "4px 0 18px" }}>
@@ -98,7 +98,7 @@ export default function RoyaltiesPage() {
         <section className="phone" aria-label="Statements and payouts">
           <div className="st-top"><span aria-hidden>‹</span><b>Statements</b><span aria-hidden>⋯</span></div>
           <h2 className="st-h">Statements</h2>
-          {r.entries.length === 0 ? <p className="st-empty">No royalties posted yet. When ZAMCOPS collects royalties for your works, each posting is listed here with its quarter.</p> : r.entries.map((e) => (
+          {r.entries.length === 0 ? <p className="st-empty">No royalties yet.</p> : r.entries.map((e) => (
             <div key={e.id} className="pf-item">
               <span className="pf-thumb coin" aria-hidden>K</span>
               <span><b>{e.period}</b><small>{e.description || "Royalties collected"} · posted {date(e.posted_at)}</small></span>

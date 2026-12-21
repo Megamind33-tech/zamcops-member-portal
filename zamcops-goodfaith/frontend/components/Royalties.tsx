@@ -11,7 +11,7 @@ export function RoyaltyCards({ r, action, skipMain }: { r: Royalties; action?: R
       {!skipMain && <div className={`card money main ${waiting ? "has" : ""}`}>
         <div className="k">Available to collect</div>
         <div className="v num">{kwacha(r.available)}</div>
-        <div className="s">{waiting ? "Collected for you by ZAMCOPS and ready to be paid." : "Nothing waiting yet. When ZAMCOPS collects royalties for you, they appear here."}</div>
+        <div className="s">{waiting ? "Ready to collect." : "Nothing waiting yet. When ZAMCOPS collects royalties for you, they appear here."}</div>
         {action}
       </div>}
       <div className="card money"><div className="k">Collected by you</div><div className="v num">{kwacha(r.collected)}</div><div className="s">Paid out to you so far</div></div>

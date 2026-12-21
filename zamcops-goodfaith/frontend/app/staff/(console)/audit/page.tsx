@@ -16,7 +16,7 @@ export default function Audit() {
         <div className="st-card">
           <div className="row"><b>Audit log</b></div>
           <div className="fig num">{data ? data.total : "—"}</div>
-          <div className="s">entries. Every approval, rejection, refund and private file view. Visible to super admins only.</div>
+          <div className="s">entries.</div>
         </div>
         <div className="pf-search"><input className="input" type="search" placeholder="Search who, what or reference" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <select className="input" style={{ maxWidth: 220 }} aria-label="Action" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }}>

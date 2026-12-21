@@ -51,14 +51,14 @@ function Body() {
           <div><span>Pending</span><b className="num">{pending.length}</b></div>
           <div><span>All payments</span><b className="num">{data.length}</b></div>
         </div>
-        {pending.length > 0 && <p className="st-empty" style={{ marginTop: 14 }}>Paid but still showing as pending? Use “Check status”: we ask the provider directly.</p>}
+        {pending.length > 0 && <p className="st-empty" style={{ marginTop: 14 }}>Paid already? Tap Check status.</p>}
       </section>
       <section className="phone">
         <div className="pf-head"><h2>History</h2></div>
         {data.length === 0 ? (
           <div className="pf-empty">
             <h2 className="st-h">No payments yet</h2>
-            <p className="st-empty">When you pay a registration fee, renewal or catalogue fee it will appear here with its receipt.</p>
+            <p className="st-empty">No payments yet.</p>
           </div>
         ) : data.map((p) => (
           <div key={p.reference} className="pf-item pay">

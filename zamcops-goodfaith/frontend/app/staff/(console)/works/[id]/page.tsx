@@ -10,7 +10,7 @@ import { useApi } from "@/lib/hooks";
 
 type Claim = { id: number; holder: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
 type D = {
-  id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
+  id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; youtube_url?: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
   submitted_by_name: string; submitted_by_number: string | null; on_behalf_of: string | null; studio_receipt: boolean; needs_receipt: boolean; override_note: string;
   contributions: { id: number; name: string; is_member: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
   claims: Claim[]; ownership: { status: string; issues: string[] };
@@ -92,6 +92,7 @@ export default function WorkReview() {
         {d.album && d.album_receipt && <div className="row spread" style={{ padding: "6px 0" }}><span><b>Studio receipt</b> <span className="muted">once for the album “{d.album.title}”</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/album-receipt/${d.album!.id}/`), "Opened in a new tab (logged).")}>View</button></div>}
         {d.documents.map((x) => <div key={`d${x.id}`} className="row spread" style={{ padding: "6px 0" }}><span><b>{x.label}</b> <span className="muted">{x.description}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/work-document/${x.id}/`), "Opened in a new tab (logged).")}>View</button></div>)}
         {d.recordings.map((x) => <div key={`r${x.id}`} className="row spread" style={{ padding: "6px 0" }}><span><b>Recording</b> <span className="muted">{x.format}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/recording/${x.id}/`), "Opened in a new tab (logged).")}>Open</button></div>)}
+        {d.youtube_url && <p><a className="yt-link" href={d.youtube_url} target="_blank" rel="noopener noreferrer">▶ Play on YouTube</a></p>}
         {d.lyrics && <details style={{ marginTop: 8 }}><summary>Lyrics</summary><pre style={{ whiteSpace: "pre-wrap" }}>{d.lyrics}</pre></details>}
       </section>
 

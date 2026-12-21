@@ -39,7 +39,7 @@ export default function Home() {
   if (member && lockState(member) === "locked") {
     return (
       <>
-        <PageHead eyebrow={m.category_label} title={`Welcome, ${m.name.split(" ")[0]}`} lead="Your account is locked until the activation fee is paid. Nothing else is available until then." />
+        <PageHead eyebrow={m.category_label} title={`Welcome, ${m.name.split(" ")[0]}`} lead="Pay the activation fee to unlock." />
         <ActivationCard amount={m.fee_due} deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />
       </>
     );
@@ -79,6 +79,14 @@ export default function Home() {
               : isMember ? <Link className="pf-btn primary" href="/works/new">Register a work</Link> : <Link className="pf-btn primary" href="/membership">My membership</Link>}
             <Link className="pf-btn" href="/royalties">View statistics</Link>
           </div>
+          {isMember && (
+            <nav className="quick" aria-label="Quick actions">
+              <Link href="/works/new"><i aria-hidden>＋</i><span>New song</span></Link>
+              <Link href="/works"><i aria-hidden>♪</i><span>My songs</span></Link>
+              <Link href="/royalties"><i aria-hidden>K</i><span>Money</span></Link>
+              <Link href="/payments"><i aria-hidden>✓</i><span>Payments</span></Link>
+            </nav>
+          )}
           {recent && recent.length > 0 && (
             <>
               <div className="pf-row">

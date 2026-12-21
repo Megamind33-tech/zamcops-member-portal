@@ -40,7 +40,7 @@ function Inner() {
         <div className="st-card">
           <div className="row"><b>Payments</b></div>
           <div className="fig num">{data ? data.total : "—"}</div>
-          <div className="s">{label}. A payment is only ever marked paid by the provider&apos;s own confirmation. “Check with provider” asks the provider; it cannot be forced.</div>
+          <div className="s">{label}.</div>
         </div>
         {msg && <Alert kind="green">{msg}</Alert>}
         <div className="pf-search"><input className="input" type="search" placeholder="Reference, member or number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
