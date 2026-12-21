@@ -570,3 +570,5 @@ textarea.input { min-height: 96px; }
 .phone .upload-drop { background: #0e2218; border-color: #ffffff2a; }
 .phone .upload-drop.ok { background: #0f2a1c; border-color: #2fa66a; }
 @media (max-width: 860px) { .actionbar { background: color-mix(in srgb, #06140d 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } }
+.phone .table th { background: #0a1c13; }
+.phone .card .table { margin-top: 12px; }
