@@ -25,6 +25,7 @@ const NAV = [
   { href: "/staff/rights-owners", label: "Rights owners", icon: IconLink, area: "wipo" },
   { href: "/staff/musical-works", label: "Musical works", icon: IconLink, area: "wipo" },
   { href: "/staff/wipo-corrections", label: "Corrections", icon: IconLink, area: "wipo" },
+  { href: "/staff/kyc", label: "KYC updates", icon: IconUser, area: "wipo" },
   { href: "/staff/users", label: "Users", icon: IconUser, area: "users" },
   { href: "/staff/audit", label: "Audit log", icon: IconFile, area: "audit" },
   { href: "/staff/signatures", label: "Signatures", icon: IconFile, area: "signatures" },

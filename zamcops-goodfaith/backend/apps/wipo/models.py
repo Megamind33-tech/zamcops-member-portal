@@ -226,3 +226,59 @@ class WipoCorrection(models.Model):
 
     class Meta:
         ordering = ["-raised_at"]
+
+
+class KycRecord(models.Model):
+    """One response from the members' KYC form (an Excel export). Matched to a ZAMCOPS rights owner by name and
+    date of birth; the newer contact details then go into the member's portal record and into WIPO Connect.
+    Bank, ID and next-of-kin details are kept here for finance staff only."""
+
+    class Status(models.TextChoices):
+        UNMATCHED = "UNMATCHED", "No match"
+        AMBIGUOUS = "AMBIGUOUS", "Several possible owners"
+        MATCHED = "MATCHED", "Matched, not applied yet"
+        APPLIED = "APPLIED", "Applied"
+        SUPERSEDED = "SUPERSEDED", "Older response; a newer one is used"
+
+    fingerprint = models.CharField(max_length=64, unique=True)
+    row = models.PositiveIntegerField(default=0)
+    batch = models.CharField(max_length=120, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    kind = models.CharField(max_length=80, blank=True)
+    title = models.CharField(max_length=120, blank=True)
+    last_name = models.CharField(max_length=120, blank=True)
+    first_name = models.CharField(max_length=120, blank=True)
+    stage_name = models.CharField(max_length=160, blank=True)
+    birth_date = models.DateField(null=True, blank=True)
+    nationality = models.CharField(max_length=80, blank=True)
+    id_number = models.CharField(max_length=60, blank=True)
+    email = models.CharField(max_length=200, blank=True)
+    mobile = models.CharField(max_length=40, blank=True)
+    mobile_money = models.CharField(max_length=40, blank=True)
+    postal_address = models.CharField(max_length=255, blank=True)
+    town = models.CharField(max_length=120, blank=True)
+    home_address = models.CharField(max_length=255, blank=True)
+    country = models.CharField(max_length=80, blank=True)
+    bank_name = models.CharField(max_length=120, blank=True)
+    bank_account = models.CharField(max_length=60, blank=True)
+    bank_branch = models.CharField(max_length=160, blank=True)
+    kin_name = models.CharField(max_length=160, blank=True)
+    kin_phone = models.CharField(max_length=40, blank=True)
+    kin_relationship = models.CharField(max_length=80, blank=True)
+    group_name = models.CharField(max_length=200, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.UNMATCHED, db_index=True)
+    party = models.ForeignKey(WipoParty, null=True, blank=True, on_delete=models.SET_NULL, related_name="kyc")
+    candidates = models.JSONField(default=list, blank=True)
+    match_note = models.CharField(max_length=200, blank=True)
+    changes = models.JSONField(default=list, blank=True, help_text="What applying changed: [{where, field, old, new}].")
+    wipo_error = models.TextField(blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["last_name", "first_name", "-submitted_at"]
+
+    @property
+    def full_name(self) -> str:
+        return " ".join(p for p in [self.first_name, self.last_name] if p).strip()
