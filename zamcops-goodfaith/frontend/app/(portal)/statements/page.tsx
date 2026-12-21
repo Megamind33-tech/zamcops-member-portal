@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
 import { SlideOver } from "@/components/StaffUi";
@@ -74,7 +75,7 @@ function Body() {
       </section>
       <section className="phone">
         {!data.linked ? (
-          <div className="pf-empty"><h2 className="st-h">Not linked yet</h2><p className="muted">ZAMCOPS is matching your membership to the records of past distributions. Your statements appear here once an officer confirms it is you.</p></div>
+          <div className="pf-empty"><h2 className="st-h">Not linked yet</h2><p className="muted">Connect your WIPO Connect record with your IPI or ZAMCOPS name number, and your past statements appear here.</p><Link className="btn" href="/wipo">Connect my record</Link></div>
         ) : data.distributions.length === 0 ? (
           <div className="pf-empty"><h2 className="st-h">No past statements</h2><p className="muted">No closed distribution paid your songs.</p></div>
         ) : data.distributions.map((d) => (

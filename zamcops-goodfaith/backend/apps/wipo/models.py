@@ -25,6 +25,7 @@ class WipoName(models.Model):
     match = models.CharField(max_length=10, choices=Match.choices, default=Match.NONE, db_index=True)
     matched_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     matched_at = models.DateTimeField(null=True, blank=True)
+    match_note = models.CharField(max_length=200, blank=True, help_text="How the match was found: IPI, name and date of birth, or a code the member gave.")
     synced_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -221,6 +222,7 @@ class WipoCorrection(models.Model):
     closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     closed_at = models.DateTimeField(null=True, blank=True)
     close_note = models.TextField(blank=True)
+    written = models.BooleanField(default=False, help_text="The portal wrote this change into WIPO Connect itself.")
 
     class Meta:
         ordering = ["-raised_at"]

@@ -306,3 +306,73 @@ class MembersAndWorksTests(TestCase):
         sync.run(fake_wipo())
         self.assertEqual(WipoCorrection.objects.count(), 2)
         self.assertEqual(WipoWork.objects.get(work_id=900).title, "Mwana Wanga")
+
+
+class LinkAndWriteTests(TestCase):
+    def setUp(self):
+        self.mo = officer("MEMBERSHIP_OFFICER")
+        self.run = sync.run(fake_wipo())
+
+    def test_member_connects_with_a_code_when_their_name_matches(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Chanda Composer"))
+        c = cl(m.user)
+        self.assertEqual(c.get(f"{API}/me/wipo/").data, {"status": "none"})
+        self.assertEqual(c.post(f"{API}/me/wipo/connect/", {"code": "133-999-N"}).status_code, 409)
+        r = c.post(f"{API}/me/wipo/connect/", {"code": "133-101-N"})
+        self.assertEqual(r.data, {"status": "linked"}, r.data)
+        self.assertEqual(set(WipoName.objects.filter(party_id=10).values_list("match", flat=True)), {WipoName.Match.CONFIRMED})
+        d = c.get(f"{API}/me/wipo/").data
+        self.assertEqual((d["status"], d["record"]["names"][0]["main_id"], d["works"]["total"]), ("linked", "133-100-N", 3))
+        # a member can ask for a correction to their own record; it waits for an officer
+        r = c.post(f"{API}/me/wipo/corrections/", {"field": "birth_place", "proposed_value": "Kitwe"})
+        self.assertEqual((r.status_code, r.data["status"]), (201, "OPEN"))
+
+    def test_code_alone_waits_for_an_officer_and_does_not_reveal_the_record(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Someone Else"))
+        r = cl(m.user).post(f"{API}/me/wipo/connect/", {"code": IPI_A})
+        self.assertEqual(r.data, {"status": "pending"})
+        self.assertEqual(cl(m.user).get(f"{API}/me/wipo/").data, {"status": "pending"})
+        self.assertEqual(WipoName.objects.get(name_id=100).match, WipoName.Match.SUGGESTED)
+
+    def test_ipi_with_a_bad_check_digit_still_suggests_a_match(self):
+        from apps.wipo.sync import suggest_matches
+
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Copper Owner"))
+        WipoName.objects.filter(name_id=120).update(ipi="00099999999")
+        Member.objects.filter(pk=m.pk).update(ipi_number="099999999")
+        self.assertGreaterEqual(suggest_matches(), 1)
+        self.assertEqual((WipoName.objects.get(name_id=120).member_id, WipoName.objects.get(name_id=120).match_note), (m.id, "Same IPI name number"))
+
+    def test_officer_edit_writes_into_wipo_connect_when_enabled(self):
+        from unittest import mock
+
+        from apps.wipo.models import WipoCorrection, WipoParty
+
+        p = WipoParty.objects.get(party_id=10)
+        c = cl(self.mo)
+        # switched off: the edit is kept as an open correction
+        r = c.post(f"{S}/wipo/edit/", {"kind": "PARTY", "id": p.id, "field": "birth_place", "value": "Ndola"})
+        self.assertEqual((r.status_code, r.data["status"], r.data["written"]), (201, "OPEN", False))
+        with override_settings(WIPO_WRITE_ENABLED=True), mock.patch("apps.wipo.writer.write", return_value="Kabwe") as w:
+            meta = c.get(f"{S}/wipo/members/{p.id}/").data
+            self.assertTrue(meta["write_enabled"])
+            self.assertTrue(next(f for f in meta["editable"] if f["code"] == "birth_place")["direct"])
+            r = c.post(f"{S}/wipo/edit/", {"kind": "PARTY", "id": p.id, "field": "birth_place", "value": "Kabwe"})
+            self.assertEqual((r.status_code, r.data["status"], r.data["written"]), (201, "DONE", True), r.data)
+            w.assert_called_once()
+            self.assertEqual(WipoParty.objects.get(pk=p.pk).birth_place, "Kabwe")
+            # an open correction can be applied straight into WIPO Connect
+            w.return_value = "Ndola"
+            open_c = WipoCorrection.objects.get(status="OPEN")
+            r = c.post(f"{S}/wipo/corrections/{open_c.id}/apply/")
+            self.assertEqual((r.data["status"], r.data["written"]), ("DONE", True), r.data)
+            self.assertEqual(WipoParty.objects.get(pk=p.pk).birth_place, "Ndola")
+            # a field the portal cannot write stays a correction
+            r = c.post(f"{S}/wipo/edit/", {"kind": "PARTY", "id": p.id, "field": "address", "value": "Plot 1"})
+            self.assertEqual(r.data["status"], "OPEN")
