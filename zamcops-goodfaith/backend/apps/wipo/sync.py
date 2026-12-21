@@ -314,7 +314,7 @@ def sync_members(src: Source) -> tuple[int, int]:
         names_by_party[w.party_id].append(w)
 
     existing = {p.party_id: p for p in WipoParty.objects.all()}
-    keep, new, changed = set(), [], []
+    keep, new = set(), []
     fields = ["party_type", "main_id", "status", "sex", "birth_date", "death_date", "birth_place", "society", "affiliation_start",
               "affiliation_end", "ipi_base", "addresses", "contacts", "identifiers", "affiliations", "search_text", "sort_name"]
     for pid, r in parties.items():
@@ -330,14 +330,10 @@ def sync_members(src: Source) -> tuple[int, int]:
                     search_text=" ".join([i["value"] for i in idents[pid]] + [c["value"] for c in conts[pid]]).upper())
         keep.add(pid)
         p = existing.get(pid)
-        if p is None:
+        if p is None or any(getattr(p, k) != v for k, v in vals.items()):
             new.append(WipoParty(party_id=pid, **vals))
-        elif any(getattr(p, k) != v for k, v in vals.items()):
-            for k, v in vals.items():
-                setattr(p, k, v)
-            changed.append(p)
-    WipoParty.objects.bulk_create(new, batch_size=1000)
-    WipoParty.objects.bulk_update(changed, fields, batch_size=1000)
+    # one INSERT … ON CONFLICT per batch: bulk_update builds a CASE per row and crawls at this size
+    WipoParty.objects.bulk_create(new, batch_size=1000, update_conflicts=True, unique_fields=["party_id"], update_fields=fields)
     # a party that is no longer a member goes, unless an officer has recorded corrections for it
     WipoParty.objects.exclude(party_id__in=keep).filter(corrections__isnull=True).delete()
 
@@ -368,7 +364,7 @@ def sync_members(src: Source) -> tuple[int, int]:
             wdates[int(r["fk_work"])].append({"type": _s(r["code"]).replace("_", " "), "date": str(d)})
 
     wexisting = {w.work_id: w for w in WipoWork.objects.all()}
-    wnew, wchanged = [], []
+    wnew = []
     wfields = ["main_id", "title", "other_titles", "identifiers", "dates", "search_text", "iswc", "status", "registration_date"]
     for wid, r in works.items():
         ts = titles.get(wid, [])
@@ -377,15 +373,12 @@ def sync_members(src: Source) -> tuple[int, int]:
                     search_text=" ".join(ts[1:] + [i["value"] for i in widents.get(wid, [])]).upper(),
                     status=wstatus.get(int(r["fk_status"]), "") if r.get("fk_status") else "", registration_date=_date(r.get("registration_date")))
         w = wexisting.get(wid)
-        if w is None:
+        if w is None or any(getattr(w, k) != v for k, v in vals.items()):
             wnew.append(WipoWork(work_id=wid, **vals))
-        elif any(getattr(w, k) != v for k, v in vals.items()):
-            for k, v in vals.items():
-                setattr(w, k, v)
-            wchanged.append(w)
-    WipoWork.objects.bulk_create(wnew, batch_size=1000)
-    WipoWork.objects.bulk_update(wchanged, wfields, batch_size=1000)
-    WipoWork.objects.exclude(work_id__in=works).filter(corrections__isnull=True).delete()
+    WipoWork.objects.bulk_create(wnew, batch_size=1000, update_conflicts=True, unique_fields=["work_id"], update_fields=wfields)
+    gone = set(wexisting) - set(works)
+    for part in _chunks(sorted(gone)):
+        WipoWork.objects.filter(work_id__in=part, corrections__isnull=True).delete()
 
     rtypes = {}
     try:
@@ -395,9 +388,10 @@ def sync_members(src: Source) -> tuple[int, int]:
                 rtypes[int(r[key])] = _first(r.get("code"), r.get("acronym"), r.get("name"), r.get("description"))
     except Exception:
         rtypes = {}
-    pk_of = dict(WipoWork.objects.filter(work_id__in=works).values_list("work_id", "id"))
+    pk_of = {k: v for k, v in WipoWork.objects.values_list("work_id", "id") if k in works}
     nm = {w.name_id: w for w in WipoName.objects.all().only("name_id", "party_id", "name", "first_name", "main_id")}
-    WipoShare.objects.filter(work_id__in=pk_of.values()).delete()
+    for part in _chunks(sorted(pk_of.values())):
+        WipoShare.objects.filter(work_id__in=part).delete()
     shares, seen = [], set()
     for r in _rows_in(src, SHARES_SQL, works):
         wid = int(r["fk_work"])
