@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useStaff } from "@/lib/staff";
 import { Loading } from "./ui";
 import { useScrolled } from "./useScrolled";
-import { IconBooks, IconCard, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconUser, IconScale, IconSwap } from "./icons";
+import { IconBooks, IconCard, IconCoin, IconFile, IconLink, IconHash, IconHome, IconMore, IconNote, IconOut, IconUser, IconScale, IconSwap } from "./icons";
 
 const NAV = [
   { href: "/staff", label: "Overview", icon: IconHome, area: null },
@@ -20,6 +20,7 @@ const NAV = [
   { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments" },
   { href: "/staff/royalties", label: "Royalties", icon: IconCoin, area: "royalties" },
   { href: "/staff/estates", label: "Estates", icon: IconFile, area: "estates" },
+  { href: "/staff/wipo", label: "WIPO Connect", icon: IconLink, area: "wipo" },
   { href: "/staff/users", label: "Users", icon: IconUser, area: "users" },
   { href: "/staff/audit", label: "Audit log", icon: IconFile, area: "audit" },
   { href: "/staff/signatures", label: "Signatures", icon: IconFile, area: "signatures" },

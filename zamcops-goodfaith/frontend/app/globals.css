@@ -869,3 +869,4 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .decision p { margin: 4px 0; white-space: pre-wrap; }
 .ipi-card { display: grid; gap: 4px; }
 .ipi-card b { font-size: 22px; letter-spacing: .04em; }
+.stmt-row .err { color: var(--red); }

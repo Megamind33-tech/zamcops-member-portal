@@ -73,7 +73,7 @@ class AccessTests(TestCase):
     def test_me_lists_roles_and_areas(self):
         d = cl(officer("FINANCE_OFFICER")).get(f"{S}/me/").data
         self.assertEqual([r["code"] for r in d["roles"]], ["FINANCE_OFFICER"])
-        self.assertEqual({k for k, v in d["areas"].items() if v}, {"payments", "royalties", "estates"})
+        self.assertEqual({k for k, v in d["areas"].items() if v}, {"payments", "royalties", "estates", "wipo", "wipo_claims"})
 
 
 class ApplicationTests(TestCase):

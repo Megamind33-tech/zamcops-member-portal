@@ -7,12 +7,14 @@
 #    compose file only persists /app/media, but private files are written to /app/private_media,
 #    so without this they would be lost every time the container is recreated.
 # 3. Keep the Celery worker small on a shared machine.
+# 4. Share the host's MySQL socket so the portal can READ WIPO Connect (see deploy/wipo-link.sh).
 services:
   backend:
     ports: !override
       - "127.0.0.1:8100:8000"
     volumes:
       - private_data:/app/private_media
+      - /run/mysqld:/run/mysqld
   celery:
     command: celery -A config worker -l info --concurrency=2
     volumes:

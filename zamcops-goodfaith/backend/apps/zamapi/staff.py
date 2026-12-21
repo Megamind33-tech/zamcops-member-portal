@@ -86,7 +86,8 @@ def staff_me(request):
                      "two_factor": u.is_2fa_enabled,
                      "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
                                "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u), "users": bool(u.is_superuser),
-                               "disputes": _can(u, REPERTOIRE, PUBLISHER), "transfers": _can(u, PUBLISHER), "estates": _can(u, MEMBERSHIP, PUBLISHER, FINANCE)}})
+                               "disputes": _can(u, REPERTOIRE, PUBLISHER), "transfers": _can(u, PUBLISHER), "estates": _can(u, MEMBERSHIP, PUBLISHER, FINANCE),
+                               "wipo": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE), "wipo_names": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE), "wipo_claims": _can(u, FINANCE)}})
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)

@@ -6,6 +6,7 @@ from . import extra_views as x
 from . import staff as st
 from . import users as us
 from . import views as v
+from . import wipo as wp
 
 urlpatterns = [
     path("tariffs/", v.tariffs),
@@ -139,4 +140,12 @@ urlpatterns = [
     path("staff/files/recording/<int:pk>/", v.staff_recording),
     path("staff/files/artwork/<int:pk>/", v.staff_artwork),
     path("staff/files/album-receipt/<int:pk>/", v.staff_album_receipt),
+    path("me/statements/", wp.my_statements),
+    path("me/statements/distributions/<int:pk>/received/", wp.my_distribution_received),
+    path("me/statements/<int:pk>/<str:action>/", wp.my_statement_action),
+    path("staff/wipo/", wp.staff_wipo),
+    path("staff/wipo/names/", wp.staff_wipo_names),
+    path("staff/wipo/names/<int:pk>/<str:action>/", wp.staff_wipo_name_action),
+    path("staff/wipo/claims/", wp.staff_wipo_claims),
+    path("staff/wipo/claims/<int:pk>/<str:action>/", wp.staff_wipo_claim_action),
 ]
