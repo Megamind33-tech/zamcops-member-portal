@@ -560,3 +560,13 @@ textarea.input { min-height: 96px; }
 .phone .btn[disabled] { opacity: 1; background: #12261b; color: #6f8a7b; }
 .phone details summary { color: #8fe0b4; }
 .phone .btn.danger { background: transparent; color: #f0968c; border: 1px solid #5e2a25; }
+.st-card.wk { display: grid; grid-template-columns: 96px 1fr; gap: 18px; align-items: center; }
+.st-card.wk .fig.mn { font-size: clamp(22px, 5vw, 34px); margin: 8px 0 0; }
+.st-card .btn { background: #06140d; color: #e6f2ea; }
+.wk-cover { width: 96px; }
+.phone .stepper li.now { border-color: #2fa66a; } .phone .stepper b { color: #7fe0ab; } .phone .stepper li.done { border-color: #2fa66a; }
+.phone .stepper { margin-top: 22px; }
+.phone .person { border-top-color: #ffffff14; }
+.phone .upload-drop { background: #0e2218; border-color: #ffffff2a; }
+.phone .upload-drop.ok { background: #0f2a1c; border-color: #2fa66a; }
+@media (max-width: 860px) { .actionbar { background: color-mix(in srgb, #06140d 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } }

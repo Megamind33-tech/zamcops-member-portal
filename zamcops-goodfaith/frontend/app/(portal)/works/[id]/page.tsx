@@ -312,23 +312,30 @@ function Body({ id }: { id: string }) {
     try { const r = await upload<WorkDetail>(`/works/${id}/artwork/`, fd); bustCover(w!.id); setW(r); } catch (x) { say("red", x instanceof Error ? x.message : "Upload failed."); }
   }
   const head = (
-    <div className="row" style={{ gap: 16, marginBottom: 18, alignItems: "center" }}>
-      <div style={{ width: 96 }}><Cover workId={w.id} title={w.title} has={w.has_artwork} /></div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="eyebrow">{w.reference}</div>
-        <h1 style={{ fontSize: "clamp(24px,4vw,34px)", margin: "2px 0", lineHeight: 1.1 }}>{w.title}</h1>
-        <div className="row" style={{ gap: 8 }}><Badge status={w.status} label={w.status_label} />{w.status === "APPROVED" && <button type="button" className="btn small copper" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => say("red", e.message))}>Download clearance letter</button>}{w.editable && !w.album && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}</div>
+    <div className="st-card wk">
+      <div className="wk-cover"><Cover workId={w.id} title={w.title} has={w.has_artwork} /></div>
+      <div style={{ minWidth: 0 }}>
+        <div className="row"><b className="num">{w.reference}</b></div>
+        <div className="fig mn">{w.title}</div>
+        <div className="pf-tools" style={{ marginTop: 10 }}>
+          <Badge status={w.status} label={w.status_label} />
+          {w.status === "APPROVED" && <button type="button" className="btn small" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => say("red", e.message))}>Download clearance letter</button>}
+          {w.editable && !w.album && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}
+        </div>
       </div>
     </div>
   );
 
   if (!w.editable) {
     return (
-      <>
+      <div className="phones" data-theme="dark">
+        <section className="phone">
         {head}
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         {w.status === "SUBMITTED" && <Alert>ZAMCOPS is reviewing this work. {w.contributions.some((c) => c.is_member && c.party_id !== w.me_party_id && c.confirmation === "PENDING") && "Some co-writers have not confirmed their credit yet."}</Alert>}
         {w.duplicate_flag && <Alert>This title looks similar to another registered work. ZAMCOPS will check before approving.</Alert>}
+        </section>
+        <section className="phone">
         <section className="card" style={{ marginBottom: 14 }}>
           <h2>Writers and shares</h2>
           {w.contributions.map((c) => <Person key={c.id} c={c} mine={c.party_id === w.me_party_id} editable={false} onRemove={() => {}} />)}
@@ -348,31 +355,36 @@ function Body({ id }: { id: string }) {
             <p className="muted small">ZAMCOPS never invents an ISWC. A number appears only when you enter an existing one or it has been officially assigned.</p>
           </section>
         )}
-      </>
+        </section>
+      </div>
     );
   }
 
   const steps = ["The work", "Co-writers", "Cover & receipt", "Submit"];
   return (
-    <>
-      {head}
-      <ol className="stepper" aria-label="Progress">
-        {steps.map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}><b>{i + 1}</b><span>{t}</span></li>)}
-      </ol>
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {w.status === "REJECTED" && <Alert kind="red"><b>Changes needed.</b> {w.rejection_reason || "ZAMCOPS asked for changes."} Fix and submit again.</Alert>}
-      {w.duplicate_flag && <Alert>This title looks similar to another registered work. ZAMCOPS will check before approving.</Alert>}
+    <div className="phones" data-theme="dark">
+      <section className="phone">
+        {head}
+        <ol className="stepper" aria-label="Progress">
+          {steps.map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}><b>{i + 1}</b><span>{t}</span></li>)}
+        </ol>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        {w.status === "REJECTED" && <Alert kind="red"><b>Changes needed.</b> {w.rejection_reason || "ZAMCOPS asked for changes."} Fix and submit again.</Alert>}
+        {w.duplicate_flag && <Alert>This title looks similar to another registered work. ZAMCOPS will check before approving.</Alert>}
+      </section>
 
-      {step === 2 && <CoWriters w={w} setW={setW} say={say} />}
-      {step === 3 && <Receipt w={w} setW={setW} say={say} />}
-      {step === 4 && <Review w={w} ok={{ shares, receipt: w.studio_receipt, people: w.contributions.length > 0 }} />}
+      <section className="phone">
+        {step === 2 && <CoWriters w={w} setW={setW} say={say} />}
+        {step === 3 && <Receipt w={w} setW={setW} say={say} />}
+        {step === 4 && <Review w={w} ok={{ shares, receipt: w.studio_receipt, people: w.contributions.length > 0 }} />}
 
-      <div className="actionbar">
-        <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
-        {step < 4 ? <button className="btn copper" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : "Submit work"}</button>}
-      </div>
-      <div className="actionspace" style={{ height: 70 }} aria-hidden />
-    </>
+        <div className="actionbar">
+          <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
+          {step < 4 ? <button className="btn copper" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : "Submit work"}</button>}
+        </div>
+        <div className="actionspace" style={{ height: 70 }} aria-hidden />
+      </section>
+    </div>
   );
 }
 
