@@ -870,3 +870,4 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .ipi-card { display: grid; gap: 4px; }
 .ipi-card b { font-size: 22px; letter-spacing: .04em; }
 .stmt-row .err { color: var(--red); }
+.linklike { background: none; border: 0; padding: 0; color: var(--copper); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; text-align: left; }

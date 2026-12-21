@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.memberships.models import Member
 from apps.zcore.identifiers import clean_ipi
 
-from .models import StatementLine, SyncRun, WipoDistribution, WipoName
+from .models import StatementLine, SyncRun, WipoDistribution, WipoName, WipoParty, WipoShare, WipoWork
 from .source import Source
 
 NOT_DELETED = "COALESCE({t}.deleted, 0) = 0"
@@ -184,6 +184,217 @@ def suggest_matches() -> int:
     return len(changed)
 
 
+# ------------------------------------------------------------------ members and their works
+# A member is a party with an affiliation to ZAMCOPS (society code 133 in WIPO Connect's cmo table) that has not ended.
+CMO_SQL = "SELECT * FROM cmo"
+AFFILIATIONS_SQL = "SELECT fk_interested_party, fk_cmo, start_date, end_date FROM affiliation WHERE fk_cmo IN ({ids})"
+PARTIES_SQL = "SELECT * FROM interested_party WHERE id_interested_party IN ({ids})"
+PARTY_STATUS_SQL = "SELECT id_interested_party_status, code FROM interested_party_status"
+ADDRESSES_SQL = (
+    "SELECT ipa.fk_interested_party, a.address_type, a.line_1, a.line_2, a.line_3, a.city, a.province, a.postcode "
+    "FROM interested_party_address ipa JOIN address a ON a.id_address = ipa.fk_address WHERE ipa.fk_interested_party IN ({ids})"
+)
+CONTACTS_SQL = (
+    "SELECT ipc.fk_interested_party, c.contact_type, c.value, c.phone_number, c.email, c.contact_name "
+    "FROM interested_party_contact ipc JOIN contact c ON c.id_contact = ipc.fk_contact WHERE ipc.fk_interested_party IN ({ids})"
+)
+PARTY_IDS_SQL = (
+    "SELECT pi.fk_interested_party, i.code, pi.value FROM interested_party_identifier pi "
+    "JOIN identifier i ON i.id_identifier = pi.fk_identifier WHERE pi.fk_interested_party IN ({ids})"
+)
+MEMBER_WORKS_SQL = (
+    "SELECT DISTINCT ov.fk_work FROM ownership_view ov JOIN ownership_view_name ovn ON ovn.fk_ownership_view = ov.id_ownership_view "
+    "WHERE ovn.fk_name IN ({ids})"
+)
+WORKS_SQL = "SELECT * FROM work WHERE id_work IN ({ids})"
+WORK_STATUS_SQL = "SELECT id_work_status, code FROM work_status"
+SHARES_SQL = (
+    "SELECT ov.fk_work, ovn.fk_name, r.code AS role, ovn.is_publisher, ovns.fk_right_type, ovns.share_value "
+    "FROM ownership_view ov JOIN ownership_view_name ovn ON ovn.fk_ownership_view = ov.id_ownership_view "
+    "LEFT JOIN ownership_view_name_share ovns ON ovns.fk_ownership_view_name = ovn.id_ownership_view_name "
+    "LEFT JOIN role r ON r.id_role = ovn.fk_role WHERE ov.fk_work IN ({ids})"
+)
+RIGHT_TYPES_SQL = "SELECT * FROM right_type"
+ALL_TITLES_SQL = "SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, fk_type, id_title"
+
+
+def _bool(v) -> bool:
+    if isinstance(v, (bytes, bytearray)):
+        return any(v)
+    return bool(v)
+
+
+def _ids(xs) -> str:
+    return ",".join(str(int(i)) for i in xs)
+
+
+def _rows_in(src: Source, sql: str, ids) -> list[dict]:
+    out = []
+    for part in _chunks(ids):
+        out.extend(src.rows(sql.format(ids=_ids(part))))
+    return out
+
+
+def society_ids(src: Source) -> list[int]:
+    """The cmo rows for ZAMCOPS: pinned ids (WIPO_SOCIETY_IDS) or, by default, the society whose code is WIPO_SOCIETY_CODE (133)."""
+    pinned = list(getattr(settings, "WIPO_SOCIETY_IDS", []) or [])
+    if pinned:
+        return [int(i) for i in pinned]
+    want = str(getattr(settings, "WIPO_SOCIETY_CODE", "133")).strip().lstrip("0")
+    hits = []
+    for r in src.rows(CMO_SQL):
+        codes = {_s(r.get(k)).lstrip("0") for k in ("code", "ipd_code") if _s(r.get(k))}
+        if want in codes:
+            hits.append(int(r["id_cmo"]))
+    return hits
+
+
+def _first(*vals) -> str:
+    for v in vals:
+        if _s(v):
+            return _s(v)
+    return ""
+
+
+def sync_members(src: Source) -> tuple[int, int]:
+    """Copy ZAMCOPS members, their details, the works they hold shares in and every share on those works."""
+    from datetime import date
+
+    cmos = society_ids(src)
+    if not cmos:
+        raise ValueError("WIPO Connect has no society with code %s; set WIPO_SOCIETY_CODE or WIPO_SOCIETY_IDS." % getattr(settings, "WIPO_SOCIETY_CODE", "133"))
+    today = date.today()
+    aff = {}
+    for r in src.rows(AFFILIATIONS_SQL.format(ids=_ids(cmos))):
+        end = _date(r["end_date"])
+        if end and end < today:
+            continue
+        pid = int(r["fk_interested_party"])
+        start = _date(r["start_date"])
+        cur = aff.get(pid)
+        if cur is None or (start and (cur[0] is None or start < cur[0])):
+            aff[pid] = (start, end, int(r["fk_cmo"]))
+    statuses = {int(r["id_interested_party_status"]): _s(r["code"]) for r in src.rows(PARTY_STATUS_SQL)}
+    cmo_names = {}
+    for r in src.rows(CMO_SQL):
+        if int(r["id_cmo"]) in cmos:
+            cmo_names[int(r["id_cmo"])] = _first(r.get("acronym"), r.get("code"), r.get("name"))
+    parties = {}
+    for r in _rows_in(src, PARTIES_SQL, aff):
+        if _bool(r.get("deleted")) or _bool(r.get("dummy")):
+            continue
+        parties[int(r["id_interested_party"])] = r
+    pids = list(parties)
+    addrs, conts, idents = defaultdict(list), defaultdict(list), defaultdict(list)
+    for r in _rows_in(src, ADDRESSES_SQL, pids):
+        lines = [_s(r[k]) for k in ("line_1", "line_2", "line_3", "city", "province", "postcode") if _s(r[k])]
+        if lines:
+            addrs[int(r["fk_interested_party"])].append({"type": _s(r["address_type"]), "text": ", ".join(lines)})
+    for r in _rows_in(src, CONTACTS_SQL, pids):
+        val = _first(r.get("value"), r.get("phone_number"), r.get("email"))
+        if val:
+            conts[int(r["fk_interested_party"])].append({"type": _s(r["contact_type"]), "value": val, "name": _s(r.get("contact_name"))})
+    for r in _rows_in(src, PARTY_IDS_SQL, pids):
+        if _s(r["value"]):
+            idents[int(r["fk_interested_party"])].append({"type": _s(r["code"]), "value": _s(r["value"])})
+
+    names_by_party = defaultdict(list)
+    for w in WipoName.objects.filter(party_id__in=pids).order_by("id"):
+        names_by_party[w.party_id].append(w)
+
+    existing = {p.party_id: p for p in WipoParty.objects.all()}
+    keep, new, changed = set(), [], []
+    fields = ["party_type", "main_id", "status", "sex", "birth_date", "death_date", "birth_place", "society", "affiliation_start",
+              "affiliation_end", "ipi_base", "addresses", "contacts", "identifiers", "sort_name"]
+    for pid, r in parties.items():
+        ns = names_by_party.get(pid, [])
+        main = ns[0] if ns else None
+        sort = " ".join(x for x in [main.name, main.first_name] if x).strip() if main else ""
+        start, end, cmo = aff[pid]
+        ipbn = next((i["value"] for i in idents[pid] if i["type"] == "IPBN"), "")
+        vals = dict(party_type=_s(r.get("type"))[:1], main_id=_s(r.get("main_id"))[:40], status=statuses.get(int(r["fk_status"]), "") if r.get("fk_status") else "",
+                    sex=_s(r.get("sex"))[:10], birth_date=_date(r.get("birth_date")), death_date=_date(r.get("death_date")),
+                    birth_place=_s(r.get("birth_place"))[:255], society=cmo_names.get(cmo, "")[:60], affiliation_start=start, affiliation_end=end,
+                    ipi_base=ipbn[:20], addresses=addrs[pid], contacts=conts[pid], identifiers=idents[pid], sort_name=sort[:255])
+        keep.add(pid)
+        p = existing.get(pid)
+        if p is None:
+            new.append(WipoParty(party_id=pid, **vals))
+        elif any(getattr(p, k) != v for k, v in vals.items()):
+            for k, v in vals.items():
+                setattr(p, k, v)
+            changed.append(p)
+    WipoParty.objects.bulk_create(new, batch_size=1000)
+    WipoParty.objects.bulk_update(changed, fields, batch_size=1000)
+    # a party that is no longer a member goes, unless an officer has recorded corrections for it
+    WipoParty.objects.exclude(party_id__in=keep).filter(corrections__isnull=True).delete()
+
+    member_names = list(WipoName.objects.filter(party_id__in=keep).values_list("name_id", flat=True))
+    work_ids = sorted({int(r["fk_work"]) for r in _rows_in(src, MEMBER_WORKS_SQL, member_names) if r["fk_work"] is not None})
+    wstatus = {int(r["id_work_status"]): _s(r["code"]) for r in src.rows(WORK_STATUS_SQL)}
+    works = {}
+    for r in _rows_in(src, WORKS_SQL, work_ids):
+        if _bool(r.get("deleted")) or _bool(r.get("dummy")):
+            continue
+        works[int(r["id_work"])] = r
+    titles = defaultdict(list)
+    for r in _rows_in(src, ALL_TITLES_SQL, works):
+        t = _s(r["description"])
+        if t and t not in titles[int(r["fk_work"])]:
+            titles[int(r["fk_work"])].append(t)
+    iswcs = {}
+    for r in _rows_in(src, ISWC_SQL, works):
+        iswcs.setdefault(int(r["fk_work"]), _s(r["value"])[:15])
+
+    wexisting = {w.work_id: w for w in WipoWork.objects.all()}
+    wnew, wchanged = [], []
+    wfields = ["main_id", "title", "other_titles", "iswc", "status", "registration_date"]
+    for wid, r in works.items():
+        ts = titles.get(wid, [])
+        vals = dict(main_id=_s(r.get("main_id"))[:40], title=(ts[0] if ts else "")[:255], other_titles=ts[1:], iswc=iswcs.get(wid, ""),
+                    status=wstatus.get(int(r["fk_status"]), "") if r.get("fk_status") else "", registration_date=_date(r.get("registration_date")))
+        w = wexisting.get(wid)
+        if w is None:
+            wnew.append(WipoWork(work_id=wid, **vals))
+        elif any(getattr(w, k) != v for k, v in vals.items()):
+            for k, v in vals.items():
+                setattr(w, k, v)
+            wchanged.append(w)
+    WipoWork.objects.bulk_create(wnew, batch_size=1000)
+    WipoWork.objects.bulk_update(wchanged, wfields, batch_size=1000)
+    WipoWork.objects.exclude(work_id__in=works).filter(corrections__isnull=True).delete()
+
+    rtypes = {}
+    try:
+        for r in src.rows(RIGHT_TYPES_SQL):
+            key = next((k for k in r if k.startswith("id_")), None)
+            if key:
+                rtypes[int(r[key])] = _first(r.get("code"), r.get("acronym"), r.get("name"), r.get("description"))
+    except Exception:
+        rtypes = {}
+    pk_of = dict(WipoWork.objects.filter(work_id__in=works).values_list("work_id", "id"))
+    nm = {w.name_id: w for w in WipoName.objects.all().only("name_id", "party_id", "name", "first_name")}
+    WipoShare.objects.filter(work_id__in=pk_of.values()).delete()
+    shares, seen = [], set()
+    for r in _rows_in(src, SHARES_SQL, works):
+        wid = int(r["fk_work"])
+        if wid not in pk_of or r["fk_name"] is None:
+            continue
+        n = nm.get(int(r["fk_name"]))
+        rt = r.get("fk_right_type")
+        key = (wid, int(r["fk_name"]), _s(r["role"]), rt)
+        if key in seen:
+            continue
+        seen.add(key)
+        sv = r.get("share_value")
+        shares.append(WipoShare(work_id=pk_of[wid], name_id=int(r["fk_name"]), party_id=n.party_id if n else None, holder=(n.full_name if n else "")[:255],
+                                role=_s(r["role"])[:10], is_publisher=_bool(r.get("is_publisher")),
+                                right_type=(rtypes.get(int(rt), str(rt)) if rt is not None else "")[:30],
+                                share=Decimal(str(sv)).quantize(Decimal("0.0001")) if sv is not None else None))
+    WipoShare.objects.bulk_create(shares, batch_size=2000)
+    return len(keep), len(works)
+
+
 def run(src: Source, actor=None) -> SyncRun:
     run_ = SyncRun.objects.create(started_by=actor if getattr(actor, "pk", None) else None)
     try:
@@ -193,6 +404,8 @@ def run(src: Source, actor=None) -> SyncRun:
             run_.distributions = len(dists)
             run_.lines = sync_lines(src, dists)
             run_.suggested = suggest_matches()
+        with transaction.atomic():
+            run_.members, run_.works = sync_members(src)
         run_.ok = True
     except Exception as e:
         run_.error = f"{e.__class__.__name__}: {e}"[:2000]

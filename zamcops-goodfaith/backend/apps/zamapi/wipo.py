@@ -12,7 +12,7 @@ from apps.wipo import sync
 from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName
 from apps.wipo.source import SourceError, configured, open_source
 
-from .permissions import IsActiveMember
+from .permissions import IsActiveMember, has_staff_role
 from .staff import FINANCE, MEMBERSHIP, PUBLISHER, REPERTOIRE, _page, staff_only
 from .views import _member, bad
 
@@ -85,7 +85,7 @@ def _run(r: SyncRun | None):
     if not r:
         return None
     return {"started_at": r.started_at, "finished_at": r.finished_at, "ok": r.ok, "names": r.names, "distributions": r.distributions,
-            "lines": r.lines, "suggested": r.suggested, "error": r.error}
+            "lines": r.lines, "suggested": r.suggested, "members": r.members, "works": r.works, "error": r.error}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
@@ -232,3 +232,137 @@ def staff_wipo_statement(request, pk):
     for g in out:
         g["total"] = _k(g["total"])
     return Response({"holder": _name(w), "distributions": out})
+
+
+# ------------------------------------------------------------------ staff: WIPO Connect members, their works, corrections
+def _party_row(p):
+    names = getattr(p, "_names", None)
+    if names is None:
+        names = list(WipoName.objects.filter(party_id=p.party_id).select_related("member").order_by("id"))
+    linked = next((n.member for n in names if n.match == WipoName.Match.CONFIRMED and n.member_id), None)
+    return {"id": p.id, "party_id": p.party_id, "main_id": p.main_id, "name": p.sort_name or (names[0].full_name if names else f"Party {p.party_id}"),
+            "type": "Company" if p.party_type == "L" else "Person", "ipi": next((n.ipi for n in names if n.ipi), ""),
+            "society": p.society, "affiliation_start": p.affiliation_start, "status": p.status, "deceased": bool(p.death_date),
+            "works": getattr(p, "_works", None), "open_corrections": getattr(p, "_open", None),
+            "member": {"id": linked.id, "name": linked.legal_name, "number": linked.member_number} if linked else None}
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_members(request):
+    from apps.wipo.models import WipoCorrection, WipoParty, WipoShare
+
+    qs = WipoParty.objects.all()
+    t = request.query_params.get("type", "")
+    if t in ("N", "L"):
+        qs = qs.filter(party_type=t)
+    if request.query_params.get("deceased") == "yes":
+        qs = qs.filter(death_date__isnull=False)
+    if request.query_params.get("corrections") == "open":
+        qs = qs.filter(corrections__status=WipoCorrection.Status.OPEN).distinct()
+    if q := request.query_params.get("q", "").strip():
+        pids = WipoName.objects.filter(Q(name__icontains=q) | Q(first_name__icontains=q) | Q(ipi=q.replace(" ", ""))).values("party_id")
+        qs = qs.filter(Q(party_id__in=pids) | Q(sort_name__icontains=q) | Q(main_id__iexact=q) | Q(ipi_base__iexact=q))
+    qs = qs.order_by("sort_name", "party_id")
+    page = max(int(request.query_params.get("page", 1) or 1), 1)
+    total = qs.count()
+    chunk = list(qs[(page - 1) * 30: page * 30])
+    pids = [p.party_id for p in chunk]
+    names = {}
+    for n in WipoName.objects.filter(party_id__in=pids).select_related("member").order_by("id"):
+        names.setdefault(n.party_id, []).append(n)
+    works = dict(WipoShare.objects.filter(party_id__in=pids).values("party_id").annotate(n=Count("work", distinct=True)).values_list("party_id", "n"))
+    opens = dict(WipoCorrection.objects.filter(party__in=chunk, status=WipoCorrection.Status.OPEN).values("party").annotate(n=Count("id")).values_list("party", "n"))
+    for p in chunk:
+        p._names, p._works, p._open = names.get(p.party_id, []), works.get(p.party_id, 0), opens.get(p.id, 0)
+    return Response({"total": total, "page": page, "pages": max((total + 29) // 30, 1), "results": [_party_row(p) for p in chunk],
+                     "counts": {"members": WipoParty.objects.count(), "persons": WipoParty.objects.filter(party_type="N").count(),
+                                "companies": WipoParty.objects.filter(party_type="L").count(), "deceased": WipoParty.objects.filter(death_date__isnull=False).count(),
+                                "open_corrections": WipoCorrection.objects.filter(status=WipoCorrection.Status.OPEN).count()}})
+
+
+def _correction(c):
+    from apps.wipo.services import PARTY_FIELDS, WORK_FIELDS
+
+    fields = PARTY_FIELDS if c.kind == "PARTY" else WORK_FIELDS
+    who = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
+    return {"id": c.id, "kind": c.kind, "field": c.field, "field_label": fields.get(c.field, c.field), "current_value": c.current_value,
+            "proposed_value": c.proposed_value, "reason": c.reason, "status": c.status, "status_label": c.get_status_display(),
+            "raised_by": who(c.raised_by), "raised_at": c.raised_at, "closed_by": who(c.closed_by), "closed_at": c.closed_at, "close_note": c.close_note,
+            "party": {"id": c.party.id, "name": c.party.sort_name, "main_id": c.party.main_id} if c.party_id else None,
+            "work": {"id": c.work.id, "title": c.work.title, "main_id": c.work.main_id, "iswc": c.work.iswc} if c.work_id else None}
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_member(request, pk):
+    from apps.wipo.models import WipoParty, WipoShare
+    from apps.wipo.services import PARTY_FIELDS
+
+    p = get_object_or_404(WipoParty, pk=pk)
+    names = list(WipoName.objects.filter(party_id=p.party_id).select_related("member").order_by("id"))
+    shares = WipoShare.objects.filter(party_id=p.party_id).select_related("work").order_by("work__title", "work_id")
+    works = OrderedDict()
+    for s in shares:
+        w = works.setdefault(s.work_id, {"id": s.work.id, "work_id": s.work.work_id, "main_id": s.work.main_id, "title": s.work.title, "iswc": s.work.iswc,
+                                         "status": s.work.status, "roles": [], "shares": []})
+        if s.role and s.role not in w["roles"]:
+            w["roles"].append(s.role)
+        if s.share is not None:
+            w["shares"].append({"right_type": s.right_type, "share": f"{s.share:.2f}"})
+    stmt = StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(n=Count("id"), t=Sum("amount"))
+    return Response({
+        **_party_row(p), "names": [{"id": n.id, "name_id": n.name_id, "full_name": n.full_name, "ipi": n.ipi, "match": n.match, "match_label": n.get_match_display()} for n in names],
+        "sex": p.sex, "birth_date": p.birth_date, "death_date": p.death_date, "birth_place": p.birth_place, "affiliation_end": p.affiliation_end,
+        "ipi_base": p.ipi_base, "addresses": p.addresses, "contacts": p.contacts, "identifiers": p.identifiers, "synced_at": p.synced_at,
+        "works_list": list(works.values()), "statement": {"lines": stmt["n"], "total": _k(stmt["t"] or 0), "name_id": names[0].id if names else None},
+        "corrections": [_correction(c) for c in p.corrections.select_related("raised_by", "closed_by", "party", "work")],
+        "fields": [{"code": k, "label": v} for k, v in PARTY_FIELDS.items()],
+    })
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_work(request, pk):
+    from apps.wipo.models import WipoParty, WipoWork
+    from apps.wipo.services import WORK_FIELDS
+
+    w = get_object_or_404(WipoWork, pk=pk)
+    members = dict(WipoParty.objects.filter(party_id__in=w.shares.values("party_id")).values_list("party_id", "id"))
+    return Response({"id": w.id, "work_id": w.work_id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc,
+                     "status": w.status, "registration_date": w.registration_date, "synced_at": w.synced_at,
+                     "shares": [{"holder": s.holder, "name_id": s.name_id, "role": s.role, "is_publisher": s.is_publisher, "right_type": s.right_type,
+                                 "share": f"{s.share:.2f}" if s.share is not None else None, "member_id": members.get(s.party_id)} for s in w.shares.all()],
+                     "corrections": [_correction(c) for c in w.corrections.select_related("raised_by", "closed_by", "party", "work")],
+                     "fields": [{"code": k, "label": v} for k, v in WORK_FIELDS.items()]})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_corrections(request):
+    from apps.wipo.models import WipoCorrection, WipoParty, WipoWork
+
+    if request.method == "POST":
+        if not has_staff_role(request.user, MEMBERSHIP, PUBLISHER, REPERTOIRE):
+            return bad("Only membership, publisher and repertoire officers record corrections.", 403)
+        kind = request.data.get("kind")
+        if kind == "PARTY":
+            obj = get_object_or_404(WipoParty, pk=request.data.get("id"))
+        elif kind == "WORK":
+            obj = get_object_or_404(WipoWork, pk=request.data.get("id"))
+        else:
+            return bad("Say whether this corrects a member or a work.")
+        r = _guard(lambda: ws.raise_correction(request.user, kind, obj, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
+        return r if isinstance(r, Response) else Response(_correction(r), status=201)
+    qs = WipoCorrection.objects.select_related("raised_by", "closed_by", "party", "work")
+    st = request.query_params.get("status", "OPEN")
+    if st != "ALL":
+        qs = qs.filter(status=st)
+    return _page(request, qs.order_by("raised_at" if st == "OPEN" else "-raised_at"), _correction)
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+def staff_wipo_correction_action(request, pk, action):
+    from apps.wipo.models import WipoCorrection
+
+    c = get_object_or_404(WipoCorrection, pk=pk)
+    if action not in ("done", "reject"):
+        return bad("Unknown action.", 404)
+    r = _guard(lambda: ws.close_correction(c, request.user, action == "done", request.data.get("note", ""), request))
+    return r if isinstance(r, Response) else Response(_correction(r))

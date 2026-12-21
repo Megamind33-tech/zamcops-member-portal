@@ -115,3 +115,72 @@ def decide(c: StatementClaim, actor, accept: bool, note: str = "", request=None)
     _notify(c.member, "Your statement claim was " + ("credited" if accept else "declined"),
             f"K{line.amount} from {d.label}: " + ("added to your royalty balance. You can ask to be paid in Royalties." if accept else note), "/statements")
     return c
+
+
+# ------------------------------------------------------------------ corrections to WIPO Connect records
+PARTY_FIELDS = {
+    "name": "Surname / company name", "first_name": "First name", "ipi": "IPI name number", "ipi_base": "IPI base number",
+    "birth_date": "Date of birth", "death_date": "Date of death", "sex": "Sex", "birth_place": "Place of birth",
+    "address": "Address", "phone": "Phone", "email": "Email", "affiliation": "Affiliation dates", "other": "Other",
+}
+WORK_FIELDS = {
+    "title": "Title", "other_titles": "Other titles", "iswc": "ISWC", "shares": "Writers, publishers or shares",
+    "role": "Role of a rights holder", "status": "Status", "other": "Other",
+}
+
+
+def current_value(kind: str, obj, field: str) -> str:
+    from .models import WipoName
+
+    if kind == "PARTY":
+        names = list(WipoName.objects.filter(party_id=obj.party_id).order_by("id"))
+        main = names[0] if names else None
+        return {
+            "name": main.name if main else "", "first_name": main.first_name if main else "",
+            "ipi": ", ".join(n.ipi for n in names if n.ipi), "ipi_base": obj.ipi_base,
+            "birth_date": str(obj.birth_date or ""), "death_date": str(obj.death_date or ""), "sex": obj.sex, "birth_place": obj.birth_place,
+            "address": "; ".join(a["text"] for a in obj.addresses),
+            "phone": ", ".join(c["value"] for c in obj.contacts if "TEL" in c["type"].upper() or "PHONE" in c["type"].upper() or "CELL" in c["type"].upper()),
+            "email": ", ".join(c["value"] for c in obj.contacts if "MAIL" in c["type"].upper()),
+            "affiliation": f"{obj.affiliation_start or ''} – {obj.affiliation_end or 'open'}",
+        }.get(field, "")
+    return {
+        "title": obj.title, "other_titles": "; ".join(obj.other_titles), "iswc": obj.iswc, "status": obj.status,
+        "shares": "; ".join(f"{s.holder} {s.role} {s.right_type} {s.share}" for s in obj.shares.all()),
+    }.get(field, "")
+
+
+@transaction.atomic
+def raise_correction(actor, kind: str, obj, field: str, proposed: str, reason: str = "", request=None):
+    from .models import WipoCorrection
+
+    fields = PARTY_FIELDS if kind == "PARTY" else WORK_FIELDS
+    if field not in fields:
+        raise WipoError("Choose what to correct.")
+    proposed = (proposed or "").strip()
+    if not proposed:
+        raise WipoError("Write the corrected value.")
+    if field == "other" and not (reason or "").strip():
+        raise WipoError("Say what is wrong.")
+    cur = current_value(kind, obj, field)
+    if proposed == cur:
+        raise WipoError("That is already what WIPO Connect has.")
+    c = WipoCorrection.objects.create(kind=kind, party=obj if kind == "PARTY" else None, work=obj if kind == "WORK" else None, field=field,
+                                      current_value=cur, proposed_value=proposed, reason=(reason or "").strip(), raised_by=actor)
+    audit.log(actor, "wipo.correction.raise", obj, f"Correction to {fields[field]}: {cur!r} → {proposed!r}", request, correction_id=c.id)
+    return c
+
+
+@transaction.atomic
+def close_correction(c, actor, done: bool, note: str = "", request=None):
+    from .models import WipoCorrection
+
+    if c.status != WipoCorrection.Status.OPEN:
+        raise WipoError("This correction is already closed.")
+    if not done and not (note or "").strip():
+        raise WipoError("Say why the correction is not being made.")
+    c.status = WipoCorrection.Status.DONE if done else WipoCorrection.Status.REJECTED
+    c.closed_by, c.closed_at, c.close_note = actor, timezone.now(), (note or "").strip()
+    c.save()
+    audit.log(actor, "wipo.correction." + ("done" if done else "reject"), c.party or c.work, f"Correction {c.id} {c.get_status_display().lower()}", request, correction_id=c.id)
+    return c

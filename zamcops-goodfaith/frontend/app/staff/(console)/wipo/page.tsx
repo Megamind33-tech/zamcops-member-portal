@@ -6,8 +6,9 @@ import { api, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useStaff, type Page } from "@/lib/staff";
 import { DistributionView, HolderStatement } from "@/components/WipoBrowse";
+import { CorrectionsQueue } from "@/components/WipoMembers";
 
-type Run = { started_at: string; finished_at: string | null; ok: boolean; names: number; distributions: number; lines: number; suggested: number; error: string } | null;
+type Run = { started_at: string; finished_at: string | null; ok: boolean; names: number; distributions: number; lines: number; suggested: number; members: number; works: number; error: string } | null;
 type Status = { configured: boolean; last_run: Run; names: number; matches: Record<string, number>; linked_members: number; lines: number; claims_open: number;
   distributions: { id: number; code: string; name: string; closed_date: string | null; lines: number; total: string; linked: string }[] };
 type Name = { id: number; party_id: number; type: string; full_name: string; ipi: string; match: string; match_label: string;
@@ -129,7 +130,7 @@ export default function Wipo() {
   const { me } = useStaff();
   const { data: s, error, loading, reload } = useApi<Status>("/staff/wipo/");
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ kind: "red" | "green"; text: string } | null>(null);
-  const [view, setView] = useState<"names" | "claims">(me?.areas.wipo_names ? "names" : "claims");
+  const [view, setView] = useState<"names" | "claims" | "corrections">(me?.areas.wipo_names ? "names" : "claims");
   const [dist, setDist] = useState<number | null>(null);
   const syncNow = async () => {
     setBusy(true); setMsg(null);
@@ -148,7 +149,7 @@ export default function Wipo() {
             </div>
             {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
             {!s.configured && <Alert kind="red">The link to WIPO Connect is not set up on this server yet.</Alert>}
-            <p className="muted small">Last copy: {s.last_run ? `${day(s.last_run.started_at)} · ${s.last_run.ok ? `${s.last_run.names} names, ${s.last_run.lines} statement lines` : `failed: ${s.last_run.error}`}` : "never"}. Read-only: nothing is written into WIPO Connect.</p>
+            <p className="muted small">Last copy: {s.last_run ? `${day(s.last_run.started_at)} · ${s.last_run.ok ? `${s.last_run.members.toLocaleString()} members, ${s.last_run.works.toLocaleString()} works, ${s.last_run.names.toLocaleString()} names, ${s.last_run.lines.toLocaleString()} statement lines` : `failed: ${s.last_run.error}`}` : "never"}. Read-only: nothing is written into WIPO Connect.</p>
             <h3>Closed distributions</h3>
             {s.distributions.length === 0 ? <p className="muted small">None copied yet.</p> : s.distributions.map((d) => (
               <button key={d.id} className="pf-item" onClick={() => setDist(d.id)}>
@@ -162,8 +163,11 @@ export default function Wipo() {
       </section>
       {dist !== null && <DistributionView id={dist} onClose={() => setDist(null)} />}
       <section className="phone stack">
-        {me?.areas.wipo_names && me?.areas.wipo_claims && <Tabs value={view} onChange={(v) => setView(v as "names" | "claims")} items={[["names", "Match members"], ["claims", "Claims"]]} />}
-        {view === "names" && me?.areas.wipo_names ? <Names /> : me?.areas.wipo_claims ? <Claims /> : null}
+        <Tabs value={view} onChange={(v) => setView(v as "names" | "claims" | "corrections")} items={[
+          ...(me?.areas.wipo_names ? [["names", "Match members"]] as [string, string][] : []),
+          ...(me?.areas.wipo_claims ? [["claims", "Claims"]] as [string, string][] : []),
+          ["corrections", "Corrections"]]} />
+        {view === "corrections" ? <CorrectionsQueue /> : view === "names" && me?.areas.wipo_names ? <Names /> : me?.areas.wipo_claims ? <Claims /> : null}
       </section>
     </div>
   );

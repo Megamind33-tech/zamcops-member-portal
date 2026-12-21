@@ -26,6 +26,35 @@ CREATE TABLE work_allocation_share (id_work_allocation_share INTEGER PRIMARY KEY
 CREATE TABLE identifier (id_identifier INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE work_identifier (fk_work INTEGER, fk_identifier INTEGER, value TEXT);
 CREATE TABLE title (id_title INTEGER PRIMARY KEY, fk_type INTEGER, fk_work INTEGER, description TEXT);
+CREATE TABLE cmo (id_cmo INTEGER PRIMARY KEY, name TEXT, code TEXT, ipd_code TEXT, acronym TEXT);
+CREATE TABLE affiliation (id_affiliation INTEGER PRIMARY KEY, fk_interested_party INTEGER, fk_cmo INTEGER, start_date TEXT, end_date TEXT);
+CREATE TABLE interested_party_status (id_interested_party_status INTEGER PRIMARY KEY, code TEXT);
+CREATE TABLE address (id_address INTEGER PRIMARY KEY, line_1 TEXT, line_2 TEXT, line_3 TEXT, city TEXT, province TEXT, postcode TEXT, address_type TEXT);
+CREATE TABLE interested_party_address (fk_interested_party INTEGER, fk_address INTEGER);
+CREATE TABLE contact (id_contact INTEGER PRIMARY KEY, contact_type TEXT, value TEXT, phone_number TEXT, email TEXT, contact_name TEXT);
+CREATE TABLE interested_party_contact (fk_interested_party INTEGER, fk_contact INTEGER);
+CREATE TABLE interested_party_identifier (fk_interested_party INTEGER, fk_identifier INTEGER, value TEXT);
+CREATE TABLE work_status (id_work_status INTEGER PRIMARY KEY, code TEXT);
+CREATE TABLE work (id_work INTEGER PRIMARY KEY, main_id TEXT, fk_status INTEGER, registration_date TEXT, deleted INTEGER);
+CREATE TABLE ownership_view (id_ownership_view INTEGER PRIMARY KEY, fk_work INTEGER);
+CREATE TABLE ownership_view_name (id_ownership_view_name INTEGER PRIMARY KEY, fk_ownership_view INTEGER, fk_name INTEGER, fk_role INTEGER, is_publisher INTEGER);
+CREATE TABLE ownership_view_name_share (id_ownership_view_name_share INTEGER PRIMARY KEY, fk_ownership_view_name INTEGER, fk_right_type INTEGER, share_value REAL);
+CREATE TABLE right_type (id_right_type INTEGER PRIMARY KEY, code TEXT);
+INSERT INTO cmo VALUES (101,'Zambia Music Copyright Protection Society','133','133','ZAMCOPS'),(75,'Other Society','052','052','OTH');
+INSERT INTO affiliation VALUES (1,10,101,'1996-05-01',NULL),(2,12,101,'2001-07-01',NULL),(3,11,75,'2005-02-10',NULL),(4,11,101,'2001-01-01','2020-01-01'),(5,13,101,'2001-01-01',NULL);
+INSERT INTO interested_party_status VALUES (3,'VALID');
+INSERT INTO address VALUES (1,'Plot 12','Kabwata',NULL,'Lusaka',NULL,NULL,'Home');
+INSERT INTO interested_party_address VALUES (10,1);
+INSERT INTO contact VALUES (1,'HTEL','0977000000',NULL,NULL,NULL),(2,'HEMAIL','chanda@example.zm',NULL,NULL,NULL);
+INSERT INTO interested_party_contact VALUES (10,1),(10,2);
+INSERT INTO identifier VALUES (30,'IPBN');
+INSERT INTO interested_party_identifier VALUES (10,30,'I-000000001-1');
+INSERT INTO work_status VALUES (5,'VALID');
+INSERT INTO work VALUES (900,'133-1-W',5,'2010-01-01',0),(901,'133-2-W',5,NULL,0),(902,'133-3-W',5,NULL,0),(905,'133-5-W',5,NULL,0);
+INSERT INTO ownership_view VALUES (1,900),(2,901),(3,902),(4,905);
+INSERT INTO ownership_view_name VALUES (1,1,100,6,0),(2,1,110,1,0),(3,2,101,1,0),(4,3,120,8,1),(5,3,100,6,0),(6,4,110,1,0);
+INSERT INTO ownership_view_name_share VALUES (1,1,1,50),(2,2,1,50),(3,3,1,100),(4,4,1,40),(5,5,1,60),(6,6,1,100);
+INSERT INTO right_type VALUES (1,'PER');
 INSERT INTO distribution_status VALUES (2,'CLOSED'),(3,'DELETED'),(8,'DONE');
 INSERT INTO role VALUES (1,'A'),(6,'C'),(8,'E');
 INSERT INTO identifier VALUES (25,'ISWC');
@@ -195,3 +224,69 @@ class BrowseTests(TestCase):
         self.assertEqual([g["code"] for g in st["distributions"]], ["133-9-D", "133-8-D"])
         self.assertEqual(len(c.get(f"{S}/wipo/names/{r['results'][0]['name_id']}/statement/", {"distribution": d.id}).data["distributions"]), 1)
         self.assertEqual(c.get(f"{S}/wipo/names/", {"match": "ALL", "q": "Copper"}).data["total"], 1)
+
+
+class MembersAndWorksTests(TestCase):
+    def setUp(self):
+        self.mo = officer("MEMBERSHIP_OFFICER")
+        self.fo = officer("FINANCE_OFFICER", email="fin@example.zm")
+        self.run = sync.run(fake_wipo())
+
+    def test_only_open_zamcops_affiliations_become_members_with_details_and_works(self):
+        from apps.wipo.models import WipoParty, WipoWork
+
+        self.assertTrue(self.run.ok, self.run.error)
+        # party 11 belongs to another society (its ZAMCOPS affiliation ended); party 13 is deleted
+        self.assertEqual(sorted(WipoParty.objects.values_list("party_id", flat=True)), [10, 12])
+        self.assertEqual((self.run.members, self.run.works), (2, 3))
+        self.assertEqual(sorted(WipoWork.objects.values_list("work_id", flat=True)), [900, 901, 902])  # 905 has no member on it
+        p = WipoParty.objects.get(party_id=10)
+        self.assertEqual((p.society, p.ipi_base, p.status, str(p.affiliation_start)), ("ZAMCOPS", "I-000000001-1", "", "1996-05-01"))
+        self.assertEqual(p.addresses, [{"type": "Home", "text": "Plot 12, Kabwata, Lusaka"}])
+        self.assertEqual({c["value"] for c in p.contacts}, {"0977000000", "chanda@example.zm"})
+        w = WipoWork.objects.get(work_id=900)
+        self.assertEqual((w.title, w.other_titles, w.iswc, w.main_id, w.status), ("Mwana Wanga", ["Mwana (alt)"], "T1234567890", "133-1-W", "VALID"))
+        self.assertEqual(sorted((s.holder, s.role, s.right_type, str(s.share)) for s in w.shares.all()),
+                         [("Chanda Composer", "C", "PER", "50.0000"), ("Joseph Banda", "A", "PER", "50.0000")])
+
+    def test_staff_browse_member_and_work(self):
+        from apps.wipo.models import WipoParty, WipoWork
+
+        c = cl(self.fo)
+        d = c.get(f"{S}/wipo/members/").data
+        self.assertEqual((d["total"], d["counts"]["companies"]), (2, 1))
+        row = next(r for r in d["results"] if r["party_id"] == 10)
+        self.assertEqual((row["name"], row["ipi"], row["works"]), ("Composer Chanda", IPI_A, 3))
+        self.assertEqual(c.get(f"{S}/wipo/members/", {"q": "Copper"}).data["total"], 1)
+        self.assertEqual(c.get(f"{S}/wipo/members/", {"q": IPI_A}).data["total"], 1)
+        m = c.get(f"{S}/wipo/members/{row['id']}/").data
+        self.assertEqual([x["title"] for x in m["works_list"]], ["Copperbelt", "Lusaka", "Mwana Wanga"])
+        self.assertEqual(len(m["names"]), 2)
+        self.assertEqual(m["statement"]["total"], "425.75")
+        w = c.get(f"{S}/wipo/works/{WipoWork.objects.get(work_id=900).id}/").data
+        self.assertEqual(len(w["shares"]), 2)
+        self.assertEqual(next(s for s in w["shares"] if s["holder"] == "Chanda Composer")["member_id"], WipoParty.objects.get(party_id=10).id)
+
+    def test_corrections_are_recorded_not_written_to_wipo(self):
+        from apps.wipo.models import WipoCorrection, WipoParty, WipoWork
+
+        p = WipoParty.objects.get(party_id=10)
+        w = WipoWork.objects.get(work_id=900)
+        mo = cl(self.mo)
+        self.assertEqual(mo.post(f"{S}/wipo/corrections/", {"kind": "PARTY", "id": p.id, "field": "email", "proposed_value": "chanda@example.zm"}, format="json").status_code, 409)  # unchanged
+        self.assertEqual(mo.post(f"{S}/wipo/corrections/", {"kind": "PARTY", "id": p.id, "field": "bogus", "proposed_value": "x"}, format="json").status_code, 409)
+        r = mo.post(f"{S}/wipo/corrections/", {"kind": "PARTY", "id": p.id, "field": "phone", "proposed_value": "0966111222", "reason": "Member called"}, format="json")
+        self.assertEqual((r.status_code, r.data["current_value"], r.data["status"]), (201, "0977000000", "OPEN"))
+        r2 = mo.post(f"{S}/wipo/corrections/", {"kind": "WORK", "id": w.id, "field": "title", "proposed_value": "Mwana Wanga (Remix)"}, format="json")
+        self.assertEqual(r2.data["current_value"], "Mwana Wanga")
+        # finance can look but not record
+        self.assertEqual(cl(self.fo).post(f"{S}/wipo/corrections/", {"kind": "WORK", "id": w.id, "field": "iswc", "proposed_value": "T1"}, format="json").status_code, 403)
+        self.assertEqual(cl(self.fo).get(f"{S}/wipo/corrections/").data["total"], 2)
+        self.assertEqual(mo.get(f"{S}/wipo/members/", {"corrections": "open"}).data["total"], 1)
+        self.assertEqual(mo.post(f"{S}/wipo/corrections/{r2.data['id']}/reject/", {}, format="json").status_code, 409)  # needs a reason
+        self.assertEqual(mo.post(f"{S}/wipo/corrections/{r.data['id']}/done/", {"note": "Updated in WIPO Connect"}, format="json").data["status"], "DONE")
+        self.assertEqual(mo.post(f"{S}/wipo/corrections/{r.data['id']}/done/").status_code, 409)
+        # a re-sync keeps the copy as WIPO Connect has it, and keeps the corrections
+        sync.run(fake_wipo())
+        self.assertEqual(WipoCorrection.objects.count(), 2)
+        self.assertEqual(WipoWork.objects.get(work_id=900).title, "Mwana Wanga")
