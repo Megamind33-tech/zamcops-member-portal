@@ -207,3 +207,15 @@ WIPO_SOCIETY_IDS = [int(x) for x in env("WIPO_SOCIETY_IDS", default="").split(",
 WIPO_WRITE_ENABLED = env.bool("WIPO_WRITE_ENABLED", default=False)  # officer edits go straight into WIPO Connect
 WIPO_STATEMENT_STATUSES = env.list("WIPO_STATEMENT_STATUSES", default=["CLOSED"])
 WIPO_TITLE_SQL = env("WIPO_TITLE_SQL", default="SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, fk_type, id_title")
+
+# Email (one-time codes for members opening their account with an IPI number or WIPO ID). Set EMAIL_HOST and the rest in .env;
+# without EMAIL_HOST, mail is printed to the log instead of sent.
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="ZAMCOPS <no-reply@zamcopsportal.org>")
+EMAIL_TIMEOUT = 20

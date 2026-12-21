@@ -39,7 +39,7 @@ function Form() {
         <Link href="/claim">Already added by ZAMCOPS?</Link>
       </div>
       <div className="auth-or">OR</div>
-      <Link href="/claim" className="btn ghost wide">Claim the account ZAMCOPS holds for you</Link>
+      <Link href="/open-account" className="btn ghost wide">ZAMCOPS member? Open your account with your IPI number</Link>
     </form>
   );
 }

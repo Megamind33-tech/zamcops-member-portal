@@ -41,6 +41,8 @@ urlpatterns = [
     path("me/submit/", v.submit_application),
     path("me/activation/pay/", v.activation_pay),
     path("claim-account/", v.claim_account),
+    path("open-account/", wp.open_account_start),
+    path("open-account/finish/", wp.open_account_finish),
     path("me/renew/", v.renew),
     path("me/certificate.pdf", v.certificate),
     path("me/photo/", v.me_photo),

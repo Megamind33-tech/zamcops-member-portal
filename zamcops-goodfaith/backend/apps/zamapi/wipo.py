@@ -12,7 +12,7 @@ from apps.wipo import sync
 from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName, WipoParty
 from apps.wipo.source import SourceError, configured, open_source
 
-from .permissions import IsActiveMember, has_staff_role
+from .permissions import IsActiveMember, IsMember, has_staff_role
 from .staff import FINANCE, MEMBERSHIP, PUBLISHER, REPERTOIRE, _page, staff_only
 from .views import _member, bad
 
@@ -512,7 +512,7 @@ def _my_party(m):
 
 
 @api_view(["GET"])
-@permission_classes([IsActiveMember])
+@permission_classes([IsMember])
 def my_wipo(request):
     """The member's own record in WIPO Connect, once linked; otherwise whether a link is waiting for ZAMCOPS."""
     from apps.wipo.models import WipoShare, WipoWork
@@ -553,10 +553,16 @@ def my_wipo(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsActiveMember])
+@permission_classes([IsMember])
 def my_wipo_connect(request):
     m = _member(request)
-    r = _guard(lambda: ws.connect_with_code(m, request.data.get("code", ""), request))
+    if request.data.get("otp"):
+        r = _guard(lambda: ws.confirm_link_code(m, request.data.get("otp", ""), request))
+    else:
+        try:
+            r = _guard(lambda: ws.connect_with_code(m, request.data.get("code", ""), request))
+        except OSError:
+            return bad("We could not send the email just now. Try again later, or contact ZAMCOPS.", 503)
     return r if isinstance(r, Response) else Response(r)
 
 
@@ -570,3 +576,34 @@ def my_wipo_correction(request):
         return bad("Link your WIPO Connect record first.")
     r = _guard(lambda: ws.raise_correction(request.user, "PARTY", p, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
     return r if isinstance(r, Response) else Response(_correction(r), status=201)
+
+
+# ------------------------------------------------------------------ opening an account with an IPI number or WIPO ID (public)
+from rest_framework.permissions import AllowAny  # noqa: E402
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def open_account_start(request):
+    try:
+        return Response(ws.start_open_account(request.data.get("code") or "", request.META.get("REMOTE_ADDR", "")))
+    except ws.WipoError as e:
+        return bad(str(e), 409)
+    except OSError:
+        return bad("We could not send the email just now. Try again later, or contact ZAMCOPS.", 503)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def open_account_finish(request):
+    from apps.zamapi import serializers as S
+    from apps.accounts.authentication import issue_token, set_session_cookie
+
+    if not request.data.get("consent"):
+        return bad("You need to agree to the privacy notice to continue.")
+    try:
+        m = ws.finish_open_account(request.data.get("code") or "", request.data.get("otp") or "", request.data.get("password") or "", request)
+    except ws.WipoError as e:
+        return bad(str(e), 409)
+    token = issue_token(m.user)
+    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
