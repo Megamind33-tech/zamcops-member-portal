@@ -239,6 +239,7 @@ class KycRecord(models.Model):
         MATCHED = "MATCHED", "Matched, not applied yet"
         APPLIED = "APPLIED", "Applied"
         SUPERSEDED = "SUPERSEDED", "Older response; a newer one is used"
+        SUCCESSOR = "SUCCESSOR", "Successor of a deceased owner"
 
     fingerprint = models.CharField(max_length=64, unique=True)
     row = models.PositiveIntegerField(default=0)

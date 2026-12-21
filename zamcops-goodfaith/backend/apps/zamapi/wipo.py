@@ -361,6 +361,7 @@ def staff_wipo_member(request, pk):
         "history": history, "history_total": _k(sum((StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0, 0))),
         "statement_name_id": names[0].id if names else None,
         "corrections": [_correction(c) for c in p.corrections.select_related("raised_by", "closed_by", "party", "work")],
+        "successors": _successors(request, p),
         "fields": [{"code": k, "label": v} for k, v in PARTY_FIELDS.items()], **_edit_meta("PARTY", p),
     })
 
@@ -612,6 +613,21 @@ def open_account_finish(request):
 
 
 # ------------------------------------------------------------------ KYC form responses
+def _successors(request, p) -> list:
+    from apps.wipo.models import KycRecord
+
+    finance = has_staff_role(request.user, FINANCE)
+    out = []
+    for r in KycRecord.objects.filter(party=p, status=KycRecord.Status.SUCCESSOR).order_by("-submitted_at"):
+        d = {"id": r.id, "name": r.full_name, "title": r.title, "kind": r.kind, "email": r.email, "phone": r.mobile, "submitted_at": r.submitted_at,
+             "address": ", ".join(x for x in [r.home_address, r.town, r.country] if x), "postal_address": r.postal_address}
+        if finance:
+            d.update({"id_number": r.id_number, "mobile_money": r.mobile_money, "bank": " · ".join(x for x in [r.bank_name, r.bank_account, r.bank_branch] if x)})
+        out.append(d)
+    return out
+
+
+
 def _kyc(r, finance: bool, parties: dict) -> dict:
     p = r.party
     out = {"id": r.id, "row": r.row, "submitted_at": r.submitted_at, "kind": r.kind, "name": r.full_name, "last_name": r.last_name, "first_name": r.first_name,
@@ -679,7 +695,8 @@ def staff_kyc_apply(request):
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
 def staff_kyc_action(request, pk):
-    """POST {party: id or WIPO ID}: this response belongs to that owner; apply it. POST {} on a matched or applied one: apply again."""
+    """POST {party: id or WIPO ID}: this response belongs to that owner; apply it. Add as=successor: it is from the successor
+    of that (deceased) owner; kept with them, nothing of theirs is changed. POST {} on a matched or applied one: apply again."""
     from apps.wipo import kyc
     from apps.wipo.models import KycRecord
 
@@ -695,7 +712,7 @@ def staff_kyc_action(request, pk):
                 p = WipoParty.objects.filter(party_id=n.party_id).first() if n else None
             if not p:
                 return bad("No ZAMCOPS rights owner has that WIPO ID.", 404)
-            r = kyc.choose(r, p, request.user, request)
+            r = kyc.mark_successor(r, p, request.user, request) if request.data.get("as") == "successor" else kyc.choose(r, p, request.user, request)
         else:
             r = kyc.apply(r, request.user, request=request)
     except kyc.KycError as e:
