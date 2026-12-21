@@ -21,6 +21,13 @@ if (
         "DJANGO_SECRET_KEY must be set to a strong unique value in production."
     )
 
+# The mock gateway lets a member mark their own payment as paid. It must never run in production,
+# whatever the environment says, or the registration fee can be skipped.
+if MOCK_PROVIDER_ENABLED:  # noqa: F405
+    raise ImproperlyConfigured(
+        "MOCK_PROVIDER_ENABLED must be False in production: the mock gateway lets members settle their own payments."
+    )
+
 # Multi-worker 2FA pending tokens require a shared cache (Redis).
 if not env("DJANGO_CACHE_URL", default=""):  # noqa: F405
     raise ImproperlyConfigured(
