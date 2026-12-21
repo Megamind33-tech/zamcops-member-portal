@@ -23,15 +23,21 @@ export default function Overview() {
         <div className="st-card">
           <div className="row"><b>Hello, {me?.name.split(" ")[0] ?? ""}</b></div>
           <div className="fig num">{total}</div>
-          <div className="s">{total === 0 ? "Nothing is waiting. New applications and works will show up here." : `item${total === 1 ? "" : "s"} need${total === 1 ? "s" : ""} attention${me?.roles.length ? ` · ${me.roles.map((r) => r.label).join(", ")}` : ""}.`}</div>
+          <div className="s">{total === 0 ? "All clear." : `item${total === 1 ? "" : "s"} need${total === 1 ? "s" : ""} attention${me?.roles.length ? ` · ${me.roles.map((r) => r.label).join(", ")}` : ""}.`}</div>
         </div>
+        <nav className="quick" aria-label="Quick actions">
+          <Link href="/staff/applications"><i aria-hidden>☺</i><span>Members</span></Link>
+          <Link href="/staff/works"><i aria-hidden>♪</i><span>Songs</span></Link>
+          <Link href="/staff/payments"><i aria-hidden>K</i><span>Payments</span></Link>
+          <Link href="/staff/royalties"><i aria-hidden>↗</i><span>Royalties</span></Link>
+        </nav>
       </section>
       <section className="phone">
-        <div className="pf-head"><h2>What needs attention</h2></div>
+        <div className="pf-head"><h2>To do</h2></div>
         {cards.map(([k, l, href]) => (
           <Link key={k} href={href} className="pf-item">
             <span className="pf-thumb coin num" aria-hidden>{data[k]}</span>
-            <span><b>{l}</b><small>{data[k] ? "Open the queue" : "Nothing waiting"}</small></span>
+            <span><b>{l}</b><small>{data[k] ? "Open" : "Clear"}</small></span>
             {data[k] > 0 ? <Badge status="PENDING" label="To do" /> : <Badge status="VERIFIED" label="Clear" />}
           </Link>
         ))}

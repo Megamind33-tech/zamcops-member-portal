@@ -81,8 +81,13 @@ export default function Home() {
           </div>
           {isMember && (
             <nav className="quick" aria-label="Quick actions">
-              <Link href="/works/new"><i aria-hidden>＋</i><span>New song</span></Link>
-              <Link href="/works"><i aria-hidden>♪</i><span>My songs</span></Link>
+              {m.category === "PUBLISHER" ? <>
+                <Link href="/artists"><i aria-hidden>☺</i><span>Artists</span></Link>
+                <Link href="/catalogues"><i aria-hidden>♫</i><span>Songs</span></Link>
+              </> : <>
+                <Link href="/works/new"><i aria-hidden>＋</i><span>New song</span></Link>
+                <Link href="/works"><i aria-hidden>♪</i><span>My songs</span></Link>
+              </>}
               <Link href="/royalties"><i aria-hidden>K</i><span>Money</span></Link>
               <Link href="/payments"><i aria-hidden>✓</i><span>Payments</span></Link>
             </nav>
