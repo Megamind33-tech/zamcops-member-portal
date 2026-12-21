@@ -153,6 +153,7 @@ urlpatterns = [
     path("staff/wipo/names/<int:pk>/<str:action>/", wp.staff_wipo_name_action),
     path("staff/wipo/members/", wp.staff_wipo_members),
     path("staff/wipo/members/<int:pk>/", wp.staff_wipo_member),
+    path("staff/wipo/works/", wp.staff_wipo_works),
     path("staff/wipo/works/<int:pk>/", wp.staff_wipo_work),
     path("staff/wipo/corrections/", wp.staff_wipo_corrections),
     path("staff/wipo/corrections/<int:pk>/<str:action>/", wp.staff_wipo_correction_action),

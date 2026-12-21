@@ -871,3 +871,37 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .ipi-card b { font-size: 22px; letter-spacing: .04em; }
 .stmt-row .err { color: var(--red); }
 .linklike { background: none; border: 0; padding: 0; color: var(--copper); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; text-align: left; }
+
+/* Full-width registers (WIPO Connect rights owners and works): room to search, sort and compare. */
+.desk { display: grid; gap: 16px; padding: clamp(12px, 2.4vw, 28px) 0; min-width: 0; }
+.desk-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.desk-head h1 { font-size: var(--t-5, 26px); margin: 0; line-height: 1.15; }
+.desk-head .sub { color: var(--ink-2); font-size: var(--t-2); margin-top: 4px; }
+.desk-panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.desk-panel > h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 12px; font-weight: 600; }
+.desk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.desk-tools .input { width: auto; min-width: 150px; flex: 0 1 auto; }
+.desk-tools .grow { flex: 1 1 280px; min-width: 220px; }
+.desk-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; color: var(--ink-2); font-size: var(--t-2); }
+.desk-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.desk-scroll .table { min-width: 860px; }
+.desk-scroll .table th { background: var(--card); }
+.desk-scroll .table td { padding: 10px; font-size: var(--t-2); vertical-align: top; }
+.desk-scroll .table tr.click:hover td { background: var(--row-hover); }
+.desk-scroll .table th button { all: unset; cursor: pointer; }
+.desk-scroll .table th button[aria-sort]::after { content: " ↑"; } .desk-scroll .table th button[aria-sort="descending"]::after { content: " ↓"; }
+.desk-scroll .table td .sub { display: block; color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.desk-scroll .table tfoot td { font-weight: 600; border-top: 1px solid var(--ink); }
+.desk-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.desk-tabs button { all: unset; cursor: pointer; padding: 10px 14px; font-size: var(--t-2); color: var(--ink-2); border-bottom: 2px solid transparent; white-space: nowrap; }
+.desk-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--copper); font-weight: 600; }
+.desk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 18px; }
+.desk-pager { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.desk-pager button { min-width: 34px; }
+.chip { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--badge); font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+.chip.ok { background: var(--green-bg); color: var(--green); } .chip.warn { background: var(--gold-bg); color: var(--gold); } .chip.bad { background: var(--red-bg); color: var(--red); }
+@media (max-width: 700px) {
+  .desk-scroll .table { display: table; } .desk-scroll .table thead { display: table-header-group; } .desk-scroll .table tbody { display: table-row-group; }
+  .desk-scroll .table tr { display: table-row; border: 0; padding: 0; margin: 0; background: none; } .desk-scroll .table td { display: table-cell; width: auto; text-align: left; border-bottom: 1px solid var(--line); padding: 10px; }
+  .desk-scroll .table td::before { content: none; }
+}
