@@ -832,3 +832,41 @@ div.pf-search .input { border-radius: 999px; padding: 8px 18px; }
 .quick a:active { transform: scale(.96); }
 .quick i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #2fa66a; color: #fff; font-style: normal; font-size: 20px; font-weight: 700; }
 .quick span { font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* Staff > Users */
+.stack { display: grid; gap: 14px; }
+.stack h3 { margin: 8px 0 0; font-size: 15px; }
+.kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.role-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.role-picks label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; font-weight: 600; font-size: 14px; }
+.role-picks label.on { border-color: #2fa66a; background: rgba(47,166,106,.1); }
+.role-picks input { width: 18px; height: 18px; accent-color: #2fa66a; }
+.act-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.act-grid .btn { justify-content: center; min-height: 46px; }
+.hist { list-style: none; padding: 0; margin: 0; }
+.hist li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.secret-card { display: grid; gap: 10px; padding: 16px; border-radius: 16px; border: 1px solid #2fa66a; background: rgba(47,166,106,.08); margin: 12px 0; }
+.secret-card code { font-size: 20px; letter-spacing: .04em; word-break: break-all; }
+.role-line { color: #2fa66a !important; font-weight: 600; }
+button.pf-item { width: 100%; text-align: left; background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; color: inherit; cursor: pointer; }
+
+/* ---- cases, recordings, transfers ---- */
+.rec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+.rec-row:first-of-type { border-top: 0; }
+.rec-row > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.rec-row small { overflow-wrap: anywhere; }
+.pick-list { display: grid; gap: 2px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
+.pick-list label { display: flex; gap: 8px; align-items: center; padding: 6px 0; min-height: 36px; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); display: grid; gap: 14px; }
+.timeline li { position: relative; }
+.timeline li::before { content: ""; position: absolute; left: -22px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); border: 2px solid var(--paper); }
+.timeline li.t-evidence::before { background: var(--copper); }
+.timeline li.t-note::before { background: var(--green, #1f7a4d); }
+.timeline p { margin: 4px 0 6px; white-space: pre-wrap; }
+.decision { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.decision.on { border-color: var(--green, #1f7a4d); background: color-mix(in srgb, var(--green, #1f7a4d) 8%, transparent); }
+.decision p { margin: 4px 0; white-space: pre-wrap; }
+.ipi-card { display: grid; gap: 4px; }
+.ipi-card b { font-size: 22px; letter-spacing: .04em; }
+.stmt-row .err { color: var(--red); }

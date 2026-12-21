@@ -50,6 +50,7 @@ class PayoutRequest(models.Model):
         BANK = "BANK", "Bank transfer"
 
     member = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="payout_requests")
+    heir = models.ForeignKey("memberships.Heir", null=True, blank=True, on_delete=models.PROTECT, related_name="payouts", help_text="Set when an estate's royalties are paid to an heir.")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     method = models.CharField(max_length=14, choices=Method.choices)
     account_name = models.CharField(max_length=120)

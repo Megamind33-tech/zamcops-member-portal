@@ -73,7 +73,7 @@ class AccessTests(TestCase):
     def test_me_lists_roles_and_areas(self):
         d = cl(officer("FINANCE_OFFICER")).get(f"{S}/me/").data
         self.assertEqual([r["code"] for r in d["roles"]], ["FINANCE_OFFICER"])
-        self.assertEqual({k for k, v in d["areas"].items() if v}, {"payments", "royalties"})
+        self.assertEqual({k for k, v in d["areas"].items() if v}, {"payments", "royalties", "estates", "wipo", "wipo_claims"})
 
 
 class ApplicationTests(TestCase):
@@ -179,7 +179,10 @@ class WorkReviewTests(TestCase):
         self.assertEqual(self.ro.post(f"{S}/claims/{claim.id}/dispute/", {"note": "Other party objects"}, format="json").status_code, 200)
         self.assertTrue(self.ro.get(f"{S}/works/").data["results"][0]["disputed"])
         self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {"note": "x"}, format="json").status_code, 409)
-        self.assertEqual(self.ro.post(f"{S}/claims/{claim.id}/resolve/", {"note": "Settled"}, format="json").status_code, 200)
+        # an open case is decided in the case, with written reasons; the old shortcut is refused
+        self.assertEqual(self.ro.post(f"{S}/claims/{claim.id}/resolve/", {"note": "Settled"}, format="json").status_code, 409)
+        case = claim.disputes.get()
+        self.assertEqual(self.ro.post(f"{S}/disputes/{case.id}/decide/", {"outcome": "SETTLED", "decision": "Settled"}, format="json").status_code, 200)
         self.assertEqual(self.ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 200)
 
     def test_reject_with_reason_and_claim_validation(self):
@@ -260,7 +263,7 @@ class IswcAndPaymentTests(TestCase):
     def test_overview_counts_are_scoped(self):
         self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed"})
         d = self.ro.get(f"{S}/overview/").data
-        self.assertEqual(set(d), {"works_waiting", "works_disputed", "iswc_requests"})
+        self.assertEqual(set(d), {"works_waiting", "works_disputed", "disputes_open", "disputes_overdue", "iswc_requests"})
 
 
 class PublisherSeparationTests(TestCase):
@@ -327,7 +330,7 @@ class PublisherSeparationTests(TestCase):
         from django.contrib.auth import get_user_model
 
         u = get_user_model().objects.get(email="newofficer@zamcops.test")
-        self.assertEqual((u.is_staff, u.role, u.is_2fa_enabled, list(u.groups.values_list("name", flat=True))), (True, "STAFF", False, ["PUBLISHER_OFFICER"]))
+        self.assertEqual((u.is_staff, u.role, u.is_2fa_enabled, list(u.groups.values_list("name", flat=True))), (True, "staff", False, ["PUBLISHER_OFFICER"]))
         self.assertFalse(hasattr(u, "member"))
 
     def test_files_and_covers_follow_the_same_scope(self):

@@ -1,0 +1,121 @@
+"""A read-only copy of what ZAMCOPS keeps in WIPO Connect: its rights holders (names) and the statements of its closed distributions.
+WIPO Connect stays the system of record. The portal never writes into it; it copies, matches names to members, and records what members say about each statement line."""
+from django.conf import settings
+from django.db import models
+
+
+class WipoName(models.Model):
+    """One name of an interested party in WIPO Connect. Statement lines point at names, so names are what members are matched to."""
+
+    class Match(models.TextChoices):
+        NONE = "NONE", "Not matched"
+        SUGGESTED = "SUGGESTED", "Suggested"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        REJECTED = "REJECTED", "Not this member"
+
+    name_id = models.BigIntegerField(unique=True)
+    party_id = models.BigIntegerField(db_index=True)
+    party_type = models.CharField(max_length=1, blank=True, help_text="N = person, L = company.")
+    name = models.CharField(max_length=255, blank=True)
+    first_name = models.CharField(max_length=255, blank=True)
+    ipi = models.CharField(max_length=11, blank=True, db_index=True)
+    member = models.ForeignKey("memberships.Member", null=True, blank=True, on_delete=models.SET_NULL, related_name="wipo_names")
+    match = models.CharField(max_length=10, choices=Match.choices, default=Match.NONE, db_index=True)
+    matched_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    matched_at = models.DateTimeField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "first_name"]
+
+    @property
+    def full_name(self) -> str:
+        return " ".join(p for p in [self.first_name, self.name] if p).strip()
+
+    def __str__(self):
+        return self.full_name or f"WIPO name {self.name_id}"
+
+
+class WipoDistribution(models.Model):
+    distribution_id = models.BigIntegerField(unique=True)
+    code = models.CharField(max_length=60)
+    name = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=30)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    closed_date = models.DateField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-closed_date", "-distribution_id"]
+
+    @property
+    def label(self) -> str:
+        return self.name or self.code
+
+    def __str__(self):
+        return f"{self.code} {self.name}".strip()
+
+
+class StatementLine(models.Model):
+    """What one name was allocated for one work in one closed distribution (WIPO Connect's shares for that work and name, added up)."""
+
+    class State(models.TextChoices):
+        OPEN = "OPEN", "Not answered"
+        RECEIVED = "RECEIVED", "Received"
+        CLAIMED = "CLAIMED", "Claimed"
+
+    distribution = models.ForeignKey(WipoDistribution, on_delete=models.CASCADE, related_name="lines")
+    wipo_name = models.ForeignKey(WipoName, on_delete=models.CASCADE, related_name="lines")
+    work_id = models.BigIntegerField()
+    work_title = models.CharField(max_length=255, blank=True)
+    iswc = models.CharField(max_length=15, blank=True)
+    roles = models.CharField(max_length=60, blank=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.OPEN, db_index=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-amount", "id"]
+        constraints = [models.UniqueConstraint(fields=["distribution", "wipo_name", "work_id"], name="uniq_statement_line")]
+
+    def __str__(self):
+        return f"{self.distribution.code} {self.wipo_name_id} {self.work_id} {self.amount}"
+
+
+class StatementClaim(models.Model):
+    """A member says they were not paid a statement line. Finance checks and either credits it to their royalty balance or declines with a reason."""
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Waiting for finance"
+        ACCEPTED = "ACCEPTED", "Credited to your balance"
+        DECLINED = "DECLINED", "Declined"
+
+    line = models.ForeignKey(StatementLine, on_delete=models.PROTECT, related_name="claims")
+    member = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="statement_claims")
+    note = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    royalty_entry = models.ForeignKey("royalties.RoyaltyEntry", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["line"], condition=models.Q(status="OPEN"), name="one_open_claim_per_line")]
+
+
+class SyncRun(models.Model):
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    ok = models.BooleanField(default=False)
+    names = models.PositiveIntegerField(default=0)
+    distributions = models.PositiveIntegerField(default=0)
+    lines = models.PositiveIntegerField(default=0)
+    suggested = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-started_at"]

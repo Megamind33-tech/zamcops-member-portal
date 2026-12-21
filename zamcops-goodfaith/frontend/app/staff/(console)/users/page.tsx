@@ -1,0 +1,182 @@
+"use client";
+import { useState } from "react";
+import { Alert, Badge, LoadError } from "@/components/ui";
+import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
+import { post } from "@/lib/api";
+import { useApi } from "@/lib/hooks";
+import { useStaff, type Page } from "@/lib/staff";
+
+type Role = { code: string; label: string };
+type Row = {
+  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; roles: Role[];
+  last_login: string | null; joined: string; member: { id: number; number: string | null; category: string; status: string } | null;
+};
+type List = Page<Row> & { roles: Role[]; counts: { staff: number; member: number; suspended: number } };
+type Detail = Row & { history: { at: string; actor: string; action: string; summary: string }[] };
+
+const when = (d: string | null) => (d ? new Date(d).toLocaleString() : "Never");
+
+/** Shown once: the person must pass it on privately and change it after signing in. */
+function Secret({ email, pw, onDone }: { email: string; pw: string; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="secret-card" role="status">
+      <b>Temporary password for {email}</b>
+      <code className="num">{pw}</code>
+      <div className="row">
+        <button className="btn small" onClick={() => navigator.clipboard?.writeText(pw).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</button>
+        <button className="btn small ghost" onClick={onDone}>Done</button>
+      </div>
+      <small className="muted">Shown once. Give it to them privately.</small>
+    </div>
+  );
+}
+
+function RolePicks({ all, value, onChange }: { all: Role[]; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="role-picks">
+      {all.map((r) => (
+        <label key={r.code} className={value.includes(r.code) ? "on" : ""}>
+          <input type="checkbox" checked={value.includes(r.code)} onChange={(e) => onChange(e.target.checked ? [...value, r.code] : value.filter((x) => x !== r.code))} />
+          {r.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function AddStaff({ roles, onAdded, onClose }: { roles: Role[]; onAdded: (email: string, pw: string) => void; onClose: () => void }) {
+  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [picked, setPicked] = useState<string[]>([]);
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr("");
+    try {
+      const r = await post<{ user: Row; temporary_password: string }>("/staff/users/", { email, name, roles: picked });
+      onAdded(r.user.email, r.temporary_password);
+    } catch (x) { setErr(x instanceof Error ? x.message : "Could not add."); } finally { setBusy(false); }
+  }
+  return (
+    <SlideOver title="Add staff" eyebrow="Users" onClose={onClose}>
+      <form onSubmit={save} className="stack">
+        {err && <Alert kind="red">{err}</Alert>}
+        <label className="field"><span>Full name</span><input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field"><span>Work email</span><input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <div className="field"><span>Roles</span><RolePicks all={roles} value={picked} onChange={setPicked} /></div>
+        <button className="btn" disabled={busy || picked.length === 0}>{busy ? "Adding…" : "＋ Add staff"}</button>
+      </form>
+    </SlideOver>
+  );
+}
+
+function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Role[]; meId: string; onClose: () => void; onChanged: () => void }) {
+  const { data: d, error, loading, reload } = useApi<Detail>(`/staff/users/${id}/`);
+  const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
+  const [pw, setPw] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const act = async (action: string, body?: unknown, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setMsg(null);
+    try {
+      const r = await post<{ user: Row; temporary_password?: string }>(`/staff/users/${id}/${action}/`, body);
+      if (r.temporary_password) setPw(r.temporary_password);
+      setMsg({ kind: "green", text: "Saved." }); setPicked(null); reload(); onChanged();
+    } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." }); }
+  };
+  const self = d?.email === meId;
+  const isSuper = d?.roles.some((r) => r.code === "SUPER_ADMIN");
+  const current = picked ?? d?.roles.map((r) => r.code).filter((c) => c !== "SUPER_ADMIN") ?? [];
+  return (
+    <SlideOver title={d?.name ?? "User"} eyebrow={d ? (d.kind === "staff" ? "Staff" : d.kind === "member" ? "Member" : "Account") : "User"} onClose={onClose}>
+      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+        <div className="stack">
+          {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+          {pw && <Secret email={d.email} pw={pw} onDone={() => setPw(null)} />}
+          <div className="kv-grid">
+            <KV k="Email">{d.email}</KV>
+            <KV k="Access">{d.active ? "Active" : "Suspended"}</KV>
+            <KV k="Two-factor">{d.two_factor ? "On" : "Off"}</KV>
+            <KV k="Last sign-in">{when(d.last_login)}</KV>
+            {d.member && <KV k="Member">{d.member.number ?? "No number yet"} · {d.member.category} · {d.member.status}</KV>}
+          </div>
+
+          {d.kind === "staff" && !self && (
+            <>
+              <h3>Roles</h3>
+              {isSuper ? <p className="muted">Super administrator: every area.</p> : <RolePicks all={roles} value={current} onChange={setPicked} />}
+              {!isSuper && picked && <button className="btn" onClick={() => act("set_roles", { roles: picked })}>Save roles</button>}
+            </>
+          )}
+
+          {!self && (
+            <>
+              <h3>Access</h3>
+              <div className="act-grid">
+                {d.active
+                  ? <button className="btn ghost danger" onClick={() => act("suspend", undefined, `Suspend ${d.email}? They are signed out at once.`)}>⏸ Suspend</button>
+                  : <button className="btn" onClick={() => act("restore")}>▶ Restore</button>}
+                <button className="btn ghost" onClick={() => act("reset_password", undefined, `Make a new temporary password for ${d.email}?`)}>🔑 New password</button>
+                {d.two_factor && <button className="btn ghost" onClick={() => act("reset_2fa", undefined, `Reset two-factor for ${d.email}? They set it up again at next sign-in.`)}>📱 Reset two-factor</button>}
+                {d.kind === "staff" && (isSuper
+                  ? <button className="btn ghost danger" onClick={() => act("revoke_super", undefined, `Remove super administrator from ${d.email}?`)}>Remove super admin</button>
+                  : <button className="btn ghost" onClick={() => act("grant_super", undefined, `Make ${d.email} a super administrator? They get every area.`)}>★ Make super admin</button>)}
+              </div>
+            </>
+          )}
+          {self && <p className="muted">This is you. Another super administrator changes your access.</p>}
+
+          {d.history.length > 0 && (
+            <>
+              <h3>Recent activity</h3>
+              <ul className="hist">{d.history.map((h, i) => <li key={i}><b>{h.summary || h.action}</b><small className="muted">{new Date(h.at).toLocaleString()} · {h.actor}</small></li>)}</ul>
+            </>
+          )}
+        </div>
+      )}
+    </SlideOver>
+  );
+}
+
+export default function Users() {
+  const { me } = useStaff();
+  const [kind, setKind] = useState("staff"); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<number | null>(null); const [adding, setAdding] = useState(false);
+  const [secret, setSecret] = useState<{ email: string; pw: string } | null>(null);
+  const { data, error, loading, reload } = useApi<List>(`/staff/users/?page=${page}&kind=${kind === "suspended" ? "" : kind}${kind === "suspended" ? "&active=0" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  return (
+    <div className="phones">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Users</b></div>
+          <div className="fig num">{data ? data.counts.staff + data.counts.member : "—"}</div>
+          <div className="s">{data ? `${data.counts.staff} staff · ${data.counts.member} members${data.counts.suspended ? ` · ${data.counts.suspended} suspended` : ""}` : "accounts"}</div>
+          <button className="st-card-btn" onClick={() => setAdding(true)}>＋ Add staff</button>
+        </div>
+        {secret && <Secret email={secret.email} pw={secret.pw} onDone={() => setSecret(null)} />}
+        <Tabs value={kind} onChange={(v) => { setKind(v); setPage(1); }} items={[["staff", "Staff"], ["member", "Members"], ["", "Everyone"], ["suspended", "Suspended"]]} />
+        <div className="pf-search"><input className="input" type="search" placeholder="Search name, email or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      </section>
+      <section className="phone">
+        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <div className="pf-empty"><h2 className="st-h">No one here</h2></div>
+        ) : (
+          <>
+            {data.results.map((u) => (
+              <button key={u.id} className="pf-item" onClick={() => setOpen(u.id)}>
+                <span className="pf-thumb coin" aria-hidden>{(u.name || u.email).charAt(0).toUpperCase()}</span>
+                <span>
+                  <b>{u.name}</b>
+                  <small>{u.email}{u.member?.number ? ` · ${u.member.number}` : ""}</small>
+                  {u.roles.length > 0 && <small className="role-line">{u.roles.map((r) => r.label).join(" · ")}</small>}
+                </span>
+                {!u.active ? <Badge status="REJECTED" label="Suspended" /> : u.kind === "staff" && !u.two_factor ? <Badge status="PENDING" label="No 2FA" /> : <Badge status="VERIFIED" label="Active" />}
+              </button>
+            ))}
+            <Pager page={data.page} pages={data.pages} onPage={setPage} />
+          </>
+        )}
+      </section>
+      {adding && data && <AddStaff roles={data.roles} onClose={() => setAdding(false)} onAdded={(email, pw) => { setAdding(false); setSecret({ email, pw }); setKind("staff"); reload(); }} />}
+      {open !== null && data && <Panel id={open} roles={data.roles} meId={me?.email ?? ""} onClose={() => setOpen(null)} onChanged={reload} />}
+    </div>
+  );
+}

@@ -1,0 +1,171 @@
+"""User management for the super administrator: see every account, add staff, set roles,
+suspend or restore access, and reset a password or two-factor. Every change is audited."""
+import secrets
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from rest_framework.authtoken.models import Token
+from rest_framework.response import Response
+
+from apps.accounts.models import Role
+from apps.zcore import audit
+from apps.zcore.roles import ROLE_LABELS, ROLE_PERMISSIONS
+
+from .staff import _page, staff_only
+from .views import bad
+
+User = get_user_model()
+OFFICER_ROLES = list(ROLE_PERMISSIONS)
+
+
+def _kind(u):
+    if u.is_superuser or u.is_staff:
+        return "staff"
+    return "member" if hasattr(u, "member") else "other"
+
+
+def _roles(u):
+    if u.is_superuser:
+        return ["SUPER_ADMIN"]
+    return [g for g in u.groups.values_list("name", flat=True) if g in OFFICER_ROLES]
+
+
+def _row(u):
+    m = getattr(u, "member", None) if hasattr(u, "member") else None
+    return {
+        "id": u.id, "email": u.email or u.username, "name": u.get_full_name() or (m.display_name if m else "") or u.username,
+        "kind": _kind(u), "active": u.is_active, "two_factor": u.is_2fa_enabled,
+        "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)],
+        "last_login": u.last_login, "joined": u.date_joined,
+        "member": {"id": m.id, "number": m.member_number, "category": m.get_category_display(), "status": m.get_status_display()} if m else None,
+    }
+
+
+def _active_supers():
+    return User.objects.filter(is_superuser=True, is_active=True).count()
+
+
+def _temp_password():
+    return secrets.token_urlsafe(12)
+
+
+@staff_only()
+def users(request):
+    """GET: list accounts (kind=staff|member, q=search). POST: add a staff account."""
+    if request.method == "POST":
+        return _create_staff(request)
+    qs = User.objects.select_related("member").order_by("-is_superuser", "-is_staff", "email")
+    kind = request.query_params.get("kind", "")
+    if kind == "staff":
+        qs = qs.filter(Q(is_staff=True) | Q(is_superuser=True))
+    elif kind == "member":
+        qs = qs.filter(member__isnull=False)
+    if (st := request.query_params.get("active")) in {"0", "1"}:
+        qs = qs.filter(is_active=st == "1")
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(email__icontains=q) | Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q)
+                       | Q(member__legal_name__icontains=q) | Q(member__member_number__icontains=q))
+    resp = _page(request, qs, _row, size=40)
+    resp.data["roles"] = [{"code": r, "label": ROLE_LABELS[r]} for r in OFFICER_ROLES]
+    resp.data["counts"] = {"staff": User.objects.filter(Q(is_staff=True) | Q(is_superuser=True)).count(),
+                           "member": User.objects.filter(member__isnull=False).count(),
+                           "suspended": User.objects.filter(is_active=False).count()}
+    return resp
+
+
+@transaction.atomic
+def _create_staff(request):
+    d = request.data
+    email = str(d.get("email", "")).strip().lower()
+    name = str(d.get("name", "")).strip()
+    roles = [r for r in (d.get("roles") or []) if r in OFFICER_ROLES]
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return bad("Enter a valid email address.")
+    if not name:
+        return bad("Enter the officer's name.")
+    if not roles:
+        return bad("Choose at least one role.")
+    if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
+        return bad("An account with this email already exists.", 409)
+    pw = _temp_password()
+    first, _, last = name.partition(" ")
+    u = User(username=email, email=email, first_name=first, last_name=last, role=Role.STAFF, is_staff=True)
+    u.set_password(pw)
+    u.save()
+    u.groups.set(Group.objects.filter(name__in=roles))
+    audit.log(request.user, "user.created", u, f"Added staff account {email} ({', '.join(roles)})", request, roles=roles)
+    return Response({"user": _row(u), "temporary_password": pw}, status=201)
+
+
+@staff_only()
+def user_detail(request, pk):
+    u = get_object_or_404(User.objects.select_related("member"), pk=pk)
+    from apps.zcore.models import AuditLog
+    history = AuditLog.objects.filter(Q(object_type=User._meta.label, object_id=str(u.pk)) | Q(actor=u)).order_by("-created_at")[:20]
+    out = _row(u)
+    out["history"] = [{"at": a.created_at, "actor": a.actor_label or "system", "action": a.action, "summary": a.summary} for a in history]
+    return Response(out)
+
+
+@staff_only()
+@transaction.atomic
+def user_action(request, pk, action):
+    if request.method != "POST":
+        return bad("Use POST.", 405)
+    u = get_object_or_404(User.objects.select_for_update(), pk=pk)
+    me = request.user
+    if u.pk == me.pk and action in {"suspend", "set_roles", "revoke_super", "reset_2fa"}:
+        return bad("You cannot change your own access here. Ask another super administrator.", 409)
+    extra = {}
+    if action == "set_roles":
+        if not (u.is_staff or u.is_superuser):
+            return bad("Roles are for staff accounts. Members keep their member access.", 409)
+        roles = [r for r in (request.data.get("roles") or []) if r in OFFICER_ROLES]
+        if not roles and not u.is_superuser:
+            return bad("Choose at least one role, or suspend the account instead.")
+        u.groups.remove(*Group.objects.filter(name__in=OFFICER_ROLES))
+        u.groups.add(*Group.objects.filter(name__in=roles))
+        summary = f"Set roles of {u.email} to {', '.join(roles) or 'none'}"
+        extra["roles"] = roles
+    elif action == "grant_super":
+        if not u.is_staff:
+            return bad("Only staff accounts can become super administrators.", 409)
+        if not u.is_2fa_enabled:
+            return bad("This officer must turn on two-factor sign-in first.", 409)
+        u.is_superuser = True
+        summary = f"Made {u.email} a super administrator"
+    elif action == "revoke_super":
+        if u.is_superuser and _active_supers() <= 1:
+            return bad("This is the only active super administrator.", 409)
+        u.is_superuser = False
+        summary = f"Removed super administrator from {u.email}"
+    elif action == "suspend":
+        if u.is_superuser and _active_supers() <= 1:
+            return bad("This is the only active super administrator.", 409)
+        u.is_active = False
+        Token.objects.filter(user=u).delete()
+        summary = f"Suspended {u.email}"
+    elif action == "restore":
+        u.is_active = True
+        summary = f"Restored {u.email}"
+    elif action == "reset_password":
+        pw = _temp_password()
+        u.set_password(pw)
+        Token.objects.filter(user=u).delete()
+        extra["temporary_password"] = pw
+        summary = f"Reset the password of {u.email}"
+    elif action == "reset_2fa":
+        u.is_2fa_enabled, u.totp_secret, u.backup_codes = False, "", []
+        Token.objects.filter(user=u).delete()
+        summary = f"Reset two-factor for {u.email}"
+    else:
+        return bad("Unknown action.", 404)
+    u.save()
+    audit.log(me, f"user.{action}", u, summary, request, **{k: v for k, v in extra.items() if k != "temporary_password"})
+    out = {"user": _row(u)}
+    if "temporary_password" in extra:
+        out["temporary_password"] = extra["temporary_password"]
+    return Response(out)

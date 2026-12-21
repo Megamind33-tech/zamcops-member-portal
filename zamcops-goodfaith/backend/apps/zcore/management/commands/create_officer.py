@@ -32,7 +32,7 @@ class Command(BaseCommand):
             user = User(email=email, username=email)
         first, _, last = o["name"].partition(" ")
         user.first_name, user.last_name = first, last
-        user.role, user.is_staff = "STAFF", True
+        user.role, user.is_staff = "staff", True
         if created or o["password"]:
             user.set_password(pw)
         user.save()

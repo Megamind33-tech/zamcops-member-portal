@@ -15,7 +15,7 @@ type F = { k: keyof Member; label: string; type?: string; hint?: string; area?: 
 const COMMON: F[] = [
   { k: "legal_name", label: "Legal name" }, { k: "stage_name", label: "Stage or pen name", hint: "Optional" },
   { k: "phone", label: "Mobile number", type: "tel" }, { k: "physical_address", label: "Physical address", area: true },
-  { k: "nationality", label: "Nationality" }, { k: "ipi_number", label: "IPI number", hint: "If you already have one — 9 to 11 digits" },
+  { k: "nationality", label: "Nationality" },
   { k: "biography", label: "Short biography", area: true, hint: "Optional" },
 ];
 const PERSON: F[] = [
@@ -26,7 +26,6 @@ const PERSON: F[] = [
 const AUTHOR: F[] = [{ k: "author_category", label: "What do you write?", hint: "Lyrics, poetry, scripts…" }, { k: "contribution_notes", label: "Notes on your contribution", area: true, hint: "Optional" }];
 const PUBLISHER: F[] = [
   { k: "registration_number", label: "Company registration number" }, { k: "contact_person", label: "Contact person" },
-  { k: "publisher_identifier", label: "Publisher IPI / CAE", hint: "Optional" },
 ];
 const fieldsFor = (c: string) => [...COMMON, ...(c === "PUBLISHER" ? PUBLISHER : c === "AUTHOR" ? [...PERSON, ...AUTHOR] : PERSON)];
 
@@ -177,6 +176,11 @@ export default function Membership() {
       </section>
 
       <section className="phone">
+      <section className="card ipi-card" style={{ marginBottom: 18 }}>
+        <div className="eyebrow">IPI number</div>
+        {member.ipi_number ? <><b className="num">{member.ipi_number}</b><small className="muted">Issued by ZAMCOPS{member.ipi_issued_at ? ` · ${date(member.ipi_issued_at)}` : ""}</small></>
+          : <small className="muted">ZAMCOPS issues your IPI number. It will show here.</small>}
+      </section>
       <section className="card" id="photo" style={{ marginBottom: 18 }}>
         <h2>Your ID card</h2>
         <p className="muted small" style={{ marginTop: -6 }}>{member.has_photo ? "This is how your card will look." : "Add a clear, front-facing photo of yourself. It is printed on your membership ID card."} Your photo is private: only you and ZAMCOPS staff can see it.</p>

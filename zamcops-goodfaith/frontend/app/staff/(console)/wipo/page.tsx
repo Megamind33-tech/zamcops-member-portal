@@ -1,0 +1,161 @@
+"use client";
+import { useEffect, useState } from "react";
+import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
+import { Alert, Badge, LoadError } from "@/components/ui";
+import { api, post } from "@/lib/api";
+import { useApi } from "@/lib/hooks";
+import { useStaff, type Page } from "@/lib/staff";
+
+type Run = { started_at: string; finished_at: string | null; ok: boolean; names: number; distributions: number; lines: number; suggested: number; error: string } | null;
+type Status = { configured: boolean; last_run: Run; names: number; matches: Record<string, number>; linked_members: number; lines: number; claims_open: number;
+  distributions: { id: number; code: string; name: string; closed_date: string | null; lines: number; total: string; linked: string }[] };
+type Name = { id: number; party_id: number; type: string; full_name: string; ipi: string; match: string; match_label: string;
+  member: { id: number; name: string; number: string | null; ipi: string } | null; lines: number; total: string };
+type Claim = { id: number; status: string; status_label: string; note: string; created_at: string; decision_note: string;
+  member: { id: number; name: string; number: string | null }; distribution: { code: string; name: string; closed_date: string | null };
+  line: { work_title: string; iswc: string; roles: string; amount: string; wipo_name: string } };
+type Hit = { id: number; name: string; number: string | null; ipi: string };
+
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+const money = (v: string) => `K${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const tone = (m: string) => (m === "CONFIRMED" ? "VERIFIED" : m === "SUGGESTED" ? "PENDING" : m === "REJECTED" ? "REJECTED" : "DRAFT");
+
+function Match({ n, onDone }: { n: Name; onDone: (x: Name) => void }) {
+  const [q, setQ] = useState(""); const [hits, setHits] = useState<Hit[]>([]); const [err, setErr] = useState("");
+  useEffect(() => {
+    if (q.trim().length < 3) return;
+    const t = setTimeout(() => { api<Hit[]>(`/staff/wipo/names/?find_member=${encodeURIComponent(q.trim())}`).then(setHits).catch(() => setHits([])); }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const act = (a: string, body?: object) => post<Name>(`/staff/wipo/names/${n.id}/${a}/`, body).then(onDone).catch((x) => setErr(x.message));
+  return (
+    <div className="stack">
+      {err && <Alert kind="red">{err}</Alert>}
+      <div className="kv-grid">
+        <KV k="WIPO Connect">{n.type} · party {n.party_id}</KV>
+        <KV k="IPI">{n.ipi || "—"}</KV>
+        <KV k="Past statements">{n.lines} line(s) · {money(n.total)}</KV>
+        <KV k="Status">{n.match_label}</KV>
+      </div>
+      {n.member && (
+        <div className="rec-row"><span><b>{n.member.name}</b><small className="muted">{n.member.number ?? "No number"} · IPI {n.member.ipi || "—"}</small></span>
+          {n.match !== "CONFIRMED" && <button className="btn small" onClick={() => act("confirm")}>Confirm</button>}</div>
+      )}
+      <div className="field">
+        <span>{n.member ? "Or link a different member" : "Link to a member"}</span>
+        <input className="input" placeholder="Name, member number or IPI" aria-label="Find member" value={q} onChange={(e) => setQ(e.target.value)} />
+        {q.trim().length >= 3 && hits.map((h) => <button type="button" key={h.id} className="pf-item" onClick={() => act("confirm", { member_id: h.id })}><span><b>{h.name}</b><small>{h.number ?? "No number"} · IPI {h.ipi || "—"}</small></span></button>)}
+      </div>
+      {n.match !== "REJECTED" && <button className="btn ghost danger" onClick={() => window.confirm("Mark this record as not one of our members?") && act("reject")}>Not one of our members</button>}
+      <p className="small muted">Confirming links every name of this WIPO Connect party. The member then sees their past statements.</p>
+    </div>
+  );
+}
+
+function Names() {
+  const [tab, setTab] = useState("SUGGESTED"); const [page, setPage] = useState(1); const [q, setQ] = useState(""); const [open, setOpen] = useState<Name | null>(null);
+  const { data, error, loading, reload } = useApi<Page<Name>>(`/staff/wipo/names/?match=${tab}&page=${page}&q=${encodeURIComponent(q)}`);
+  return (
+    <>
+      <Tabs value={tab} onChange={(t) => { setTab(t); setPage(1); }} items={[["SUGGESTED", "Suggested"], ["WITH_MONEY", "Unmatched with money"], ["CONFIRMED", "Linked"], ["ALL", "All"]]} />
+      <input className="input" placeholder="Search name or IPI" aria-label="Search WIPO Connect names" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+      {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <div className="pf-empty"><h2 className="st-h">Nothing here</h2></div> : (
+        <>
+          {data.results.map((n) => (
+            <button key={n.id} className="pf-item" onClick={() => setOpen(n)}>
+              <span className="pf-thumb coin" aria-hidden>{(n.full_name || "?").charAt(0)}</span>
+              <span><b>{n.full_name || "(no name)"}</b><small>{n.type} · IPI {n.ipi || "—"}{n.member ? ` → ${n.member.name}` : ""}</small><small className="role-line">{n.lines} line(s) · {money(n.total)}</small></span>
+              <Badge status={tone(n.match)} label={n.match_label} />
+            </button>
+          ))}
+          <Pager page={data.page} pages={data.pages} onPage={setPage} />
+        </>
+      )}
+      {open && <SlideOver title={open.full_name || "WIPO Connect name"} eyebrow="Match a member" onClose={() => setOpen(null)}><Match n={open} onDone={(x) => { setOpen(x); reload(); }} /></SlideOver>}
+    </>
+  );
+}
+
+function Claims() {
+  const [tab, setTab] = useState("OPEN"); const [page, setPage] = useState(1); const [open, setOpen] = useState<Claim | null>(null);
+  const [note, setNote] = useState(""); const [err, setErr] = useState("");
+  const { data, error, loading, reload } = useApi<Page<Claim>>(`/staff/wipo/claims/?status=${tab}&page=${page}`);
+  const decide = (a: string) => post<Claim>(`/staff/wipo/claims/${open!.id}/${a}/`, { note }).then((x) => { setOpen(x); setNote(""); reload(); }).catch((x) => setErr(x.message));
+  return (
+    <>
+      <Tabs value={tab} onChange={(t) => { setTab(t); setPage(1); }} items={[["OPEN", "Waiting"], ["ACCEPTED", "Credited"], ["DECLINED", "Declined"]]} />
+      {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <div className="pf-empty"><h2 className="st-h">No claims</h2></div> : (
+        <>
+          {data.results.map((c) => (
+            <button key={c.id} className="pf-item" onClick={() => { setOpen(c); setErr(""); }}>
+              <span className="pf-thumb coin" aria-hidden>K</span>
+              <span><b>{c.member.name}</b><small>{c.line.work_title || "Untitled"} · {c.distribution.code}</small><small className="role-line">{money(c.line.amount)} · {day(c.created_at)}</small></span>
+              <Badge status={c.status === "OPEN" ? "PENDING" : c.status === "ACCEPTED" ? "VERIFIED" : "REJECTED"} label={c.status_label} />
+            </button>
+          ))}
+          <Pager page={data.page} pages={data.pages} onPage={setPage} />
+        </>
+      )}
+      {open && (
+        <SlideOver title={`${money(open.line.amount)} · ${open.member.name}`} eyebrow="Statement claim" onClose={() => setOpen(null)}>
+          <div className="stack">
+            {err && <Alert kind="red">{err}</Alert>}
+            <div className="kv-grid">
+              <KV k="Distribution">{open.distribution.name} ({open.distribution.code})</KV>
+              <KV k="Closed">{day(open.distribution.closed_date)}</KV>
+              <KV k="Song">{open.line.work_title || "—"}{open.line.iswc ? ` · ${open.line.iswc}` : ""}</KV>
+              <KV k="WIPO Connect name">{open.line.wipo_name} · {open.line.roles}</KV>
+            </div>
+            {open.note && <p className="small"><b>Member says:</b> {open.note}</p>}
+            {open.status === "OPEN" ? (
+              <>
+                <p className="small muted">Check the payment records for this distribution. Crediting adds the amount to the member&apos;s royalty balance.</p>
+                <label className="field"><span>Note (required to decline)</span><textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+                <div className="row"><button className="btn" onClick={() => decide("accept")}>Credit {money(open.line.amount)}</button><button className="btn ghost danger" onClick={() => decide("decline")}>Decline</button></div>
+              </>
+            ) : <Alert kind={open.status === "ACCEPTED" ? "green" : "red"}>{open.status_label}{open.decision_note ? `: ${open.decision_note}` : ""}</Alert>}
+          </div>
+        </SlideOver>
+      )}
+    </>
+  );
+}
+
+export default function Wipo() {
+  const { me } = useStaff();
+  const { data: s, error, loading, reload } = useApi<Status>("/staff/wipo/");
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ kind: "red" | "green"; text: string } | null>(null);
+  const [view, setView] = useState<"names" | "claims">(me?.areas.wipo_names ? "names" : "claims");
+  const syncNow = async () => {
+    setBusy(true); setMsg(null);
+    try { await post("/staff/wipo/"); setMsg({ kind: "green", text: "Copied the latest from WIPO Connect." }); reload(); } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Sync failed." }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="phones">
+      <section className="phone">
+        {loading ? <p className="st-empty">One moment…</p> : error || !s ? <LoadError message={error} retry={reload} /> : (
+          <>
+            <div className="st-card">
+              <div className="row"><b>WIPO Connect</b></div>
+              <div className="fig num">{s.linked_members}</div>
+              <div className="s">members linked · {s.matches.SUGGESTED ?? 0} suggested · {s.claims_open} claim(s) waiting</div>
+              {s.configured && <button className="st-card-btn" disabled={busy} onClick={syncNow}>{busy ? "Copying…" : "↻ Copy from WIPO Connect now"}</button>}
+            </div>
+            {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+            {!s.configured && <Alert kind="red">The link to WIPO Connect is not set up on this server yet.</Alert>}
+            <p className="muted small">Last copy: {s.last_run ? `${day(s.last_run.started_at)} · ${s.last_run.ok ? `${s.last_run.names} names, ${s.last_run.lines} statement lines` : `failed: ${s.last_run.error}`}` : "never"}. Read-only: nothing is written into WIPO Connect.</p>
+            <h3>Closed distributions</h3>
+            {s.distributions.length === 0 ? <p className="muted small">None copied yet.</p> : s.distributions.map((d) => (
+              <div key={d.id} className="rec-row"><span><b>{d.name || d.code}</b><small className="muted">{d.code} · closed {day(d.closed_date)} · {d.lines} lines</small></span>
+                <span className="num" style={{ textAlign: "right" }}><b>{money(d.total)}</b><small className="muted" style={{ display: "block" }}>{money(d.linked)} linked</small></span></div>
+            ))}
+          </>
+        )}
+      </section>
+      <section className="phone">
+        {me?.areas.wipo_names && me?.areas.wipo_claims && <Tabs value={view} onChange={(v) => setView(v as "names" | "claims")} items={[["names", "Match members"], ["claims", "Claims"]]} />}
+        {view === "names" && me?.areas.wipo_names ? <Names /> : me?.areas.wipo_claims ? <Claims /> : null}
+      </section>
+    </div>
+  );
+}

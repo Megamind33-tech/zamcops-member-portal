@@ -1,9 +1,12 @@
 from django.urls import path
 
 from . import albums as al
+from . import cases as cs
 from . import extra_views as x
 from . import staff as st
+from . import users as us
 from . import views as v
+from . import wipo as wp
 
 urlpatterns = [
     path("tariffs/", v.tariffs),
@@ -74,6 +77,28 @@ urlpatterns = [
     path("me/collaborations/", v.collaborations),
     path("me/collaborations/<int:contribution_id>/respond/", v.collaboration_respond),
     path("works/<int:pk>/iswc/", v.work_iswc),
+    path("works/<int:pk>/isrc/", cs.work_isrc),
+    path("works/<int:pk>/isrc/<int:rid>/remove/", cs.work_isrc_remove),
+    path("me/disputes/", cs.my_disputes),
+    path("me/disputes/files/<int:entry_id>/", cs.my_dispute_file),
+    path("me/disputes/<int:pk>/", cs.my_dispute),
+    path("me/disputes/<int:pk>/withdraw/", cs.my_dispute_withdraw),
+    path("me/transfers/", cs.my_transfers),
+    path("me/transfers/publishers/", cs.publisher_search),
+    path("me/transfers/<int:pk>/<str:action>/", cs.my_transfer_action),
+    path("staff/disputes/", cs.staff_disputes),
+    path("staff/disputes/files/<int:entry_id>/", cs.staff_dispute_file),
+    path("staff/disputes/<int:pk>/", cs.staff_dispute),
+    path("staff/disputes/<int:pk>/<str:action>/", cs.staff_dispute_action),
+    path("staff/transfers/", cs.staff_transfers),
+    path("staff/transfers/<int:pk>/agreement/", cs.staff_transfer_agreement),
+    path("staff/transfers/<int:pk>/<str:action>/", cs.staff_transfer_action),
+    path("staff/parties/<int:pk>/ipi/", cs.staff_party_ipi),
+    path("staff/members/<int:pk>/ipi/", cs.staff_member_ipi),
+    path("staff/estates/", cs.staff_estates),
+    path("staff/estates/<int:pk>/", cs.staff_estate),
+    path("staff/estates/<int:pk>/file/<str:which>/", cs.staff_estate_file),
+    path("staff/estates/<int:pk>/<str:action>/", cs.staff_estate_action),
     path("catalogues/", v.catalogues),
     path("catalogues/template.csv", v.catalogue_template),
     path("catalogues/<int:pk>/", v.catalogue_detail),
@@ -105,6 +130,9 @@ urlpatterns = [
     path("staff/payments/", st.payments),
     path("staff/payments/<str:reference>/<str:action>/", st.payment_action),
     path("staff/audit/", st.audit_log),
+    path("staff/users/", us.users),
+    path("staff/users/<int:pk>/", us.user_detail),
+    path("staff/users/<int:pk>/<str:action>/", us.user_action),
     path("staff/files/member-document/<int:pk>/", v.staff_member_document),
     path("staff/files/member-photo/<int:pk>/", v.staff_member_photo),
     path("staff/files/member-signature/<int:pk>/", v.staff_member_signature),
@@ -112,4 +140,12 @@ urlpatterns = [
     path("staff/files/recording/<int:pk>/", v.staff_recording),
     path("staff/files/artwork/<int:pk>/", v.staff_artwork),
     path("staff/files/album-receipt/<int:pk>/", v.staff_album_receipt),
+    path("me/statements/", wp.my_statements),
+    path("me/statements/distributions/<int:pk>/received/", wp.my_distribution_received),
+    path("me/statements/<int:pk>/<str:action>/", wp.my_statement_action),
+    path("staff/wipo/", wp.staff_wipo),
+    path("staff/wipo/names/", wp.staff_wipo_names),
+    path("staff/wipo/names/<int:pk>/<str:action>/", wp.staff_wipo_name_action),
+    path("staff/wipo/claims/", wp.staff_wipo_claims),
+    path("staff/wipo/claims/<int:pk>/<str:action>/", wp.staff_wipo_claim_action),
 ]

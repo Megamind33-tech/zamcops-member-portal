@@ -172,10 +172,11 @@ def verify_claim(claim: RightsClaim, officer, request=None):
 def dispute_claim(claim: RightsClaim, officer, note: str, request=None):
     if not note.strip():
         raise RepertoireError("Explain the dispute.")
-    claim.verification, claim.dispute_note = C.Verification.DISPUTED, note
-    claim.save(update_fields=["verification", "dispute_note"])
+    from .cases import open_dispute
+
+    _check_claim_actionable(claim)
+    open_dispute(claim.work, officer, note, claims=[claim], staff=True)
     audit.log(officer, "claim.dispute", claim, note, request)
-    reconcile(claim.work)
 
 
 @transaction.atomic
@@ -192,6 +193,8 @@ def reject_claim(claim: RightsClaim, officer, note: str, request=None):
 def resolve_dispute(claim: RightsClaim, officer, note: str, request=None):
     if claim.verification != C.Verification.DISPUTED:
         raise RepertoireError("That claim is not disputed.")
+    if claim.disputes.filter(status__in=["OPEN", "UNDER_REVIEW"]).exists():
+        raise RepertoireError("This claim is part of an open dispute case. Decide the case instead.")
     claim.verification, claim.dispute_note = C.Verification.UNVERIFIED, f"{claim.dispute_note}\nResolved: {note}"
     claim.save(update_fields=["verification", "dispute_note"])
     audit.log(officer, "claim.resolve", claim, note, request)
@@ -240,6 +243,9 @@ def approve_work(work: Work, officer, override_note: str = "", request=None):
     if not work.contributions.exists():
         raise RepertoireError("A work needs at least one creator.")
     r = reconcile(work)
+    open_case = work.disputes.filter(status__in=["OPEN", "UNDER_REVIEW"]).first()
+    if open_case:
+        raise RepertoireError(f"Dispute {open_case.reference} is still open. Decide it before approving.")
     if r["status"] in {"conflict", "disputed"}:
         raise RepertoireError("Resolve first: " + "; ".join(r["issues"]))
     if r["status"] == "incomplete":
@@ -362,9 +368,10 @@ def respond_to_credit(member: Member, contribution: Contribution, action: str, n
         if not note.strip():
             raise RepertoireError("Say what is wrong, so ZAMCOPS can look into it.")
         contribution.confirmation, contribution.dispute_note = Contribution.Confirmation.DISPUTED, note.strip()
-        for claim in work.claims.filter(holder=mine, superseded_at__isnull=True):
-            claim.verification, claim.dispute_note = C.Verification.DISPUTED, note.strip()
-            claim.save(update_fields=["verification", "dispute_note"])
+        contribution.save(update_fields=["confirmation", "confirmed_at", "dispute_note"])
+        from .cases import open_dispute
+
+        open_dispute(work, member.user, note, claims=list(work.claims.filter(holder=mine, superseded_at__isnull=True)), contribution=contribution)
     else:
         raise RepertoireError("action must be 'confirm' or 'dispute'.")
     contribution.save(update_fields=["confirmation", "confirmed_at", "dispute_note"])

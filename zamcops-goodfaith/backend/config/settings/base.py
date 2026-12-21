@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.payments",
     "apps.memberships",
     "apps.royalties",
+    "apps.wipo",
 ]
 
 MIDDLEWARE = [
@@ -198,3 +199,8 @@ STORAGES = {**globals().get("STORAGES", {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }), "private": {"BACKEND": "apps.zcore.storage.PrivateStorage"}}
+
+# WIPO Connect (read-only link). Empty = not connected.
+WIPO_DB_URL = env("WIPO_DB_URL", default="")
+WIPO_STATEMENT_STATUSES = env.list("WIPO_STATEMENT_STATUSES", default=["CLOSED"])
+WIPO_TITLE_SQL = env("WIPO_TITLE_SQL", default="")

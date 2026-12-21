@@ -1,0 +1,103 @@
+from django.test import TestCase
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
+
+from apps.zcore.models import AuditLog
+
+from .helpers import make_member, make_super
+from .test_staff_api import S, cl, officer
+
+U = f"{S}/users/"
+
+
+def admin(email="boss@example.zm"):
+    u = make_super(email)
+    u.is_2fa_enabled = True
+    u.save()
+    return u
+
+
+class UserManagementTests(TestCase):
+    def setUp(self):
+        self.boss = admin()
+        self.c = cl(self.boss)
+
+    def test_only_super_admin(self):
+        off = officer("MEMBERSHIP_OFFICER")
+        self.assertEqual(cl(off).get(U).status_code, 403)
+        self.assertEqual(APIClient().get(U).status_code, 401)
+        no2fa = make_super("lazy@example.zm")
+        self.assertEqual(cl(no2fa).get(U).status_code, 403)
+
+    def test_list_and_filter(self):
+        officer("FINANCE_OFFICER")
+        make_member()
+        r = self.c.get(U).data
+        self.assertEqual(r["total"], 3)
+        self.assertEqual({x["kind"] for x in r["results"]}, {"staff", "member"})
+        self.assertEqual(self.c.get(U + "?kind=member").data["total"], 1)
+        self.assertEqual(self.c.get(U + "?q=finance").data["total"], 1)
+        self.assertEqual(len(r["roles"]), 4)
+
+    def test_add_staff_then_sign_in(self):
+        r = self.c.post(U, {"email": "Jane@ZAMCOPS.org", "name": "Jane Banda", "roles": ["MEMBERSHIP_OFFICER", "NOPE"]}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["user"]["roles"][0]["code"], "MEMBERSHIP_OFFICER")
+        self.assertEqual(len(r.data["user"]["roles"]), 1)
+        login = APIClient().post("/api/auth/login/", {"username": "jane@zamcops.org", "password": r.data["temporary_password"]}, format="json",
+                                 HTTP_X_REQUESTED_WITH="zamcops")
+        self.assertEqual(login.status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(action="user.created").exists())
+        self.assertEqual(self.c.post(U, {"email": "jane@zamcops.org", "name": "J", "roles": ["FINANCE_OFFICER"]}, format="json").status_code, 409)
+        self.assertEqual(self.c.post(U, {"email": "x@y.zm", "name": "X", "roles": []}, format="json").status_code, 400)
+
+    def test_roles_suspend_restore(self):
+        off = officer("MEMBERSHIP_OFFICER")
+        tok = Token.objects.get_or_create(user=off)[0]
+        r = self.c.post(f"{U}{off.id}/set_roles/", {"roles": ["FINANCE_OFFICER"]}, format="json")
+        self.assertEqual([x["code"] for x in r.data["user"]["roles"]], ["FINANCE_OFFICER"])
+        self.c.post(f"{U}{off.id}/suspend/")
+        off.refresh_from_db()
+        self.assertFalse(off.is_active)
+        self.assertFalse(Token.objects.filter(pk=tok.pk).exists())
+        self.c.post(f"{U}{off.id}/restore/")
+        off.refresh_from_db()
+        self.assertTrue(off.is_active)
+
+    def test_reset_password_and_2fa(self):
+        off = officer("REPERTOIRE_OFFICER")
+        r = self.c.post(f"{U}{off.id}/reset_password/")
+        self.assertIn("temporary_password", r.data)
+        off.refresh_from_db()
+        self.assertTrue(off.check_password(r.data["temporary_password"]))
+        self.c.post(f"{U}{off.id}/reset_2fa/")
+        off.refresh_from_db()
+        self.assertFalse(off.is_2fa_enabled)
+        self.assertNotIn("temporary_password", str(AuditLog.objects.filter(action="user.reset_password").values_list("data", flat=True)))
+
+    def test_cannot_lock_out_last_admin_or_self(self):
+        self.assertEqual(self.c.post(f"{U}{self.boss.id}/suspend/").status_code, 409)
+        other = admin("two@example.zm")
+        self.assertEqual(self.c.post(f"{U}{other.id}/revoke_super/").status_code, 200)
+        self.assertEqual(cl(other).get(U).status_code, 403)
+
+    def test_member_roles_refused_and_grant_needs_2fa(self):
+        m = make_member()
+        self.assertEqual(self.c.post(f"{U}{m.user.id}/set_roles/", {"roles": ["FINANCE_OFFICER"]}, format="json").status_code, 409)
+        off = officer("FINANCE_OFFICER", twofa=False)
+        self.assertEqual(self.c.post(f"{U}{off.id}/grant_super/").status_code, 409)
+        off2 = officer("PUBLISHER_OFFICER", email="p2@example.zm")
+        self.assertEqual(self.c.post(f"{U}{off2.id}/grant_super/").status_code, 200)
+
+    def test_detail_has_history(self):
+        off = officer("FINANCE_OFFICER")
+        self.c.post(f"{U}{off.id}/reset_password/")
+        d = self.c.get(f"{U}{off.id}/").data
+        self.assertEqual(d["history"][0]["action"], "user.reset_password")
+
+    def test_group_named_super_admin_grants_nothing(self):
+        from django.contrib.auth.models import Group
+        off = officer("FINANCE_OFFICER")
+        off.groups.add(Group.objects.get_or_create(name="SUPER_ADMIN")[0])
+        self.assertEqual(cl(off).get(U).status_code, 403)
+        self.assertEqual([r["code"] for r in cl(off).get(f"{S}/me/").data["roles"]], ["FINANCE_OFFICER"])

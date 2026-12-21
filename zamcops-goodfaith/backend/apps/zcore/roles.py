@@ -103,4 +103,5 @@ def role_names(user) -> list[str]:
         return []
     if user.is_superuser:
         return ["SUPER_ADMIN"]
-    return list(user.groups.values_list("name", flat=True))
+    # Only the four officer roles count. A group that merely happens to be called SUPER_ADMIN grants nothing.
+    return list(user.groups.filter(name__in=ROLE_PERMISSIONS).values_list("name", flat=True))

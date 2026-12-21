@@ -50,10 +50,11 @@ class RegisterSerializer(serializers.Serializer):
         return d
 
 
-COMMON = ["legal_name", "stage_name", "phone", "physical_address", "postal_address", "nationality", "biography", "ipi_number"]
+# IPI numbers are issued by ZAMCOPS staff (see staff_member_ipi); a member can never set their own.
+COMMON = ["legal_name", "stage_name", "phone", "physical_address", "postal_address", "nationality", "biography"]
 PERSON = ["date_of_birth", "national_id_type", "national_id_number"]
 AUTHOR = ["author_category", "contribution_notes"]
-PUBLISHER = ["registration_number", "is_legal_entity", "contact_person", "publisher_identifier"]
+PUBLISHER = ["registration_number", "is_legal_entity", "contact_person"]
 
 
 def profile_fields(category):
@@ -75,8 +76,8 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
         fields = ["has_photo", "has_signature", "id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
-                  "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER))
-        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "has_photo", "has_signature"]
+                  "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER)) + ["ipi_number", "ipi_issued_at"]
+        read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "has_photo", "has_signature", "ipi_number", "ipi_issued_at"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
