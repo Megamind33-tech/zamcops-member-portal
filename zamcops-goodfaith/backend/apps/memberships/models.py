@@ -82,6 +82,7 @@ class Member(models.Model):
         REJECTED = "REJECTED", "Rejected"
         LAPSED = "LAPSED", "Lapsed"
         SUSPENDED = "SUSPENDED", "Suspended"
+        DECEASED = "DECEASED", "Deceased (estate)"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="member")
     category = models.CharField(max_length=12, choices=Category.choices)
@@ -260,3 +261,43 @@ class OfficialSignature(models.Model):
     @classmethod
     def get(cls, office: str):
         return cls.objects.filter(office=office).first()
+
+
+class Estate(models.Model):
+    """A member who has died. Their rights pass to the heirs below; their royalties are paid to the heirs."""
+
+    member = models.OneToOneField(Member, on_delete=models.PROTECT, related_name="estate")
+    date_of_death = models.DateField()
+    death_certificate = models.FileField(storage=private_storage, upload_to="estates/", validators=[validator_for("document")])
+    letters_of_administration = models.FileField(storage=private_storage, upload_to="estates/", blank=True, validators=[validator_for("document")],
+                                                 help_text="Court letters of administration or probate naming the executor.")
+    executor_name = models.CharField(max_length=200, blank=True)
+    executor_phone = models.CharField(max_length=20, blank=True)
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    rights_passed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Estate of {self.member.legal_name}"
+
+
+class Heir(models.Model):
+    """One person who inherits part of a deceased member's rights and royalties."""
+
+    estate = models.ForeignKey(Estate, on_delete=models.CASCADE, related_name="heirs")
+    name = models.CharField(max_length=200)
+    relationship = models.CharField(max_length=60)
+    share = models.DecimalField(max_digits=5, decimal_places=2)
+    phone = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    national_id_number = models.CharField(max_length=60, blank=True)
+    proof = models.FileField(storage=private_storage, upload_to="estates/", blank=True, validators=[validator_for("document")])
+    party = models.ForeignKey("repertoire.Party", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-share", "name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.share}%)"

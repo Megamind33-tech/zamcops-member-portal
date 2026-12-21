@@ -298,6 +298,7 @@ class RightsClaim(models.Model):
         STAFF = "STAFF", "Entered by ZAMCOPS staff"
         IMPORT = "IMPORT", "Catalogue import"
         ASSIGNMENT = "ASSIGNMENT", "Result of an assignment"
+        SUCCESSION = "SUCCESSION", "Inherited from a deceased member"
 
     class Verification(models.TextChoices):
         UNVERIFIED = "UNVERIFIED", "Unverified"
@@ -377,3 +378,120 @@ class ISWCEvent(models.Model):
 
     class Meta:
         ordering = ["at"]
+
+
+class Recording(models.Model):
+    """A released recording (master) of a work, identified by its ISRC. Not the same thing as
+    RecordingReference, which is only an audio file so officers can hear the work."""
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="isrc_recordings")
+    isrc = models.CharField("ISRC", max_length=12, unique=True)
+    title = models.CharField(max_length=200, blank=True, help_text="Blank = same as the work.")
+    performer = models.CharField(max_length=200)
+    release_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    label = models.CharField("record label", max_length=200, blank=True)
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["work", "created_at"]
+
+    def __str__(self):
+        return f"{self.isrc} {self.performer}"
+
+
+class Dispute(models.Model):
+    """A case file for a disagreement about who wrote or owns a work. While a case is open the
+    claims it covers stay DISPUTED, so the work cannot be approved. Every case gets a deadline."""
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        UNDER_REVIEW = "UNDER_REVIEW", "Under review"
+        RESOLVED = "RESOLVED", "Decided"
+        WITHDRAWN = "WITHDRAWN", "Withdrawn"
+
+    class Outcome(models.TextChoices):
+        UPHELD = "UPHELD", "Complaint upheld"
+        DISMISSED = "DISMISSED", "Complaint dismissed"
+        SETTLED = "SETTLED", "Settled between the parties"
+
+    reference = models.CharField(max_length=20, unique=True)
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="disputes")
+    claims = models.ManyToManyField(RightsClaim, blank=True, related_name="disputes")
+    contribution = models.ForeignKey(Contribution, null=True, blank=True, on_delete=models.SET_NULL, related_name="disputes")
+    raised_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    raised_by_staff = models.BooleanField(default=False)
+    reason = models.TextField()
+    status = models.CharField(max_length=14, choices=Status.choices, default=Status.OPEN, db_index=True)
+    deadline = models.DateField()
+    outcome = models.CharField(max_length=10, choices=Outcome.choices, blank=True)
+    decision = models.TextField(blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.reference} {self.work.reference}"
+
+    @property
+    def is_open(self):
+        return self.status in (self.Status.OPEN, self.Status.UNDER_REVIEW)
+
+
+class DisputeEntry(models.Model):
+    """One line in a case: a statement, a piece of evidence (with a file), or an officer's note."""
+
+    class Kind(models.TextChoices):
+        STATEMENT = "STATEMENT", "Statement"
+        EVIDENCE = "EVIDENCE", "Evidence"
+        NOTE = "NOTE", "Officer note"
+
+    dispute = models.ForeignKey(Dispute, on_delete=models.CASCADE, related_name="entries")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    text = models.TextField(blank=True)
+    file = models.FileField(storage=private_storage, upload_to="dispute_evidence/", blank=True, validators=[validator_for("document")])
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    author_label = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+
+class PublisherTransfer(models.Model):
+    """Moving songs from one publisher to another. The sending publisher asks, the receiving
+    publisher accepts, an officer approves. Only then are the old claims superseded and new ones
+    created (source ASSIGNMENT), so the chain of title stays readable."""
+
+    class Status(models.TextChoices):
+        AWAITING_RECEIVER = "AWAITING_RECEIVER", "Waiting for the receiving publisher"
+        AWAITING_STAFF = "AWAITING_STAFF", "Waiting for ZAMCOPS"
+        APPROVED = "APPROVED", "Done"
+        DECLINED = "DECLINED", "Declined by the receiving publisher"
+        REJECTED = "REJECTED", "Rejected by ZAMCOPS"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    reference = models.CharField(max_length=20, unique=True)
+    from_publisher = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="transfers_out")
+    to_publisher = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="transfers_in")
+    works = models.ManyToManyField(Work, related_name="publisher_transfers")
+    effective_date = models.DateField()
+    agreement = models.FileField(storage=private_storage, upload_to="transfer_agreements/", validators=[validator_for("document")])
+    note = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.AWAITING_RECEIVER, db_index=True)
+    receiver_answered_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    claims_moved = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.reference

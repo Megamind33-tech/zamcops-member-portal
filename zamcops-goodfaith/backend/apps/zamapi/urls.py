@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import albums as al
+from . import cases as cs
 from . import extra_views as x
 from . import staff as st
 from . import users as us
@@ -75,6 +76,27 @@ urlpatterns = [
     path("me/collaborations/", v.collaborations),
     path("me/collaborations/<int:contribution_id>/respond/", v.collaboration_respond),
     path("works/<int:pk>/iswc/", v.work_iswc),
+    path("works/<int:pk>/isrc/", cs.work_isrc),
+    path("works/<int:pk>/isrc/<int:rid>/remove/", cs.work_isrc_remove),
+    path("me/disputes/", cs.my_disputes),
+    path("me/disputes/files/<int:entry_id>/", cs.my_dispute_file),
+    path("me/disputes/<int:pk>/", cs.my_dispute),
+    path("me/disputes/<int:pk>/withdraw/", cs.my_dispute_withdraw),
+    path("me/transfers/", cs.my_transfers),
+    path("me/transfers/publishers/", cs.publisher_search),
+    path("me/transfers/<int:pk>/<str:action>/", cs.my_transfer_action),
+    path("staff/disputes/", cs.staff_disputes),
+    path("staff/disputes/files/<int:entry_id>/", cs.staff_dispute_file),
+    path("staff/disputes/<int:pk>/", cs.staff_dispute),
+    path("staff/disputes/<int:pk>/<str:action>/", cs.staff_dispute_action),
+    path("staff/transfers/", cs.staff_transfers),
+    path("staff/transfers/<int:pk>/agreement/", cs.staff_transfer_agreement),
+    path("staff/transfers/<int:pk>/<str:action>/", cs.staff_transfer_action),
+    path("staff/parties/<int:pk>/ipi/", cs.staff_party_ipi),
+    path("staff/estates/", cs.staff_estates),
+    path("staff/estates/<int:pk>/", cs.staff_estate),
+    path("staff/estates/<int:pk>/file/<str:which>/", cs.staff_estate_file),
+    path("staff/estates/<int:pk>/<str:action>/", cs.staff_estate_action),
     path("catalogues/", v.catalogues),
     path("catalogues/template.csv", v.catalogue_template),
     path("catalogues/<int:pk>/", v.catalogue_detail),

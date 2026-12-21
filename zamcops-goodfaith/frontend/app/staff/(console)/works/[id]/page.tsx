@@ -8,16 +8,31 @@ import { KV, ReasonButton } from "@/components/StaffUi";
 import { download, openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 
-type Claim = { id: number; holder: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
+type Claim = { id: number; holder: string; holder_id: number; holder_ipi: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
 type D = {
   id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; youtube_url?: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
   submitted_by_name: string; submitted_by_number: string | null; on_behalf_of: string | null; studio_receipt: boolean; needs_receipt: boolean; override_note: string;
-  contributions: { id: number; name: string; is_member: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
+  contributions: { id: number; party_id: number; name: string; is_member: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
   claims: Claim[]; ownership: { status: string; issues: string[] };
   documents: { id: number; label: string; description: string; uploaded_at: string }[]; recordings: { id: number; format: string }[];
   has_artwork: boolean; has_artwork_back: boolean; album: { id: number; title: string } | null; album_receipt: boolean;
-  superseded: { holder: string; kind: string; percentage: string }[]; iswc: { state: string; state_label: string; iswc: string } | null;
+  superseded: { holder: string; kind: string; percentage: string }[];
+  isrc_recordings: { id: number; isrc_display: string; title: string; performer: string; release_year: number | null; label: string }[];
+  disputes: { id: number; reference: string; status: string; status_label: string; deadline: string }[]; iswc: { state: string; state_label: string; iswc: string } | null;
 };
+
+/** Officers can set or correct the IPI name number of anyone on a work. */
+function Ipi({ partyId, value, onSaved, onError }: { partyId: number; value: string; onSaved: () => void; onError: (m: string) => void }) {
+  const [open, setOpen] = useState(false); const [v, setV] = useState(value);
+  if (!open) return <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>{value ? "Edit IPI" : "Add IPI"}</button>;
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      <input className="input num" style={{ width: 150 }} aria-label="IPI name number" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
+      <button type="button" className="btn small" onClick={() => post(`/staff/parties/${partyId}/ipi/`, { ipi_number: v }).then(() => { setOpen(false); onSaved(); }).catch((x) => onError(x.message))}>Save</button>
+      <button type="button" className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>
+    </span>
+  );
+}
 
 export default function WorkReview() {
   const { id } = useParams<{ id: string }>();
@@ -54,7 +69,7 @@ export default function WorkReview() {
         {d.contributions.map((c) => (
           <div key={c.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
             <div><b>{c.name}</b> <span className="muted">· {c.role_label}</span><div className="small muted">{c.is_member ? "ZAMCOPS member" : "Not a member"}{c.ipi ? ` · IPI ${c.ipi}` : ""}{c.dispute_note ? ` · “${c.dispute_note}”` : ""}</div></div>
-            <div className="row" style={{ gap: 8 }}><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /></div>
+            <div className="row" style={{ gap: 8 }}><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /><Ipi partyId={c.party_id} value={c.ipi} onSaved={() => { setMsg({ kind: "green", text: "IPI saved." }); void reload(); }} onError={(t) => setMsg({ kind: "red", text: t })} /></div>
           </div>))}
       </section>
 
@@ -64,13 +79,12 @@ export default function WorkReview() {
         {own.issues.length > 0 && <ul>{own.issues.map((i, k) => <li key={k}>{i}</li>)}</ul>}
         {d.claims.map((c) => (
           <div key={c.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", opacity: c.current ? 1 : 0.5 }}>
-            <div><b>{c.holder}</b> <span className="muted">· {c.kind_label} · {c.rights_category} · {c.territory}</span>{c.dispute_note && <div className="small">“{c.dispute_note}”</div>}</div>
+            <div><b>{c.holder}</b> <span className="muted">· {c.kind_label} · {c.rights_category} · {c.territory}{c.holder_ipi ? ` · IPI ${c.holder_ipi}` : ""}</span>{c.dispute_note && <div className="small">“{c.dispute_note}”</div>}</div>
             <div className="row" style={{ gap: 6 }}>
               <span className="num">{c.percentage}%</span><Badge status={c.verification} />
               {waiting && c.current && <>
                 <button className="btn small ghost" onClick={() => run(() => post(`/staff/claims/${c.id}/verify/`), "Claim verified.")}>Verify</button>
-                <ReasonButton label="Dispute" kind="ghost" prompt="What is disputed?" onSubmit={(note) => run(() => post(`/staff/claims/${c.id}/dispute/`, { note }), "Claim marked disputed.")} />
-                {c.verification === "DISPUTED" && <ReasonButton label="Resolve" kind="ghost" prompt="How was it resolved?" onSubmit={(note) => run(() => post(`/staff/claims/${c.id}/resolve/`, { note }), "Dispute resolved.")} />}
+                {c.verification !== "DISPUTED" && <ReasonButton label="Dispute" kind="ghost" prompt="What is disputed? This opens a case with a 30-day deadline." onSubmit={(note) => run(() => post(`/staff/claims/${c.id}/dispute/`, { note }), "Case opened.")} />}
               </>}
             </div>
           </div>))}
@@ -96,6 +110,23 @@ export default function WorkReview() {
         {d.lyrics && <details style={{ marginTop: 8 }}><summary>Lyrics</summary><pre style={{ whiteSpace: "pre-wrap" }}>{d.lyrics}</pre></details>}
       </section>
 
+      {d.disputes.length > 0 && (
+        <section className="phone">
+          <div className="pf-head"><h2>Dispute cases</h2></div>
+          {d.disputes.map((x) => (
+            <Link key={x.id} href={`/staff/disputes?case=${x.id}`} className="rec-row">
+              <span><b className="num">{x.reference}</b><small className="muted">Decision due {new Date(x.deadline).toLocaleDateString()}</small></span>
+              <Badge status={x.status === "RESOLVED" ? "VERIFIED" : x.status === "WITHDRAWN" ? "CANCELLED" : "DISPUTED"} label={x.status_label} />
+            </Link>
+          ))}
+        </section>
+      )}
+      {d.isrc_recordings.length > 0 && (
+        <section className="phone">
+          <div className="pf-head"><h2>Recordings (ISRC)</h2></div>
+          {d.isrc_recordings.map((r) => <div key={r.id} className="rec-row"><span><b className="num">{r.isrc_display}</b><small className="muted">{r.performer}{r.release_year ? ` · ${r.release_year}` : ""}{r.label ? ` · ${r.label}` : ""}</small></span></div>)}
+        </section>
+      )}
       {d.iswc && <section className="phone"><div className="pf-head"><h2>ISWC</h2></div><KV k={d.iswc.state_label}><span className="num">{d.iswc.iswc}</span></KV></section>}
       {d.superseded.length > 0 && <p className="small muted">{d.superseded.length} earlier claim(s) superseded. {d.override_note && `Approval note: ${d.override_note}`}</p>}
 

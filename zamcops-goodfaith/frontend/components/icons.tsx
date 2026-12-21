@@ -20,3 +20,5 @@ export const IconOut = P("M9 4H4v16h5M16 8l4 4-4 4M20 12H9");
 export const IconMic = P("M12 3a3 3 0 013 3v5a3 3 0 11-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M9 21h6");
 export const IconBars = P("M5 20V10M12 20V4M19 20v-7");
 
+export const IconScale = P("M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 006 0zM19 7l-3 7a3 3 0 006 0z");
+export const IconSwap = P("M7 7h13l-4-4M17 17H4l4 4");

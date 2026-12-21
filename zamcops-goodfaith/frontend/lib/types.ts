@@ -36,7 +36,9 @@ export type MemberHit = { party_id: number; name: string; stage_name: string; ca
 export type CreditRequest = { id: number; work_id: number; title: string; reference: string; has_artwork: boolean; listed_by: string; role: string; role_label: string; share: string; confirmation: string; confirmation_label: string; needs_match: boolean; listed_as: string; dispute_note: string; work_status: string };
 export type Claim = { id: number; holder: string; kind: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; effective_from: string | null; effective_to: string | null; dispute_note: string };
 export type Ownership = { status: "complete" | "incomplete" | "conflict" | "disputed"; issues: string[] };
-export type WorkDetail = Work & { me_party_id: number; studio_receipt: boolean; needs_receipt: boolean; advice?: Invite | null; lyrics: string; existing_cwr_reference: string; youtube_url: string; editable: boolean; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[] };
+export type WorkDetail = Work & { me_party_id: number; studio_receipt: boolean; needs_receipt: boolean; advice?: Invite | null; lyrics: string; existing_cwr_reference: string; youtube_url: string; editable: boolean; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[];
+  isrc_recordings: IsrcRecording[]; disputes: { id: number; reference: string; status: string; status_label: string; deadline: string; outcome: string }[] };
+export type IsrcRecording = { id: number; isrc: string; isrc_display: string; title: string; performer: string; release_year: number | null; label: string; duration_seconds: number | null };
 
 export type Catalogue = { id: number; name: string; status: string; status_label: string; song_count: number; fee_total: Money; paid_total: Money; fee_outstanding: Money; calculation: string };
 export type CatalogueDetail = Catalogue & { works: Work[]; status_counts: Record<string, number>; has_import_errors: boolean };
@@ -63,3 +65,18 @@ export type Royalties = {
   defaults: { method: string; account_name: string; account_number: string; bank_name: string } | null;
 };
 
+
+export type DisputeEntry = { id: number; kind: "STATEMENT" | "EVIDENCE" | "NOTE"; kind_label: string; text: string; author: string; at: string; file: string | null; file_name: string | null };
+export type Dispute = {
+  id: number; reference: string; work: { id: number; reference: string; title: string }; status: string; status_label: string; reason: string; deadline: string; overdue: boolean;
+  days_left: number; outcome: string; outcome_label: string; decision: string; decided_at: string | null; created_at: string; raised_by_staff: boolean;
+};
+export type DisputeDetail = Dispute & {
+  entries: DisputeEntry[]; contribution: { name: string; role: string } | null;
+  claims: { id: number; holder: string; holder_ipi: string; kind_label: string; percentage: string; rights_category: string; verification: string; current: boolean }[];
+};
+export type Transfer = {
+  id: number; reference: string; status: string; status_label: string; effective_date: string; note: string; from: { name: string; number: string | null }; to: { name: string; number: string | null };
+  works: { id: number; reference: string; title: string }[]; decision_note: string; created_at: string; decided_at: string | null; claims_moved: number; direction?: "in" | "out";
+  agreement?: string; open_disputes?: number;
+};

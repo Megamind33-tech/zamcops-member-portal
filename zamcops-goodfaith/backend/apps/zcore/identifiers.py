@@ -56,3 +56,22 @@ def clean_ipi(value: str) -> str:
     digits = digits.zfill(11)
     check_ipi_digit(digits)
     return digits
+
+
+_ISRC_RE = re.compile(r"^([A-Z]{2})([A-Z0-9]{3})(\d{2})(\d{5})$")
+
+
+def clean_isrc(value: str) -> str:
+    """Return the 12-character ISRC (e.g. ZMA012500001), or raise ValidationError.
+    Accepts the printed form ZM-A01-25-00001 or the prefix 'ISRC'."""
+    raw = re.sub(r"[\s\-.]", "", (value or "").upper())
+    if raw.startswith("ISRC"):
+        raw = raw[4:]
+    if not _ISRC_RE.match(raw):
+        raise ValidationError("An ISRC looks like ZM-A01-25-00001: country, registrant, year, 5-digit number.")
+    return raw
+
+
+def format_isrc(value: str) -> str:
+    v = value or ""
+    return f"{v[0:2]}-{v[2:5]}-{v[5:7]}-{v[7:12]}" if len(v) == 12 else v

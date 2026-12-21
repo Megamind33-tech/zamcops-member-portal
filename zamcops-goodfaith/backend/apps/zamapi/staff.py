@@ -85,7 +85,8 @@ def staff_me(request):
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
                      "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
-                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u), "users": bool(u.is_superuser)}})
+                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u), "users": bool(u.is_superuser),
+                               "disputes": _can(u, REPERTOIRE, PUBLISHER), "transfers": _can(u, PUBLISHER), "estates": _can(u, MEMBERSHIP, PUBLISHER, FINANCE)}})
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
@@ -100,6 +101,15 @@ def overview(request):
         sc = _work_scope(u)
         out["works_waiting"] = Work.objects.filter(sc, status="SUBMITTED").count()
         out["works_disputed"] = Work.objects.filter(sc, status="SUBMITTED", claims__verification="DISPUTED", claims__superseded_at__isnull=True).distinct().count()
+        from django.utils import timezone
+
+        from apps.repertoire.models import Dispute
+        live = Dispute.objects.filter(status__in=["OPEN", "UNDER_REVIEW"])
+        out["disputes_open"] = live.count()
+        out["disputes_overdue"] = live.filter(deadline__lt=timezone.localdate()).count()
+    if _can(u, PUBLISHER):
+        from apps.repertoire.models import PublisherTransfer
+        out["transfers_waiting"] = PublisherTransfer.objects.filter(status="AWAITING_STAFF").count()
     if _can(u, REPERTOIRE, PUBLISHER):
         out["iswc_requests"] = ISWCRecord.objects.filter(_work_scope(u, "work__"), state="PENDING").count()
     if _can(u, PUBLISHER):
@@ -323,7 +333,7 @@ def audit_log(request):
 
 
 # ------------------------------------------------------------------ exports and publisher catalogues
-EXPORT_COLUMNS = ["reference", "album", "title", "alternative_titles", "type", "language", "status", "ownership", "writers_and_shares", "iswc", "submitted_by", "member_number", "catalogue", "submitted_at"]
+EXPORT_COLUMNS = ["reference", "album", "title", "alternative_titles", "type", "language", "status", "ownership", "writers_and_shares", "publishers", "iswc", "isrc", "submitted_by", "member_number", "catalogue", "submitted_at"]
 
 
 def _export_rows(qs):
@@ -332,8 +342,10 @@ def _export_rows(qs):
         for k in w.claims.filter(kind="COPYRIGHT_OWNERSHIP", superseded_at__isnull=True).select_related("holder"):
             shares[k.holder.name] = shares.get(k.holder.name, Decimal("0")) + k.percentage
         yield [w.reference, w.album.title if w.album_id else "", w.title, " | ".join(a.title for a in w.alt_titles.all()), w.work_type, w.language, w.status, svc.reconcile(w)["status"],
-               " | ".join(f"{c.party.name} ({c.get_role_display()}) {shares.get(c.party.name, 0)}%" for c in w.contributions.all()),
-               w.iswc.iswc if getattr(w, "iswc", None) else "", w.submitted_by.display_name, w.submitted_by.member_number or "", w.catalogue.name if w.catalogue_id else "",
+               " | ".join(f"{c.party.name}{' [IPI ' + c.party.ipi_number + ']' if c.party.ipi_number else ''} ({c.get_role_display()}) {shares.get(c.party.name, 0)}%" for c in w.contributions.all()),
+               " | ".join(f"{k.holder.name}{' [IPI ' + k.holder.ipi_number + ']' if k.holder.ipi_number else ''} {k.percentage}%{' (admin)' if k.kind == 'ADMIN_MANDATE' else ''}"
+                          for k in w.claims.filter(kind__in=["PUBLISHER_OWNERSHIP", "ADMIN_MANDATE"], superseded_at__isnull=True).exclude(verification="REJECTED").select_related("holder")),
+               w.iswc.iswc if getattr(w, "iswc", None) else "", " | ".join(r.isrc for r in w.isrc_recordings.all()), w.submitted_by.display_name, w.submitted_by.member_number or "", w.catalogue.name if w.catalogue_id else "",
                w.submitted_at.date().isoformat() if w.submitted_at else ""]
 
 

@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from apps.accounts.models import Role, User
+from apps.zcore.identifiers import format_isrc
 from apps.memberships import services as ms
 from apps.memberships.models import Category, Member, MemberDocument, Tariff
 from apps.payments import services as pay
@@ -441,13 +442,17 @@ def work_dict(w: Work, detail=False) -> dict:
                                "share": str(sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))),
                                "invite": None if c.party.is_member else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
             "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_receipt": w.work_type in ("SONG", "INSTRUMENTAL") and not w.album_id,
-            "claims": [{"id": c.id, "holder": c.holder.name, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
+            "claims": [{"id": c.id, "holder": c.holder.name, "holder_id": c.holder_id, "holder_ipi": c.holder.ipi_number, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
                         "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
                        for c in w.claims.select_related("holder")],
             "ownership": r,
             "documents": [{"id": x.id, "doc_type": x.doc_type, "description": x.description} for x in w.documents.all()],
             "recordings": [{"id": x.id, "format": x.format, "duration_seconds": x.duration_seconds} for x in w.recordings.all()],
+            "isrc_recordings": [{"id": x.id, "isrc": x.isrc, "isrc_display": format_isrc(x.isrc), "title": x.title or w.title, "performer": x.performer, "release_year": x.release_year,
+                                 "label": x.label, "duration_seconds": x.duration_seconds} for x in w.isrc_recordings.all()],
+            "disputes": [{"id": x.id, "reference": x.reference, "status": x.status, "status_label": x.get_status_display(), "deadline": x.deadline, "outcome": x.outcome}
+                         for x in w.disputes.all()],
         })
     return d
 

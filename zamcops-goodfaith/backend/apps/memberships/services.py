@@ -243,7 +243,7 @@ def sweep_registration_windows() -> int:
     from django.db.models import Q
 
     qs = Member.objects.filter(registration_deadline__lt=today).filter(Q(fee_paid_at__isnull=True) | Q(confirmed_at__isnull=True)).exclude(
-        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED])
+        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED, Member.Status.DECEASED])
     n = 0
     for m in qs:
         m.status = Member.Status.LAPSED

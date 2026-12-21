@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/session";
 import { Loading } from "./ui";
 import { useScrolled } from "./useScrolled";
-import { IconBars, IconBooks, IconCard, IconMic, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconPie, IconPlus, IconUser } from "./icons";
+import { IconBars, IconBooks, IconCard, IconMic, IconCoin, IconFile, IconHash, IconHome, IconMore, IconNote, IconOut, IconPie, IconPlus, IconScale, IconSwap, IconUser } from "./icons";
 
 type Item = { href: string; label: string; icon: () => ReactNode; publisherOnly?: boolean };
 export const NAV: Item[] = [
@@ -17,6 +17,8 @@ export const NAV: Item[] = [
   { href: "/artists", label: "My Artists", icon: IconMic, publisherOnly: true },
   { href: "/rights", label: "My Rights", icon: IconPie },
   { href: "/catalogues", label: "My Catalogues", icon: IconBooks, publisherOnly: true },
+  { href: "/transfers", label: "Transfers", icon: IconSwap, publisherOnly: true },
+  { href: "/disputes", label: "Disputes", icon: IconScale },
   { href: "/iswc", label: "ISWC Services", icon: IconHash },
   { href: "/royalties", label: "Royalties", icon: IconBars },
   { href: "/documents", label: "Documents", icon: IconFile },

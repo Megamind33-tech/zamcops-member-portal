@@ -222,6 +222,57 @@ function YouTube({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   );
 }
 
+/** Released recordings of this song, each with its ISRC. Can be added at any time: releases often come after registration. */
+function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ isrc: "", performer: "", release_year: "", label: "" });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try { setW(await post<WorkDetail>(`/works/${w.id}/isrc/`, f)); setF({ isrc: "", performer: "", release_year: "", label: "" }); setOpen(false); say("green", "Recording added."); }
+    catch (x) { say("red", x instanceof Error ? x.message : "Could not add."); }
+  };
+  const remove = (rid: number) => post<WorkDetail>(`/works/${w.id}/isrc/${rid}/remove/`).then(setW).catch((x) => say("red", x.message));
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <h2>Recordings</h2>
+      {w.isrc_recordings.length === 0 && !open && <p className="muted small">Released it? Add the ISRC from your distributor.</p>}
+      {w.isrc_recordings.map((r) => (
+        <div key={r.id} className="rec-row">
+          <span><b className="num">{r.isrc_display}</b><small className="muted">{r.performer}{r.release_year ? ` · ${r.release_year}` : ""}{r.label ? ` · ${r.label}` : ""}</small></span>
+          <button type="button" className="btn small ghost" onClick={() => remove(r.id)} aria-label={`Remove ${r.isrc_display}`}>Remove</button>
+        </div>
+      ))}
+      {open ? (
+        <form onSubmit={add} className="stack" style={{ marginTop: 10 }}>
+          <label className="field"><span>ISRC</span><input className="input num" required placeholder="ZM-A01-25-00001" value={f.isrc} onChange={set("isrc")} autoCapitalize="characters" /></label>
+          <label className="field"><span>Performed by</span><input className="input" required value={f.performer} onChange={set("performer")} /></label>
+          <div className="row" style={{ gap: 10 }}>
+            <label className="field" style={{ flex: 1 }}><span>Year</span><input className="input" inputMode="numeric" placeholder="2025" value={f.release_year} onChange={set("release_year")} /></label>
+            <label className="field" style={{ flex: 2 }}><span>Label</span><input className="input" placeholder="Optional" value={f.label} onChange={set("label")} /></label>
+          </div>
+          <div className="row"><button className="btn">Add recording</button><button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button></div>
+        </form>
+      ) : <button type="button" className="btn small ghost" style={{ marginTop: 8 }} onClick={() => setOpen(true)}>＋ Add recording</button>}
+    </section>
+  );
+}
+
+function Cases({ w }: { w: WorkDetail }) {
+  if (!w.disputes.length) return null;
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <h2>Disputes</h2>
+      {w.disputes.map((d) => (
+        <Link key={d.id} href={`/disputes?case=${d.id}`} className="rec-row">
+          <span><b className="num">{d.reference}</b><small className="muted">{d.status === "OPEN" || d.status === "UNDER_REVIEW" ? `Decision due ${new Date(d.deadline).toLocaleDateString()}` : d.status_label}</small></span>
+          <Badge status={d.status === "RESOLVED" ? "VERIFIED" : d.status === "WITHDRAWN" ? "CANCELLED" : "DISPUTED"} label={d.status_label} />
+        </Link>
+      ))}
+    </section>
+  );
+}
+
 function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
   const up = (path: string, extra: Record<string, string>, ok: string) => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = "";
@@ -267,6 +318,7 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
         </div>
       </section>
       <YouTube w={w} setW={setW} say={say} />
+      <Recordings w={w} setW={setW} say={say} />
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Studio receipt {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
         <p className="muted small" style={{ marginTop: -6 }}>Photo of the studio receipt.</p>
@@ -363,6 +415,8 @@ function Body({ id }: { id: string }) {
           {w.contributions.map((c) => <Person key={c.id} c={c} mine={c.party_id === w.me_party_id} editable={false} onRemove={() => {}} />)}
           <div className="row spread small muted" style={{ marginTop: 8 }}><span>Ownership</span><Badge status={w.ownership.status} label={w.ownership.status} /></div>
         </section>
+        <Cases w={w} />
+        <Recordings w={w} setW={setW} say={say} />
         {w.status === "APPROVED" && (
           <section className="card">
             <h2>ISWC</h2>

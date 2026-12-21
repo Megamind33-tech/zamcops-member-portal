@@ -164,7 +164,11 @@ class ApprovalTests(WorkBase):
                 svc.approve_work(w, self.officer, note)
         with self.assertRaises(svc.RepertoireError):
             svc.verify_claim(c, self.officer)
-        svc.resolve_dispute(c, self.officer, "Split sheet received")
+        with self.assertRaises(svc.RepertoireError):  # an open case must be decided, not quietly resolved
+            svc.resolve_dispute(c, self.officer, "Split sheet received")
+        from apps.repertoire import cases
+
+        cases.decide(c.disputes.get(), self.officer, "DISMISSED", "Split sheet received")
         svc.approve_work(w, self.officer)
         w.refresh_from_db()
         self.assertEqual(w.status, "APPROVED")
