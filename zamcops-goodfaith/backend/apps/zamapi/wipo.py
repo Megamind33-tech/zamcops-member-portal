@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from apps.memberships.models import Member
 from apps.wipo import services as ws
 from apps.wipo import sync
-from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName
+from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName, WipoParty
 from apps.wipo.source import SourceError, configured, open_source
 
 from .permissions import IsActiveMember, has_staff_role
@@ -101,7 +101,7 @@ def staff_wipo(request):
             src.close()
         if not r.ok:
             return bad(r.error or "The sync failed.", 502)
-    counts = dict(WipoName.objects.values_list("match").annotate(n=Count("id")))
+    counts = dict(WipoName.objects.filter(party_id__in=WipoParty.objects.values("party_id")).values_list("match").annotate(n=Count("id")))
     return Response({
         "configured": configured(), "last_run": _run(SyncRun.objects.first()),
         "names": sum(counts.values()), "matches": counts,
@@ -129,7 +129,8 @@ def staff_wipo_names(request):
     if f := request.query_params.get("find_member", "").strip():
         hits = Member.objects.filter(Q(legal_name__icontains=f) | Q(stage_name__icontains=f) | Q(member_number__iexact=f) | Q(ipi_number=f))[:8]
         return Response([{"id": x.id, "name": x.legal_name, "number": x.member_number, "ipi": x.ipi_number} for x in hits])
-    qs = WipoName.objects.select_related("member")
+    # only names of ZAMCOPS members: names of NS holders and other societies stay out of the portal
+    qs = WipoName.objects.select_related("member").filter(party_id__in=WipoParty.objects.values("party_id"))
     st = request.query_params.get("match", "SUGGESTED")
     if st == "WITH_MONEY":
         qs = qs.filter(match=WipoName.Match.NONE, lines__isnull=False).distinct()

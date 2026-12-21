@@ -177,7 +177,7 @@ class WipoTests(TestCase):
     def test_status_page_and_unconfigured_sync(self):
         d = cl(self.fo).get(f"{S}/wipo/").data
         self.assertFalse(d["configured"])
-        self.assertEqual((d["names"], d["lines"], d["last_run"]["ok"]), (4, 5, True))
+        self.assertEqual((d["names"], d["lines"], d["last_run"]["ok"]), (3, 5, True))  # only ZAMCOPS members' names are counted
         self.assertEqual(cl(self.fo).post(f"{S}/wipo/").status_code, 503)
         self.assertEqual(cl(self.m.user).get(f"{S}/wipo/").status_code, 403)
 
