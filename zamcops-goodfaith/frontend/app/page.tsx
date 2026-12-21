@@ -139,6 +139,10 @@ export default function Landing() {
             <div>
               <h3>Orange Mobility Solutions</h3>
               <p>Built this portal and maintains it for ZAMCOPS.</p>
+              <address>
+                <a href="tel:+260976092585">+260 976 092585</a>
+                <a href="mailto:chansamax198@gmail.com">chansamax198@gmail.com</a>
+              </address>
             </div>
           </div>
         </section>
