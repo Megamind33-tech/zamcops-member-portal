@@ -355,5 +355,8 @@ def mark_successor(rec: KycRecord, party: WipoParty, actor, request=None) -> Kyc
     rec.party, rec.status, rec.candidates, rec.changes, rec.wipo_error = party, KycRecord.Status.SUCCESSOR, [], [], ""
     rec.match_note = f"Successor, recorded by {getattr(actor, 'email', 'staff')}"[:200]
     rec.save(update_fields=["party", "status", "candidates", "changes", "wipo_error", "match_note"])
+    from .estate_claims import from_kyc
+
+    from_kyc(rec)
     audit.log(actor, "wipo.kyc.successor", party, f"{rec.full_name} recorded as successor of {party.sort_name}", request, kyc=rec.id, party_id=party.party_id)
     return rec

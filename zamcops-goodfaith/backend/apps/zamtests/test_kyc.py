@@ -194,3 +194,52 @@ class GroupTests(KycTests):
         self.assertEqual(mc.post(f"/api/zam/me/wipo/groups/{gid}/", {"delete": True}, format="json").data["groups"][0]["name"], "Mafken Band")
         other = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Someone Else"))
         self.assertEqual(cl(other.user).post("/api/zam/me/wipo/groups/", {"name": "X"}, format="json").status_code, 409)
+
+
+class EstateClaimTests(KycTests):
+    def doc(self, name="d.pdf"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return SimpleUploadedFile(name, b"%PDF-1.4 test", content_type="application/pdf")
+
+    def test_kyc_successor_signs_up_claims_and_is_approved(self):
+        from apps.memberships.models import Estate
+        from apps.wipo.models import EstateClaim
+
+        p = WipoParty.objects.get(party_id=10)
+        kyc.import_rows(kyc.read(xlsx([row("Composer", "Mutale", datetime(2001, 2, 2), "widow@mail.com")])))
+        c = cl(self.mo)
+        c.post(f"{S}/wipo/kyc/{KycRecord.objects.get().id}/", {"party": "133-100-N", "as": "successor"}, format="json")
+        lst = c.get(f"{S}/estate-claims/").data
+        self.assertEqual((lst["total"], lst["results"][0]["from_kyc"], lst["results"][0]["claimant"]), (1, True, None))
+        # without an account it cannot be approved yet
+        r = c.post(f"{S}/estate-claims/{lst['results'][0]['id']}/approve/", {"share": "100"}, format="json")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("own portal account", r.data["detail"] if "detail" in r.data else str(r.data))
+        # the widow registers, claims with the late artist's WIPO ID; her KYC claim is reused
+        w = make_member("COMPOSER", Member.Status.DRAFT, legal_name="Mutale Composer")
+        Member.objects.filter(pk=w.pk).update(email="widow@mail.com")
+        wc = cl(w.user)
+        self.assertEqual(wc.post("/api/zam/me/estates/", {"code": "133-0-N", "relationship": "Wife"}).status_code, 409)
+        r = wc.post("/api/zam/me/estates/", {"code": "133-100-N", "relationship": "Wife", "date_of_death": "2024-06-01",
+                                              "death_certificate": self.doc(), "relationship_proof": self.doc("m.pdf")}, format="multipart")
+        self.assertEqual((r.status_code, r.data["from_kyc"], r.data["missing"]), (201, True, ["letters of administration"]), r.data)
+        self.assertEqual(EstateClaim.objects.count(), 1)
+        cid = r.data["id"]
+        self.assertEqual(wc.get(f"/api/zam/me/estates/{cid}/").data["claim"]["status"], "PENDING")  # no record before approval
+        wc.post(f"/api/zam/me/estates/{cid}/", {"letters": self.doc("l.pdf")}, format="multipart")
+        self.assertEqual(cl(officer("FINANCE_OFFICER")).post(f"{S}/estate-claims/{cid}/approve/", {"share": "100"}, format="json").status_code, 403)
+        r = c.post(f"{S}/estate-claims/{cid}/approve/", {"share": "60"}, format="json")
+        self.assertEqual((r.status_code, r.data["status"]), (200, "APPROVED"), r.data)
+        e = Estate.objects.get()
+        self.assertEqual((e.heirs.get().member_id, e.heirs.get().share, e.member.user.is_active), (w.id, 60, False))
+        self.assertTrue(WipoName.objects.filter(party_id=10, member=e.member, match="CONFIRMED").exists())
+        # she now sees the late artist's record
+        d = wc.get("/api/zam/me/estates/").data
+        self.assertEqual(d["managed"][0]["main_id"], p.main_id)
+        rec = wc.get(f"/api/zam/me/estates/{cid}/").data
+        self.assertEqual((rec["status"], rec["record"]["main_id"]), ("linked", p.main_id))
+        # someone else cannot see it
+        other = make_member("COMPOSER", Member.Status.DRAFT, legal_name="Nosy Person")
+        self.assertEqual(cl(other.user).get(f"/api/zam/me/estates/{cid}/").status_code, 404)
+        self.assertEqual(c.post(f"{S}/estate-claims/{cid}/reject/", {"note": "x"}, format="json").status_code, 409)

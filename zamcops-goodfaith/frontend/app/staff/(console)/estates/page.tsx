@@ -179,6 +179,7 @@ export default function Estates() {
           {me?.areas.applications && <button className="st-card-btn" onClick={() => setAdding(true)}>＋ Record a death</button>}
         </div>
         <p className="muted small">Death certificate first. Then heirs, then pass the rights.</p>
+        <p className="small"><a href="/staff/estate-claims">Successor claims from KYC and the portal →</a></p>
       </section>
       <section className="phone">
         {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (

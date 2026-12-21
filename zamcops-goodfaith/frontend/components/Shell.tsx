@@ -22,6 +22,7 @@ export const NAV: Item[] = [
   { href: "/iswc", label: "ISWC Services", icon: IconHash },
   { href: "/royalties", label: "Royalties", icon: IconBars },
   { href: "/wipo", label: "My WIPO Record", icon: IconLink },
+  { href: "/estates", label: "Late relative's estate", icon: IconLink },
   { href: "/statements", label: "Past Statements", icon: IconList },
   { href: "/documents", label: "Documents", icon: IconFile },
   { href: "/payments", label: "Payments", icon: IconCoin },
@@ -34,7 +35,7 @@ export function lockState(m: { status: string; legacy_import: boolean; fee_paid_
   if (!m.fee_paid_at) return "applicant";
   return "open";
 }
-const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account", "/wipo"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/account", "/wipo"] };
+const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account", "/wipo", "/estates"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/account", "/wipo", "/estates"] };
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 

@@ -296,6 +296,8 @@ class Heir(models.Model):
     national_id_number = models.CharField(max_length=60, blank=True)
     proof = models.FileField(storage=private_storage, upload_to="estates/", blank=True, validators=[validator_for("document")])
     party = models.ForeignKey("repertoire.Party", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    member = models.ForeignKey(Member, null=True, blank=True, on_delete=models.SET_NULL, related_name="heir_of",
+                               help_text="The heir's own portal account, which manages this estate.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
