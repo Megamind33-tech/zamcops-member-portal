@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
 import { Portrait } from "@/components/Portrait";
-import { QuarterBars, RoyaltyCards } from "@/components/Royalties";
+import { RoyaltyLine } from "@/components/Royalties";
 import { Alert, Badge, LinkBtn, Loading, LoadError, PageHead } from "@/components/ui";
 import { download } from "@/lib/api";
 import { date, dateTime, kwacha } from "@/lib/format";
@@ -51,50 +51,79 @@ export default function Home() {
       {err && <Alert kind="red">{err}</Alert>}
       {((member?.legacy_import && m.status === "PENDING_PAYMENT") || d.next_actions.some((a) => a.code === "pay_activation")) && <ActivationCard amount={m.fee_due} deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />}
 
-      <section className="stagehero" aria-label="You">
-        <Portrait name={m.name} has={!!member?.has_photo} />
-        <div className="stage-text">
-          <div className="eyebrow">{m.category === "PUBLISHER" ? "Music publisher" : m.category_label}</div>
-          <h1>{m.name}</h1>
-          <p>
+      <div className="phones">
+        <section className="phone" aria-label="Your profile">
+          <div className="pf-hero">
+            <Portrait name={m.name} has={!!member?.has_photo} bleed />
+            <div className="pf-text">
+              <h2 className="pf-name">{m.name}</h2>
+              <div className="pf-stats">
+                <div><span>Works</span><b className="num">{d.works.total}</b></div>
+                <div><span>Approved</span><b className="num">{d.works.approved}</b></div>
+                <div><span>In review</span><b className="num">{d.works.pending}</b></div>
+                {isMember && <Link href="/works/new" className="pf-round" aria-label="Register a work"><span aria-hidden>+</span></Link>}
+              </div>
+            </div>
+          </div>
+          <p className="pf-line">
             {active && !isMember ? (!m.fee_paid ? "Pay your activation fee to unlock your account." : `Get your first work approved by ${date(m.registration_deadline)} to become a member.`)
-              : isMember ? (m.days_left !== null && m.days_left >= 0 ? `Your membership runs until ${date(m.expires_on)}, ${m.days_left} day${m.days_left === 1 ? "" : "s"} from now.` : "Your membership needs renewing.")
+              : isMember ? (m.days_left !== null && m.days_left >= 0 ? `Active member · No. ${m.number} · valid until ${date(m.expires_on)}` : "Your membership needs renewing.")
               : m.status === "DRAFT" ? "Finish your profile and documents to apply."
               : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee."
               : m.status === "SUBMITTED" ? "ZAMCOPS is reviewing your application." : m.status_label}
           </p>
-          <div className="chips">
-            <span className="chip"><Badge status={m.phase === "ACTIVE" ? "ACTIVE" : m.phase} label={isMember ? "Active member" : active ? "Registration in progress" : m.status_label} /></span>
-            <span className="chip">No. <b className="num">{m.number ?? "issued on approval"}</b></span>
-            {m.expires_on && <span className="chip">Valid until <b>{date(m.expires_on)}</b></span>}
+          {isMember && <button className="pf-link" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Download certificate</button>}
+          {!member?.has_photo && <Link className="pf-link" href="/membership#photo">Add your photo</Link>}
+          <div className="pf-btns">
+            {first ? <Link className="pf-btn primary" href={ACTION_LINK[first.code] ?? "/home"}>{first.label.length > 26 ? "Continue" : first.label}</Link>
+              : isMember ? <Link className="pf-btn primary" href="/works/new">Register a work</Link> : <Link className="pf-btn primary" href="/membership">My membership</Link>}
+            <Link className="pf-btn" href="/royalties">View statistics</Link>
           </div>
-          <div className="actions">
-            {isMember && m.category === "PUBLISHER" && <LinkBtn href="/artists" kind="glass">My artists</LinkBtn>}
-            {roy?.can_request && <LinkBtn href="/royalties#request" kind="glass">Request payout</LinkBtn>}
-            {!member?.has_photo && <LinkBtn href="/membership#photo" kind="glass">Add your photo</LinkBtn>}
-            {isMember && <button className="btn glass" onClick={() => download("/me/certificate.pdf", "ZAMCOPS-certificate.pdf").catch((e) => setErr(e.message))}>Certificate</button>}
-          </div>
-        </div>
-        <div className="sh-side">
-          {roy && <><div className="k">Available to collect</div><div className="fig">{kwacha(roy.available)}</div><div className="s">{Number(roy.available) > 0 ? "Collected for you and ready to be paid." : "Nothing yet. Royalties collected for you will show here."}</div></>}
-          {first ? (
-            <div className="next"><b>{first.label}</b>{first.missing && first.missing.length > 0 && <>Still needed: {first.missing.map(words).join(", ")}<br /></>}<LinkBtn href={ACTION_LINK[first.code] ?? "/home"} kind="glow">Continue</LinkBtn></div>
-          ) : isMember ? (
-            <div className="next"><b>You are up to date.</b><LinkBtn href="/works/new" kind="glow">Register a work</LinkBtn></div>
-          ) : null}
-        </div>
-      </section>
-
-      {roy && (
-        <section aria-label="Royalties" style={{ marginTop: 22 }}>
-          <div className="row spread" style={{ marginBottom: -4 }}><h2 style={{ fontSize: 20, margin: 0 }}>Your royalties</h2><Link href="/royalties" className="small"><u>Statements and payouts</u></Link></div>
-          <RoyaltyCards r={roy} skipMain />
-          <div className="card" style={{ marginTop: 14 }}>
-            <div className="row spread"><b>Earned by quarter</b><span className="small muted">Last six quarters</span></div>
-            <QuarterBars quarters={roy.quarters} />
-          </div>
+          {recent && recent.length > 0 && (
+            <>
+              <div className="pf-row">
+                {recent.slice(0, 8).map((w) => (
+                  <Link key={w.id} href={`/works/${w.id}`} className="pf-album">
+                    <Cover workId={w.id} title={w.title} has={w.has_artwork} />
+                    <b>{w.title}</b><span>{new Date(w.created_at).getFullYear()}</span>
+                  </Link>
+                ))}
+              </div>
+              <div className="pf-head"><h2>Most recent</h2><Link href="/works" className="pf-pill">See all</Link></div>
+              {recent.slice(0, 3).map((w) => (
+                <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
+                  <span className="pf-thumb"><Cover workId={w.id} title={w.title} has={w.has_artwork} /></span>
+                  <span><b>{w.title}</b><small className="num">{w.reference}</small></span>
+                  <Badge status={w.status} label={w.status_label} />
+                </Link>
+              ))}
+            </>
+          )}
         </section>
-      )}
+
+        <section className="phone" aria-label="Statistics">
+          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b><span aria-hidden>⋯</span></div>
+          <h2 className="st-h">Payments due</h2>
+          {d.outstanding_payments.count === 0 ? <p className="st-empty">You are all paid up. Nothing is waiting on you.</p> : d.outstanding_payments.items.map((p) => (
+            <div key={p.reference} className="pf-item">
+              <span className="pf-thumb coin" aria-hidden>K</span>
+              <span><b>{p.purpose_label}</b><small className="num">{p.reference}</small></span>
+              <button className="pf-buy" onClick={() => startPayment(p.reference).catch((e) => setErr(e.message))}>Pay {kwacha(p.amount)}</button>
+            </div>
+          ))}
+          {roy ? (
+            <>
+              <div className="st-card">
+                <div className="row spread"><b>Royalties</b><span aria-hidden>⋯</span></div>
+                <div className="fig num">{kwacha(roy.earned)}</div>
+                <div className="s">{Number(roy.available) > 0 ? `${kwacha(roy.available)} available to collect` : "Nothing to collect yet"} · {kwacha(roy.collected)} paid out</div>
+                {roy.can_request && <Link href="/royalties#request" className="st-card-btn">Request payout</Link>}
+              </div>
+              <RoyaltyLine quarters={roy.quarters} />
+            </>
+          ) : <p className="st-empty">Royalty statistics appear here once your account is active.</p>}
+        </section>
+      </div>
 
       {roster && (
         <section aria-label="Your artists" className="card" style={{ marginTop: 18 }}>
@@ -121,42 +150,7 @@ export default function Home() {
         </section>
       )}
 
-      <section className="grid g4" style={{ marginTop: 18 }} aria-label="Works">
-        {[["Registered works", d.works.total], ["Approved", d.works.approved], ["In review", d.works.pending], ["Drafts", d.works.draft]].map(([l, v]) => (
-          <Link key={l as string} href="/works" className="card stat" style={{ textDecoration: "none" }}><div className="v num">{v}</div><div className="l">{l}</div></Link>
-        ))}
-      </section>
-
-      {recent && recent.length > 0 && (
-        <section style={{ marginTop: 22 }} aria-label="Recent works">
-          <div className="row spread" style={{ marginBottom: 10 }}><h2 style={{ fontSize: 20, margin: 0 }}>Your works</h2><Link href="/works" className="small"><u>See all</u></Link></div>
-          <div className="rail">
-            {recent.slice(0, 8).map((w) => (
-              <Link key={w.id} href={`/works/${w.id}`} className="sleeve">
-                <Cover workId={w.id} title={w.title} has={w.has_artwork} />
-                <span className="tag"><Badge status={w.status} label={w.status_label} /></span>
-                <h3>{w.title}</h3>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <div className="grid g2" style={{ marginTop: 18, alignItems: "start" }}>
-        <section className="card">
-          <h2>Payments due</h2>
-          {d.outstanding_payments.count === 0 ? <p className="muted">You are all paid up. Nothing is waiting on you.</p> : (
-            <>
-              <p className="muted small" style={{ marginTop: -6 }}>{d.outstanding_payments.count} pending · <b className="num">{kwacha(d.outstanding_payments.total)}</b> total</p>
-              {d.outstanding_payments.items.map((p) => (
-                <div key={p.reference} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                  <div><b>{p.purpose_label}</b><div className="small muted num">{p.reference}</div></div>
-                  <button className="btn small copper" onClick={() => startPayment(p.reference).catch((e) => setErr(e.message))}>Pay {kwacha(p.amount)}</button>
-                </div>
-              ))}
-            </>
-          )}
-        </section>
+      <div style={{ marginTop: 22 }}>
         <section className="card">
           <h2>Recent activity</h2>
           {d.activity.length === 0 ? <p className="muted">Quiet so far. When you register a work or a payment clears, it will show up here.</p> : (
