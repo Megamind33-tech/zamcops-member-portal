@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { IconNext } from "@/components/icons";
+import { LandFooter } from "@/components/LandFooter";
 import { PublicFrame } from "@/components/PublicFrame";
 
 export const metadata: Metadata = {
@@ -121,39 +122,8 @@ export default function Landing() {
             {WAYS.map(([href, title, text]) => <li key={href}><Link href={href}><b>{title}</b><span>{text}</span><IconNext /></Link></li>)}
           </ul>
         </section>
-
-        <section className="land-in land-contact" aria-labelledby="contact">
-          <h2 id="contact" className="land-h">Contact</h2>
-          <div className="contacts">
-            <div>
-              <h3>ZAMCOPS</h3>
-              <p>For your membership, works, royalties and licensing.</p>
-              <address>
-                <span>3rd Floor, Anchor House, Cairo Road, Lusaka, Zambia</span>
-                <span>P.O. Box 51259, Lusaka</span>
-                <a href="tel:+260211229270">+260 211 229270</a>
-                <a href="mailto:info@zamcops.org">info@zamcops.org</a>
-                <a href="https://zamcops.org">Visit the ZAMCOPS website, zamcops.org</a>
-              </address>
-            </div>
-            <div>
-              <h3>Orange Mobility Solutions</h3>
-              <p>Built this portal and maintains it for ZAMCOPS.</p>
-              <address>
-                <a href="tel:+260976092585">+260 976 092585</a>
-                <a href="mailto:chansamax198@gmail.com">chansamax198@gmail.com</a>
-              </address>
-            </div>
-          </div>
-        </section>
       </main>
-      <footer className="land-foot">
-        <div className="land-in">
-          <span>ZAMCOPS Member Portal, built and maintained by Orange Mobility Solutions</span>
-          <span>Photos: Hassan Kibwana and Ayoola Salako / Unsplash</span>
-          <Link href="/staff/login">Staff sign in</Link>
-        </div>
-      </footer>
+      <LandFooter />
     </PublicFrame>
   );
 }
