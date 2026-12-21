@@ -15,7 +15,7 @@ export default defineConfig([
     // compiles the form modules there to run them outside Next. Linting a
     // compiled copy of code that is already linted at source only ever
     // reports the same thing twice, in JavaScript that nobody edits.
-    ignores: [".next/**", "node_modules/**", "tmp/**", "next-env.d.ts", "*.tsbuildinfo"],
+    ignores: [".next/**", "node_modules/**", "tmp/**", "next-env.d.ts", "*.tsbuildinfo", "zamcops-goodfaith/**"],
   },
   {
     files: ["**/*.{js,mjs,cjs,ts,tsx}"],
