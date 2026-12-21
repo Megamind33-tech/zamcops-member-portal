@@ -33,7 +33,7 @@ export default function StaffLogin() {
   return (
     <AuthFrame title="Review with care." kicker="Staff console" facts={false} home="/staff/login" blurb="Applications, works, ISWC requests and payments. Everything you do here is recorded in the audit log.">
         <form onSubmit={go} noValidate>
-          <h2 className="auth-h serif">Staff sign in</h2>
+          <h2 className="auth-h">Staff sign in</h2>
           <p className="muted auth-sub">{pending ? "Enter the 6-digit code from your authenticator app, or a backup code." : "Officer accounts need two-factor sign-in."}</p>
           {error && <Alert kind="red">{error}</Alert>}
           <div style={{ height: 14 }} />
@@ -43,7 +43,7 @@ export default function StaffLogin() {
           </>) : (
             <Field label="Authenticator code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></Field>
           )}
-          <button className="btn copper" style={{ width: "100%" }} disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
+          <button className="btn" style={{ width: "100%" }} disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
         </form>
     </AuthFrame>
   );

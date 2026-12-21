@@ -167,7 +167,7 @@ export default function Membership() {
         {member.status === "REJECTED" && <Alert kind="red"><b>Application not approved.</b> {member.rejection_reason || "Contact ZAMCOPS for details."}</Alert>}
         {issued && (
           <div className="pf-tools" style={{ marginTop: 16 }}>
-            {member.status === "ACTIVE" && <button className="btn copper" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
+            {member.status === "ACTIVE" && <button className="btn" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
             {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => dl("/me/certificate.pdf", "ZAMCOPS-certificate.pdf")}>Download certificate</button>}
             <button className="btn ghost" disabled={!member.has_signature} title={member.has_signature ? "" : "Sign first"} onClick={() => dl("/me/application.pdf", "ZAMCOPS-application-form.pdf")}>Application form</button>
             {canRenew && <button className="btn ghost" onClick={renew}>Renew membership</button>}
@@ -241,7 +241,7 @@ export default function Membership() {
           <h2 className="st-h">Apply</h2>
           <p className="muted">Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed.</p>
           {applyErr && <Alert kind="red">{applyErr}</Alert>}
-          <button className="btn copper" onClick={apply} disabled={busy || member.missing.length > 0}>
+          <button className="btn" onClick={apply} disabled={busy || member.missing.length > 0}>
             {member.status === "PENDING_PAYMENT" ? "Continue to payment" : "Submit and pay"}
           </button>
           {member.missing.length > 0 && <p className="small muted">Complete the details above first.</p>}

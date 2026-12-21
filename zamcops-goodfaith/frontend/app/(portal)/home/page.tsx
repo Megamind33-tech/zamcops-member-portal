@@ -123,11 +123,10 @@ export default function Home() {
             </>
           ) : <p className="st-empty">Royalty statistics appear here once your account is active.</p>}
         </section>
-      </div>
 
       {roster && (
-        <section aria-label="Your artists" className="card" style={{ marginTop: 18 }}>
-          <div className="row spread"><h2 style={{ margin: 0 }}>Your artists</h2><Link href="/artists" className="small"><u>Manage roster</u></Link></div>
+        <section aria-label="Your artists" className="phone">
+          <div className="pf-head row spread"><h2>Your artists</h2><Link href="/artists" className="small"><u>Manage roster</u></Link></div>
           <p className="muted small" style={{ margin: "4px 0 14px" }}>{roster.length === 0 ? "Add the artists you represent, then register their works on their behalf." : `${roster.length} artist${roster.length === 1 ? "" : "s"} · ${roster.reduce((n, a) => n + a.works, 0)} works registered for them.`}</p>
           <div className="avatars">
             {roster.slice(0, 9).map((a) => (
@@ -139,8 +138,8 @@ export default function Home() {
       )}
 
       {more.length > 0 && (
-        <section style={{ marginTop: 22 }} aria-label="Also to do">
-          <div className="eyebrow">Also to do</div>
+        <section className="phone" aria-label="Also to do">
+          <div className="pf-head"><h2>Also to do</h2></div>
           {more.map((a) => (
             <div key={a.code} className="row spread" style={{ padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
               <div><b>{a.label}</b>{a.missing && a.missing.length > 0 && <div className="small muted">Still needed: {a.missing.map(words).join(", ")}</div>}</div>
@@ -150,9 +149,8 @@ export default function Home() {
         </section>
       )}
 
-      <div style={{ marginTop: 22 }}>
-        <section className="card">
-          <h2>Recent activity</h2>
+        <section className="phone">
+          <div className="pf-head"><h2>Recent activity</h2></div>
           {d.activity.length === 0 ? <p className="muted">Quiet so far. When you register a work or a payment clears, it will show up here.</p> : (
             <ul className="feed">
               {d.activity.slice(0, 6).map((a, i) => (

@@ -169,7 +169,7 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
               <Field label="What did they do?" htmlFor="mr"><select id="mr" className="input" value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
               <Field label="Their share (%)" htmlFor="mp"><input id="mp" className="input" required inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} placeholder="e.g. 40" /></Field>
             </div>
-            <div className="row"><button className="btn copper" disabled={!pct || (!picked && name.trim().length < 3)}>Add to this work</button><button type="button" className="btn ghost" onClick={() => { setPicked(null); setManual(false); }}>Cancel</button></div>
+            <div className="row"><button className="btn" disabled={!pct || (!picked && name.trim().length < 3)}>Add to this work</button><button type="button" className="btn ghost" onClick={() => { setPicked(null); setManual(false); }}>Cancel</button></div>
           </form>
         )}
         {advice && <InviteCard invite={advice.invite} name={advice.name} />}
@@ -222,7 +222,7 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       <section className="card">
         <h2>Covers and receipt are on the album</h2>
         <p className="muted">This track is on <b>{w.album.title}</b>. The front and back cover and the studio receipt are added once, for the whole album — nothing to upload here.</p>
-        <Link className="btn copper" href={`/albums/${w.album.id}`}>Go to the album</Link>
+        <Link className="btn" href={`/albums/${w.album.id}`}>Go to the album</Link>
       </section>
     );
   }
@@ -380,7 +380,7 @@ function Body({ id }: { id: string }) {
 
         <div className="actionbar">
           <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
-          {step < 4 ? <button className="btn copper" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : "Submit work"}</button>}
+          {step < 4 ? <button className="btn" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : "Submit work"}</button>}
         </div>
         <div className="actionspace" style={{ height: 70 }} aria-hidden />
       </section>

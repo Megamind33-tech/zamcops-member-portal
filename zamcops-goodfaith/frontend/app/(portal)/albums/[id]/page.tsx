@@ -97,7 +97,7 @@ function Body({ id }: { id: string }) {
         <section className="phone">
           <h2 className="st-h">Submit the album</h2>
           {a.missing.length > 0 ? <Alert>Still needed: {a.missing.join(", ")}.</Alert> : <p>Everything is in place. Submitting sends all {a.track_count} tracks to ZAMCOPS for review, each one reviewed on its own.</p>}
-          <button className="btn copper" disabled={!a.can_submit} onClick={() => run(() => post<AlbumDetail>(`/albums/${a.id}/submit/`), "Submitted. ZAMCOPS will review each track.")}>Submit album</button>
+          <button className="btn" disabled={!a.can_submit} onClick={() => run(() => post<AlbumDetail>(`/albums/${a.id}/submit/`), "Submitted. ZAMCOPS will review each track.")}>Submit album</button>
         </section>
       )}
     </div>

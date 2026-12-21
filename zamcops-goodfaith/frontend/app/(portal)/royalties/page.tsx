@@ -43,7 +43,7 @@ function RequestForm({ r, done }: { r: Royalties; done: (msg: string) => void })
         </Field>
         {bank && <Field label="Bank" htmlFor="pb"><input id="pb" className="input" value={v("bank_name")} onChange={(e) => setF({ ...f, bank_name: e.target.value })} /></Field>}
       </div>
-      <button className="btn copper" disabled={busy || !Number(v("amount"))}>{busy ? "Sending…" : `Request ${kwacha(v("amount") || 0)}`}</button>
+      <button className="btn" disabled={busy || !Number(v("amount"))}>{busy ? "Sending…" : `Request ${kwacha(v("amount") || 0)}`}</button>
       <p className="muted small" style={{ marginBottom: 0 }}>ZAMCOPS checks the request and pays it by hand. This page shows when it has been sent, with the payment reference.</p>
     </form>
   );
@@ -78,7 +78,7 @@ export default function RoyaltiesPage() {
       <PageHead title="Royalties" lead="What ZAMCOPS has collected for you, what you have been paid, and what you can ask for now." />
       {msg && <Alert kind="green">{msg}</Alert>}
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="phones">
+      <div className="phones" data-theme="dark">
         <section className="phone" aria-label="Statistic">
           <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b><span aria-hidden>⋯</span></div>
           <div className="st-card" style={{ marginTop: 10 }}>
@@ -108,12 +108,12 @@ export default function RoyaltiesPage() {
           <h2 className="st-h" style={{ marginTop: 26 }}>Payout requests</h2>
           {r.payouts.length === 0 ? <p className="st-empty">Requests you make appear here, with their status.</p> : r.payouts.map((p) => <PayoutRow key={p.id} p={p} onCancel={() => void cancel(p.id)} />)}
         </section>
-      </div>
 
-      <section className="card" style={{ marginTop: 26 }} id="request">
-        <h2>Request a payout</h2>
-        {r.can_request ? <RequestForm r={r} done={(m) => { setMsg(m); void reload(); }} /> : <p className="muted" style={{ marginBottom: 0 }}>{r.cannot_request_reason}</p>}
-      </section>
+        <section className="phone" id="request">
+          <div className="pf-head"><h2>Request a payout</h2></div>
+          {r.can_request ? <RequestForm r={r} done={(m) => { setMsg(m); void reload(); }} /> : <p className="muted" style={{ marginBottom: 0 }}>{r.cannot_request_reason}</p>}
+        </section>
+      </div>
     </>
   );
 }

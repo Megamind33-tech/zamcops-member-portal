@@ -29,13 +29,13 @@ function Form() {
   }
   return (
     <form onSubmit={submit} noValidate>
-      <h2 className="auth-h serif">Welcome back</h2>
+      <h2 className="auth-h">Welcome back</h2>
       <p className="muted auth-sub">Sign in with the email you registered with.</p>
       {error && <Alert kind="red">{error}</Alert>}
       <div style={{ height: 14 }} />
       <Field label="Email address" htmlFor="email"><input id="email" className="input" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
       <Field label="Password" htmlFor="pw"><input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
-      <button className="btn copper" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Log in"}</button>
+      <button className="btn" style={{ width: "100%" }} disabled={busy || !email || !password}>{busy ? "Signing in…" : "Log in"}</button>
       <div className="auth-links">
         <Link href="/register"><b>I need an account</b></Link>
         <span className="muted small">Already added by ZAMCOPS? <Link href="/claim"><b>Claim your account</b></Link></span>

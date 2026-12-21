@@ -48,7 +48,7 @@ function Form() {
   const fee = t?.membership?.[f.category]?.first;
   return (
     <form onSubmit={submit} noValidate>
-      <h2 className="auth-h serif">Register as a member</h2>
+      <h2 className="auth-h">Register as a member</h2>
       <p className="muted auth-sub">Start now. You can finish your profile and pay afterwards.</p>
       {general && <Alert kind="red">{general}{/Sign in|Claim your account/.test(general) && <> <Link href="/login"><b>Sign in</b></Link> · <Link href="/claim"><b>Claim your account</b></Link></>}</Alert>}
       <fieldset style={{ border: 0, padding: 0, margin: "16px 0" }}>
@@ -71,7 +71,7 @@ function Form() {
         </label>
         {errs.consent && <span className="err" role="alert">{errs.consent}</span>}
       </div>
-      <button className="btn copper" style={{ width: "100%" }} disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
+      <button className="btn" style={{ width: "100%" }} disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
       <div className="auth-links"><span className="muted small">Already a member? <Link href="/login"><b>Sign in</b></Link></span></div>
       <p className="muted small" style={{ marginTop: 14, textAlign: "center" }}>Prefer paper? Download the printable form:{" "}
         {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l], i) => (

@@ -111,7 +111,7 @@ function Form() {
               <Field label="Lyrics" htmlFor="ly"><textarea id="ly" className="input" value={f.lyrics} onChange={set("lyrics")} /></Field>
             </div>
           </details>
-          <button className="btn copper" disabled={busy || !f.title.trim()} style={{ width: "100%" }}>{busy ? "Saving…" : "Save and add co-writers"}</button>
+          <button className="btn" disabled={busy || !f.title.trim()} style={{ width: "100%" }}>{busy ? "Saving…" : "Save and add co-writers"}</button>
         </section>
       </section>
     </form>
