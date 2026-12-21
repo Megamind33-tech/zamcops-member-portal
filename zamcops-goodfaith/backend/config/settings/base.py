@@ -203,4 +203,4 @@ STORAGES = {**globals().get("STORAGES", {
 # WIPO Connect (read-only link). Empty = not connected.
 WIPO_DB_URL = env("WIPO_DB_URL", default="")
 WIPO_STATEMENT_STATUSES = env.list("WIPO_STATEMENT_STATUSES", default=["CLOSED"])
-WIPO_TITLE_SQL = env("WIPO_TITLE_SQL", default="")
+WIPO_TITLE_SQL = env("WIPO_TITLE_SQL", default="SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, fk_type, id_title")

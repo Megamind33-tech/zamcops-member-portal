@@ -25,7 +25,7 @@ CREATE TABLE role (id_role INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE work_allocation_share (id_work_allocation_share INTEGER PRIMARY KEY, fk_distribution INTEGER, fk_name INTEGER, fk_work INTEGER, fk_role INTEGER, sum_amount REAL);
 CREATE TABLE identifier (id_identifier INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE work_identifier (fk_work INTEGER, fk_identifier INTEGER, value TEXT);
-CREATE TABLE title (fk_work INTEGER, title TEXT);
+CREATE TABLE title (id_title INTEGER PRIMARY KEY, fk_type INTEGER, fk_work INTEGER, description TEXT);
 INSERT INTO distribution_status VALUES (2,'CLOSED'),(3,'DELETED'),(8,'DONE');
 INSERT INTO role VALUES (1,'A'),(6,'C'),(8,'E');
 INSERT INTO identifier VALUES (25,'ISWC');
@@ -37,7 +37,7 @@ INSERT INTO work_allocation_share VALUES
   (1,15,100,900,1,100.50),(2,15,100,900,6,20.00),(3,15,101,901,1,5.25),(4,15,110,900,1,40),(5,16,100,902,1,300),(6,16,120,902,8,60),
   (7,4,100,900,1,999),(8,22,100,900,1,777),(9,16,110,903,1,0);
 INSERT INTO work_identifier VALUES (900,25,'T1234567890');
-INSERT INTO title VALUES (900,'Mwana Wanga'),(901,'Lusaka'),(902,'Copperbelt');
+INSERT INTO title VALUES (1,2,900,'Mwana (alt)'),(2,1,900,'Mwana Wanga'),(3,1,901,'Lusaka'),(4,1,902,'Copperbelt');
 """
 
 
@@ -47,7 +47,7 @@ def fake_wipo():
     return Source(c)
 
 
-@override_settings(WIPO_TITLE_SQL="SELECT fk_work, title FROM title WHERE fk_work IN ({ids})")
+
 class WipoTests(TestCase):
     def setUp(self):
         self.m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Chanda Composer"))
