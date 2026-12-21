@@ -20,7 +20,7 @@ type Rec = {
 type List = { total: number; page: number; pages: number; results: Rec[]; counts: Record<string, number>; problems: number; can_apply: boolean; finance: boolean };
 type Imported = { rows: number; new: number; counts: Record<string, number> };
 
-const BADGE: Record<string, string> = { APPLIED: "VERIFIED", MATCHED: "PENDING", AMBIGUOUS: "PENDING", UNMATCHED: "REJECTED", SUPERSEDED: "DRAFT" };
+const BADGE: Record<string, string> = { SUCCESSOR: "VERIFIED", APPLIED: "VERIFIED", MATCHED: "PENDING", AMBIGUOUS: "PENDING", UNMATCHED: "REJECTED", SUPERSEDED: "DRAFT" };
 
 export default function Kyc() {
   const file = useRef<HTMLInputElement>(null);
@@ -76,7 +76,7 @@ export default function Kyc() {
       <div className="row" style={{ gap: 10, margin: "8px 0 14px", flexWrap: "wrap" }}>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); setOpen(null); }} items={[
           ["MATCHED", `Ready (${c.MATCHED ?? 0})`], ["UNMATCHED", `No match (${c.UNMATCHED ?? 0})`], ["AMBIGUOUS", `Several owners (${c.AMBIGUOUS ?? 0})`],
-          ["APPLIED", `Applied (${c.APPLIED ?? 0})`], ["PROBLEMS", `WIPO Connect problems (${data?.problems ?? 0})`], ["SUPERSEDED", `Older answers (${c.SUPERSEDED ?? 0})`]]} />
+          ["APPLIED", `Applied (${c.APPLIED ?? 0})`], ["PROBLEMS", `WIPO Connect problems (${data?.problems ?? 0})`], ["SUCCESSOR", `Successors (${c.SUCCESSOR ?? 0})`], ["SUPERSEDED", `Older answers (${c.SUPERSEDED ?? 0})`]]} />
         <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Name, email, phone or WIPO ID" aria-label="Search KYC responses"
           value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
       </div>
@@ -110,9 +110,12 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
   r: Rec; finance: boolean; canAct: boolean; open: boolean; onToggle: () => void; onDone: (m: string) => Promise<void>; onError: (m: string) => void;
 }) {
   const [wid, setWid] = useState(""); const [busy, setBusy] = useState(false);
-  async function act(party?: string) {
+  async function act(party?: string, as?: "successor") {
     setBusy(true); onError("");
-    try { const x = await post<Rec>(`/staff/wipo/kyc/${r.id}/`, party ? { party } : {}); await onDone(`${r.name}: ${x.changes.length} change(s) made${x.wipo_error ? "; WIPO Connect: " + x.wipo_error : ""}.`); }
+    try {
+      const x = await post<Rec>(`/staff/wipo/kyc/${r.id}/`, party ? { party, as } : {});
+      await onDone(as ? `${r.name} is recorded as successor of ${x.party?.name}. Nothing of the owner's was changed.` : `${r.name}: ${x.changes.length} change(s) made${x.wipo_error ? "; WIPO Connect: " + x.wipo_error : ""}.`);
+    }
     catch (e) { onError(e instanceof Error ? e.message : "Could not apply."); } finally { setBusy(false); }
   }
   const choosing = canAct && (r.status === "UNMATCHED" || r.status === "AMBIGUOUS");
@@ -153,6 +156,7 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
           </div>
           {choosing && (
             <div style={{ marginTop: 12 }}>
+              {r.kind.toLowerCase().includes("successor") && <div className="small" style={{ marginBottom: 6 }}>This person answered as a <b>successor</b>. Enter the deceased artist&apos;s WIPO ID and press <b>Successor of this owner</b>: the artist&apos;s own details are kept.</div>}
               {r.candidates.length > 0 && <div className="small muted" style={{ marginBottom: 6 }}>Possible owners — check the date of birth before choosing:</div>}
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 {r.candidates.map((p) => (
@@ -161,6 +165,7 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
               <div className="row" style={{ gap: 8, marginTop: 8 }}>
                 <input className="input" style={{ maxWidth: 220 }} placeholder="WIPO ID, e.g. 133-11920-R" aria-label="WIPO ID of the rights owner" value={wid} onChange={(e) => setWid(e.target.value)} />
                 <button className="btn small" disabled={busy || !wid.trim()} onClick={() => act(wid.trim())}>{busy ? "Applying…" : "This is the owner — apply"}</button>
+                <button className="btn small ghost" disabled={busy || !wid.trim()} onClick={() => act(wid.trim(), "successor")}>Successor of this owner</button>
               </div>
             </div>
           )}

@@ -189,7 +189,7 @@ def import_rows(rows: list[dict]) -> dict:
         new += created
     # one person, several answers: newest wins
     groups: dict[tuple, list[KycRecord]] = {}
-    for r in KycRecord.objects.exclude(status=KycRecord.Status.APPLIED).order_by("-submitted_at", "-id"):
+    for r in KycRecord.objects.exclude(status__in=[KycRecord.Status.APPLIED, KycRecord.Status.SUCCESSOR]).order_by("-submitted_at", "-id"):
         groups.setdefault((" ".join(sorted(words(r.last_name) | words(r.first_name))), r.birth_date), []).append(r)
     pw = _party_words()
     by_dob: dict = {}
@@ -342,3 +342,12 @@ def choose(rec: KycRecord, party: WipoParty, actor, request=None) -> KycRecord:
     rec.match_note = f"Chosen by {getattr(actor, 'email', 'staff')}"[:200]
     rec.save(update_fields=["party", "status", "candidates", "match_note"])
     return apply(rec, actor, request=request)
+
+
+def mark_successor(rec: KycRecord, party: WipoParty, actor, request=None) -> KycRecord:
+    """This response is from the successor of a deceased owner: keep it with that owner, change nothing of theirs."""
+    rec.party, rec.status, rec.candidates, rec.changes, rec.wipo_error = party, KycRecord.Status.SUCCESSOR, [], [], ""
+    rec.match_note = f"Successor, recorded by {getattr(actor, 'email', 'staff')}"[:200]
+    rec.save(update_fields=["party", "status", "candidates", "changes", "wipo_error", "match_note"])
+    audit.log(actor, "wipo.kyc.successor", party, f"{rec.full_name} recorded as successor of {party.sort_name}", request, kyc=rec.id, party_id=party.party_id)
+    return rec

@@ -17,7 +17,8 @@ type Owner = {
   affiliations: { society: string; start: string; end: string; signature: string; share: string; territory: string }[];
   works: number; member: { id: number; name: string; number: string | null } | null; synced_at: string;
   history: { id: number; code: string; name: string; status: string; closed_date: string | null; lines: number; works: number; total: string }[]; history_total: string;
-  statement_name_id: number | null; corrections: Correction[]; fields: Field[]; write_enabled: boolean; editable: Editable[];
+  statement_name_id: number | null; corrections: Correction[];
+  successors: { id: number; name: string; title: string; kind: string; email: string; phone: string; submitted_at: string | null; address: string; postal_address: string; id_number?: string; mobile_money?: string; bank?: string }[]; fields: Field[]; write_enabled: boolean; editable: Editable[];
 };
 type WorkRow = { id: number; work_id: number; main_id: string; title: string; other_titles: string[]; iswc: string; status: string; registration_date: string | null;
   holders: { holder: string; name_number: string; role: string; is_publisher: boolean; member_id: number | null }[]; open_corrections: number };
@@ -134,6 +135,23 @@ export default function RightsOwner() {
               {row("email")}
               {row("address")}
             </Section>
+            {o.successors.length > 0 && (
+              <Section title="Successors (from KYC)" hint="People who answered the KYC form as this owner's successor. The owner's own details above are not changed.">
+                {o.successors.map((x) => (
+                  <dl key={x.id} className="kv-list" style={{ marginBottom: 10 }}>
+                    <div><dt>Name</dt><dd><b>{x.name}</b>{x.title && <span className="muted small"> · {x.title}</span>}</dd></div>
+                    <div><dt>Phone</dt><dd className="mono">{x.phone || "—"}</dd></div>
+                    <div><dt>Email</dt><dd>{x.email || "—"}</dd></div>
+                    <div><dt>Address</dt><dd>{[x.address, x.postal_address].filter(Boolean).join(" · ") || "—"}</dd></div>
+                    {x.bank !== undefined && <>
+                      <div><dt>ID (NRC / passport)</dt><dd className="mono">{x.id_number || "—"}</dd></div>
+                      <div><dt>Mobile money</dt><dd className="mono">{x.mobile_money || "—"}</dd></div>
+                      <div><dt>Bank</dt><dd>{x.bank || "—"}</dd></div>
+                    </>}
+                    <div><dt>Answered</dt><dd>{day(x.submitted_at)}</dd></div>
+                  </dl>))}
+              </Section>
+            )}
             <Section title="Membership">
               <dl className="kv-list">
                 <div><dt>Society</dt><dd>{o.society || "—"}</dd></div>

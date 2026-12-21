@@ -148,3 +148,21 @@ class InsertTests(TestCase):
         c = self.cur([("id_contact", "NO", None, ""), ("value", "YES", None, "")])  # ids handed out by WIPO Connect itself
         with self.assertRaises(writer.WriteError):
             writer._insert(c, "contact", {"value": "x"})
+
+
+class SuccessorTests(KycTests):
+    def test_successor_is_kept_with_the_owner_without_changing_them(self):
+        p = WipoParty.objects.get(party_id=10)
+        before = list(p.contacts)
+        kyc.import_rows(kyc.read(xlsx([row("Composer", "Mutale", datetime(2001, 2, 2), "heir@mail.com")])))
+        rec = KycRecord.objects.get()
+        c = cl(self.mo)
+        r = c.post(f"{S}/wipo/kyc/{rec.id}/", {"party": "133-100-N", "as": "successor"}, format="json")
+        self.assertEqual((r.status_code, r.data["status"], r.data["changes"]), (200, "SUCCESSOR", []), r.data)
+        self.assertEqual(WipoParty.objects.get(pk=p.pk).contacts, before)
+        s = c.get(f"{S}/wipo/members/{p.id}/").data["successors"]
+        self.assertEqual((s[0]["name"], s[0]["email"]), ("Mutale Composer", "heir@mail.com"))
+        self.assertNotIn("bank", s[0])
+        self.assertEqual(cl(officer("FINANCE_OFFICER")).get(f"{S}/wipo/members/{p.id}/").data["successors"][0]["bank"], "Zanaco · 1234567890 · Cairo Road")
+        kyc.import_rows([])  # a re-import does not undo it
+        self.assertEqual(KycRecord.objects.get().status, "SUCCESSOR")
