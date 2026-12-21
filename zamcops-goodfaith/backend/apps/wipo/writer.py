@@ -192,10 +192,145 @@ def check() -> list[str]:
                 want = col or "value/phone_number/email"
                 ok = (col is None and bool(cols & {"value", "phone_number", "email"})) or (col and col.lower() in cols)
                 out.append(f"{kind:5} {field:12} {table}.{want}: {'ok' if ok else 'MISSING'}{' (+version)' if 'version' in cols else ''}")
+        out += insert_check(cur)
         cur.execute("SHOW GRANTS")
         out += ["grant: " + r[0] for r in cur.fetchall()]
     finally:
         src.conn.rollback()
         cur.close()
         src.close()
+    return out
+
+
+# ------------------------------------------------------------------ adding contacts and addresses (KYC updates)
+def _info(cur, table: str) -> dict:
+    """column -> (nullable, has default, auto increment), lower-case names."""
+    cur.execute("SELECT column_name, is_nullable, column_default, extra FROM information_schema.columns "
+                "WHERE table_schema = DATABASE() AND table_name = %s", [table])
+    return {r[0].lower(): (r[1] == "YES", r[2] is not None, "auto_increment" in (r[3] or "").lower()) for r in cur.fetchall()}
+
+
+def _stamp(info: dict) -> dict:
+    out = {}
+    if "version" in info:
+        out["version"] = 0
+    for s in STAMP_COLUMNS + ("creation_date", "created_date", "create_date", "created_at"):
+        if s in info:
+            out[s] = date.today()
+    return out
+
+
+def _insert(cur, table: str, values: dict) -> int:
+    """Insert one row with only the columns WIPO Connect's table has. Refuses when the table needs something
+    the portal cannot know (a required column, or ids that WIPO Connect hands out itself)."""
+    info = _info(cur, table)
+    if not info:
+        raise WriteError(f"WIPO Connect has no {table} table.")
+    row = {k: v for k, v in {**_stamp(info), **values}.items() if k in info}
+    for col, (nullable, has_default, auto) in info.items():
+        if col not in row and not nullable and not has_default and not auto:
+            raise WriteError(f"WIPO Connect's {table} table needs {col}, which the portal cannot fill; add this in WIPO Connect.")
+    cols = list(row)
+    cur.execute(f"INSERT INTO `{table}` ({', '.join(f'`{c}`' for c in cols)}) VALUES ({', '.join(['%s'] * len(cols))})", [row[c] for c in cols])
+    return cur.lastrowid
+
+
+def _update(cur, table: str, key: str, kval, values: dict) -> None:
+    info = _info(cur, table)
+    vals = {k: v for k, v in values.items() if k in info}
+    if not vals:
+        return
+    sets, params = [f"`{c}` = %s" for c in vals], list(vals.values())
+    if "version" in info:
+        sets.append("`version` = COALESCE(`version`, 0) + 1")
+    for s in STAMP_COLUMNS:
+        if s in info:
+            sets.append(f"`{s}` = NOW()")
+            break
+    cur.execute(f"UPDATE `{table}` SET {', '.join(sets)} WHERE `{key}` = %s", params + [kval])
+
+
+def _usual_type(cur, table: str, col: str, want: tuple[str, ...]):
+    """The value WIPO Connect itself uses most for this kind of row (e.g. the contact_type of e-mails)."""
+    cur.execute(f"SELECT `{col}`, COUNT(*) n FROM `{table}` GROUP BY `{col}` ORDER BY n DESC")
+    for v, _n in cur.fetchall():
+        t = _norm(v).upper()
+        if any(w in t for w in want):
+            return v
+    return None
+
+
+def _is_kind(ctype, kind: str) -> bool:
+    t = _norm(ctype).upper()
+    return "MAIL" in t if kind == "email" else any(w in t for w in ("TEL", "PHONE", "CELL", "MOB"))
+
+
+def upsert_contact(cur, party_id: int, kind: str, value: str) -> tuple[str, str]:
+    """Set the party's e-mail or phone in WIPO Connect, adding a contact if it has none. Returns (old, new)."""
+    cur.execute("SELECT c.id_contact, c.contact_type FROM interested_party_contact ipc JOIN contact c ON c.id_contact = ipc.fk_contact "
+                "WHERE ipc.fk_interested_party = %s ORDER BY c.id_contact", [party_id])
+    rows = [r for r in cur.fetchall() if _is_kind(r[1], kind)]
+    info = _info(cur, "contact")
+    cols = {"value": value}
+    cols["email" if kind == "email" else "phone_number"] = value
+    if rows:
+        cid = rows[0][0]
+        pick = [c for c in ("email", "phone_number", "value") if c in info]
+        cur.execute(f"SELECT {', '.join(f'`{c}`' for c in pick)} FROM contact WHERE id_contact = %s FOR UPDATE", [cid])
+        old = next((_norm(v) for v in (cur.fetchone() or ()) if _norm(v)), "")
+        if old.lower() == value.lower():
+            return old, old
+        _update(cur, "contact", "id_contact", cid, {k: v for k, v in cols.items() if k == "value" or k in info})
+        return old, value
+    ctype = _usual_type(cur, "contact", "contact_type", ("MAIL",) if kind == "email" else ("TEL", "PHONE", "MOB", "CELL"))
+    if ctype is None:
+        raise WriteError(f"WIPO Connect has no {kind} contacts to copy the type from; add this one in WIPO Connect.")
+    cid = _insert(cur, "contact", {**cols, "contact_type": ctype})
+    if not cid:
+        raise WriteError("WIPO Connect did not give the new contact an id.")
+    _insert(cur, "interested_party_contact", {"fk_interested_party": party_id, "fk_contact": cid})
+    return "", value
+
+
+def upsert_address(cur, party_id: int, line_1: str, line_2: str, city: str) -> tuple[str, str]:
+    """Set the party's first address in WIPO Connect, adding one if it has none. Returns (old, new) as text."""
+    new_vals = {"line_1": line_1, "line_2": line_2, "city": city}
+    new_text = ", ".join(v for v in new_vals.values() if v)
+    cur.execute("SELECT a.id_address, a.line_1, a.line_2, a.city FROM interested_party_address ipa JOIN address a ON a.id_address = ipa.fk_address "
+                "WHERE ipa.fk_interested_party = %s ORDER BY a.id_address LIMIT 1 FOR UPDATE", [party_id])
+    r = cur.fetchone()
+    if r:
+        old_text = ", ".join(_norm(v) for v in r[1:] if _norm(v))
+        if old_text.lower() == new_text.lower():
+            return old_text, old_text
+        _update(cur, "address", "id_address", r[0], {**new_vals, "line_3": ""})
+        return old_text, new_text
+    atype = _usual_type(cur, "address", "address_type", ("",))
+    aid = _insert(cur, "address", {**new_vals, **({"address_type": atype} if atype is not None else {})})
+    if not aid:
+        raise WriteError("WIPO Connect did not give the new address an id.")
+    _insert(cur, "interested_party_address", {"fk_interested_party": party_id, "fk_address": aid})
+    return "", new_text
+
+
+def open_session():
+    """A write session for several changes; the caller commits or rolls back each one and closes it."""
+    if not enabled():
+        raise WriteError("Writing to WIPO Connect is switched off on this server (WIPO_WRITE_ENABLED).")
+    try:
+        return _open()
+    except SourceError as e:
+        raise WriteError(str(e)) from e
+
+
+def insert_check(cur) -> list[str]:
+    """Whether new contacts and addresses can be added: every required column must be one the portal fills."""
+    fills = {"contact": {"value", "email", "phone_number", "contact_type"}, "interested_party_contact": {"fk_interested_party", "fk_contact"},
+             "address": {"line_1", "line_2", "city", "address_type"}, "interested_party_address": {"fk_interested_party", "fk_address"}}
+    out = []
+    for table, have in fills.items():
+        info = _info(cur, table)
+        have = have | set(_stamp(info))
+        need = [c for c, (nullable, has_default, auto) in info.items() if not nullable and not has_default and not auto and c not in have]
+        out.append(f"ADD   {table:26} {'ok' if info and not need else 'MISSING TABLE' if not info else 'needs ' + ', '.join(need)}")
     return out

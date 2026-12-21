@@ -3,10 +3,12 @@ from collections import OrderedDict
 
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from apps.memberships.models import Member
+from apps.zcore import audit
 from apps.wipo import services as ws
 from apps.wipo import sync
 from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName, WipoParty
@@ -607,3 +609,96 @@ def open_account_finish(request):
         return bad(str(e), 409)
     token = issue_token(m.user)
     return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
+
+
+# ------------------------------------------------------------------ KYC form responses
+def _kyc(r, finance: bool, parties: dict) -> dict:
+    p = r.party
+    out = {"id": r.id, "row": r.row, "submitted_at": r.submitted_at, "kind": r.kind, "name": r.full_name, "last_name": r.last_name, "first_name": r.first_name,
+           "stage_name": r.stage_name, "birth_date": r.birth_date, "nationality": r.nationality, "email": r.email, "mobile": r.mobile,
+           "postal_address": r.postal_address, "town": r.town, "home_address": r.home_address, "country": r.country, "group_name": r.group_name,
+           "status": r.status, "status_label": r.get_status_display(), "match_note": r.match_note, "changes": r.changes, "wipo_error": r.wipo_error,
+           "applied_at": r.applied_at,
+           "party": {"id": p.id, "name": p.sort_name, "main_id": p.main_id, "birth_date": p.birth_date} if p else None,
+           "candidates": [parties[c] for c in r.candidates if c in parties]}
+    if finance:
+        out.update({"id_number": r.id_number, "mobile_money": r.mobile_money, "bank_name": r.bank_name, "bank_account": r.bank_account,
+                    "bank_branch": r.bank_branch, "kin_name": r.kin_name, "kin_phone": r.kin_phone, "kin_relationship": r.kin_relationship})
+    return out
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+@parser_classes([MultiPartParser])
+def staff_kyc(request):
+    """GET: the KYC responses (?status=, ?q=). POST a .xlsx file: import and match it (members' staff only)."""
+    from apps.wipo import kyc
+    from apps.wipo.models import KycRecord
+
+    if request.method == "POST":
+        if not has_staff_role(request.user, MEMBERSHIP, PUBLISHER, REPERTOIRE):
+            return bad("Only membership, publishing or repertoire staff can import KYC responses.", 403)
+        f = request.FILES.get("file")
+        if not f:
+            return bad("Choose the KYC responses Excel file.")
+        if f.size > 15 * 1024 * 1024:
+            return bad("That file is over 15 MB.", 413)
+        try:
+            rows = kyc.read(f, f.name)
+        except kyc.KycError as e:
+            return bad(str(e))
+        res = kyc.import_rows(rows)
+        audit.log(request.user, "wipo.kyc.import", None, f"Imported {res['new']} new KYC response(s) from {f.name}", request)
+        return Response(res, status=201)
+    qs = KycRecord.objects.select_related("party")
+    if st := request.query_params.get("status", ""):
+        qs = qs.filter(status=st)
+    if request.query_params.get("problems") == "1":
+        qs = qs.exclude(wipo_error="")
+    if q := request.query_params.get("q", "").strip():
+        qs = qs.filter(Q(last_name__icontains=q) | Q(first_name__icontains=q) | Q(stage_name__icontains=q) | Q(email__icontains=q) | Q(mobile__icontains=q) | Q(party__main_id__iexact=q))
+    finance = has_staff_role(request.user, FINANCE)
+    size = 30
+    page, pages, total, chunk = _paged(request, qs, size)
+    ids = {c for r in chunk for c in r.candidates}
+    parties = {p.id: {"id": p.id, "name": p.sort_name, "main_id": p.main_id, "birth_date": p.birth_date} for p in WipoParty.objects.filter(id__in=ids)}
+    return Response({"total": total, "page": page, "pages": pages, "results": [_kyc(r, finance, parties) for r in chunk],
+                     "counts": {s: KycRecord.objects.filter(status=s).count() for s in KycRecord.Status.values},
+                     "problems": KycRecord.objects.exclude(wipo_error="").count(),
+                     "can_apply": has_staff_role(request.user, MEMBERSHIP, PUBLISHER, REPERTOIRE), "finance": finance})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+def staff_kyc_apply(request):
+    """POST: apply the next batch of exact matches (call again while `left` > 0)."""
+    from apps.wipo import kyc
+
+    if request.method != "POST":
+        return bad("POST only.", 405)
+    return Response(kyc.apply_matched(request.user, 100, request))
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+def staff_kyc_action(request, pk):
+    """POST {party: id or WIPO ID}: this response belongs to that owner; apply it. POST {} on a matched or applied one: apply again."""
+    from apps.wipo import kyc
+    from apps.wipo.models import KycRecord
+
+    if request.method != "POST":
+        return bad("POST only.", 405)
+    r = get_object_or_404(KycRecord.objects.select_related("party"), pk=pk)
+    want = str(request.data.get("party") or "").strip()
+    try:
+        if want:
+            p = WipoParty.objects.filter(main_id__iexact=want).first() or (WipoParty.objects.filter(pk=int(want)).first() if want.isdigit() else None)
+            if not p:
+                n = WipoName.objects.filter(main_id__iexact=want).first()
+                p = WipoParty.objects.filter(party_id=n.party_id).first() if n else None
+            if not p:
+                return bad("No ZAMCOPS rights owner has that WIPO ID.", 404)
+            r = kyc.choose(r, p, request.user, request)
+        else:
+            r = kyc.apply(r, request.user, request=request)
+    except kyc.KycError as e:
+        return bad(str(e))
+    parties = {}
+    return Response(_kyc(r, has_staff_role(request.user, FINANCE), parties))

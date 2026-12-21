@@ -1,0 +1,340 @@
+"""Members' KYC form responses (the Google Form's Excel export): read them, match each person to a ZAMCOPS rights
+owner, and put their newer e-mail, phone and address into the portal and WIPO Connect.
+
+Matching is strict, because a wrong match would hand someone else's account e-mail to a stranger: the date of
+birth must equal the owner's, and every word of the surname and first name (or the stage name, whole) must be among
+that owner's names. Exactly one owner -> MATCHED and applied; several -> AMBIGUOUS; none -> UNMATCHED. Staff settle
+the rest by hand. When one person answered more than once, only the newest answer is used."""
+import hashlib
+import re
+from datetime import date, datetime
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
+from django.utils import timezone
+
+from apps.zcore import audit
+
+from . import writer
+from .models import KycRecord, WipoName, WipoParty
+
+# header (lower-case, trimmed) -> field; the form has "Mobile Number" twice: the member's, then next of kin's.
+HEADERS = {
+    "timestamp": "submitted_at", "choose one": "kind", "mobile money number": "mobile_money", "title": "title",
+    "last name": "last_name", "first name": "first_name", "pseudonym/stage name": "stage_name", "date of birth": "birth_date",
+    "nationality": "nationality", "id card(n.r.c/ passport)": "id_number", "postal address": "postal_address",
+    "village/town/city": "town", "home address": "home_address", "country": "country", "email address": "email",
+    "bank name": "bank_name", "account number": "bank_account", "branch": "bank_branch", "full name": "kin_name",
+    "relationship": "kin_relationship",
+}
+
+
+class KycError(Exception):
+    pass
+
+
+def _text(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, (datetime, date)):
+        return v.date().isoformat() if isinstance(v, datetime) else v.isoformat()
+    return re.sub(r"\s+", " ", str(v)).strip()
+
+
+def _phone(v) -> str:
+    s = _text(v)
+    digits = re.sub(r"\D", "", s)
+    if not digits:
+        return ""
+    if digits.startswith("260") and len(digits) == 12:
+        return "+" + digits
+    if digits.startswith("0") and len(digits) == 10:
+        return "+260" + digits[1:]
+    if len(digits) == 9 and digits[0] in "79":
+        return "+260" + digits
+    return ("+" if s.startswith("+") else "") + digits
+
+
+def _date(v):
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = _text(v)
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%m/%d/%Y", "%d %B %Y", "%d %b %Y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def _email(v) -> str:
+    s = _text(v).lower().replace(" ", "")
+    try:
+        validate_email(s)
+    except ValidationError:
+        return ""
+    return s
+
+
+def words(s: str) -> set[str]:
+    return {w for w in re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).split() if len(w) > 1}
+
+
+def read(fileobj, batch: str = "") -> list[dict]:
+    """The rows of the first sheet as dicts of KycRecord fields."""
+    import openpyxl
+
+    try:
+        wb = openpyxl.load_workbook(fileobj, read_only=True, data_only=True)
+    except Exception as e:
+        raise KycError("That is not an Excel (.xlsx) file the portal can read.") from e
+    ws = wb.worksheets[0]
+    rows = ws.iter_rows(values_only=True)
+    header = [(_text(h).lower()) for h in next(rows, ())]
+    if "last name" not in header or "date of birth" not in header:
+        raise KycError("The first sheet must be the KYC form responses, with Last Name and Date of birth columns.")
+    cols, seen_mobile = {}, 0
+    for i, h in enumerate(header):
+        if h == "mobile number":
+            cols[i] = "mobile" if seen_mobile == 0 else "kin_phone"
+            seen_mobile += 1
+        elif h.startswith("if member of a group"):
+            cols[i] = "group_name"
+        elif h in HEADERS:
+            cols[i] = HEADERS[h]
+    out = []
+    for n, r in enumerate(rows, start=2):
+        if not r or not any(c not in (None, "") for c in r):
+            continue
+        d = {"row": n, "batch": batch[:120]}
+        for i, f in cols.items():
+            v = r[i] if i < len(r) else None
+            if f == "submitted_at":
+                d[f] = timezone.make_aware(v) if isinstance(v, datetime) and timezone.is_naive(v) else (v if isinstance(v, datetime) else None)
+            elif f == "birth_date":
+                d[f] = _date(v)
+            elif f in ("mobile", "mobile_money", "kin_phone"):
+                d[f] = _phone(v)[:40]
+            elif f == "email":
+                d[f] = _email(v)
+            else:
+                d[f] = _text(v)[:KycRecord._meta.get_field(f).max_length]
+        if not (d.get("last_name") or d.get("first_name")):
+            continue
+        key = "|".join(str(d.get(k) or "") for k in ("submitted_at", "last_name", "first_name", "birth_date", "email", "mobile"))
+        d["fingerprint"] = hashlib.sha256(key.encode()).hexdigest()
+        out.append(d)
+    return out
+
+
+def _party_words() -> dict[int, tuple[set, set]]:
+    """party_id -> (all name words, whole pseudonyms)."""
+    out: dict[int, tuple[set, set]] = {}
+    for n in WipoName.objects.only("party_id", "name", "first_name", "name_type"):
+        w, pg = out.setdefault(n.party_id, (set(), set()))
+        w |= words(n.name) | words(n.first_name)
+        if n.name_type == "PG":
+            pg.add(" ".join(sorted(words(n.full_name))))
+    return out
+
+
+def match(rec: KycRecord, pw=None, by_dob=None) -> None:
+    """Set rec.status/party/candidates by the strict rule in this module's docstring. Does not save."""
+    pw = pw if pw is not None else _party_words()
+    person = words(rec.last_name) | words(rec.first_name)
+    stage = " ".join(sorted(words(rec.stage_name)))
+    if by_dob is None:
+        qs = WipoParty.objects.filter(birth_date=rec.birth_date) if rec.birth_date else WipoParty.objects.none()
+        same_dob = list(qs)
+    else:
+        same_dob = by_dob.get(rec.birth_date, []) if rec.birth_date else []
+    hits = []
+    for p in same_dob:
+        w, pg = pw.get(p.party_id, (set(), set()))
+        if (person and person <= w) or (stage and stage in pg):
+            hits.append(p)
+    rec.party = None
+    if len(hits) == 1:
+        rec.status, rec.party, rec.candidates = KycRecord.Status.MATCHED, hits[0], []
+        rec.match_note = "Name and date of birth" if person and person <= pw.get(hits[0].party_id, (set(), set()))[0] else "Stage name and date of birth"
+        return
+    if hits:
+        rec.status, rec.match_note = KycRecord.Status.AMBIGUOUS, f"{len(hits)} owners share this name and date of birth"
+        rec.candidates = [p.id for p in hits][:8]
+        return
+    rec.status = KycRecord.Status.UNMATCHED
+    rec.match_note = "No date of birth on the form" if not rec.birth_date else "No owner with this name and date of birth"
+    # possible owners by name alone, for staff to check
+    if person:
+        cand = [pid for pid, (w, _pg) in pw.items() if person <= w][:8]
+        rec.candidates = list(WipoParty.objects.filter(party_id__in=cand).values_list("id", flat=True))
+    else:
+        rec.candidates = []
+
+
+def import_rows(rows: list[dict]) -> dict:
+    """Save new responses, keep only each person's newest, and match them. Returns counts."""
+    new = 0
+    for d in rows:
+        _, created = KycRecord.objects.get_or_create(fingerprint=d["fingerprint"], defaults=d)
+        new += created
+    # one person, several answers: newest wins
+    groups: dict[tuple, list[KycRecord]] = {}
+    for r in KycRecord.objects.exclude(status=KycRecord.Status.APPLIED).order_by("-submitted_at", "-id"):
+        groups.setdefault((" ".join(sorted(words(r.last_name) | words(r.first_name))), r.birth_date), []).append(r)
+    pw = _party_words()
+    by_dob: dict = {}
+    for p in WipoParty.objects.exclude(birth_date=None):
+        by_dob.setdefault(p.birth_date, []).append(p)
+    for recs in groups.values():
+        for old in recs[1:]:
+            if old.status != KycRecord.Status.SUPERSEDED:
+                old.status, old.match_note, old.party, old.candidates = KycRecord.Status.SUPERSEDED, "A newer response from this person is used", None, []
+                old.save(update_fields=["status", "match_note", "party", "candidates"])
+        head = recs[0]
+        if head.status in (KycRecord.Status.MATCHED, KycRecord.Status.APPLIED) and head.match_note.startswith("Chosen by"):
+            continue
+        match(head, pw, by_dob)
+        head.save(update_fields=["status", "party", "candidates", "match_note"])
+    counts = {s: KycRecord.objects.filter(status=s).count() for s in KycRecord.Status.values}
+    return {"rows": len(rows), "new": new, "counts": counts}
+
+
+def _member_for(party: WipoParty):
+    n = WipoName.objects.filter(party_id=party.party_id, match=WipoName.Match.CONFIRMED, member__isnull=False).select_related("member__user").order_by("id").first()
+    return n.member if n else None
+
+
+def _portal(rec: KycRecord, member, changes: list) -> None:
+    User = get_user_model()
+    home = ", ".join(x for x in [rec.home_address, rec.town] if x)
+    want = {"email": rec.email, "phone": rec.mobile, "physical_address": home, "postal_address": rec.postal_address}
+    fields = []
+    for f, v in want.items():
+        if v and (getattr(member, f) or "").strip().lower() != v.lower():
+            changes.append({"where": "portal", "field": f, "old": getattr(member, f) or "", "new": v})
+            setattr(member, f, v[:20] if f == "phone" else v)
+            fields.append(f)
+    for f, v in (("nationality", rec.nationality), ("stage_name", rec.stage_name)):
+        if v and not getattr(member, f):
+            setattr(member, f, v[:member._meta.get_field(f).max_length])
+            changes.append({"where": "portal", "field": f, "old": "", "new": v})
+            fields.append(f)
+    if "phone" in fields and hasattr(member, "phone_normalized"):
+        from apps.memberships.normalize import normalize_phone
+
+        member.phone_normalized = normalize_phone(member.phone)
+        fields.append("phone_normalized")
+    if fields:
+        member.save(update_fields=fields)
+    u = member.user
+    # the sign-in e-mail moves too, unless the member already signs in (then they change it themselves)
+    taken = User.objects.filter(email__iexact=rec.email).exclude(pk=u.pk).exists() or User.objects.filter(username__iexact=rec.email).exclude(pk=u.pk).exists()
+    if rec.email and u.email.lower() != rec.email and not u.has_usable_password() and not taken:
+        changes.append({"where": "portal", "field": "sign-in email", "old": u.email, "new": rec.email})
+        upd = ["email"]
+        if u.username.lower() == (u.email or "").lower():
+            u.username = rec.email
+            upd.append("username")
+        u.email = rec.email
+        u.save(update_fields=upd)
+
+
+def _local_snapshot(party: WipoParty, rec: KycRecord) -> None:
+    contacts = [c for c in party.contacts if not ((rec.email and writer._is_kind(c.get("type"), "email")) or (rec.mobile and writer._is_kind(c.get("type"), "phone")))]
+    if rec.email:
+        contacts.append({"type": "EMAIL", "value": rec.email, "name": ""})
+    if rec.mobile:
+        contacts.append({"type": "TEL", "value": rec.mobile, "name": ""})
+    party.contacts = contacts
+    text = ", ".join(x for x in [rec.home_address, rec.postal_address, rec.town] if x)
+    if text:
+        party.addresses = [{"type": (party.addresses[0].get("type") if party.addresses else ""), "text": text}] + party.addresses[1:]
+    party.save(update_fields=["contacts", "addresses"])
+
+
+def apply(rec: KycRecord, actor=None, session=None, request=None) -> KycRecord:
+    """Put the response's details into the portal and WIPO Connect. `session` is an open writer session to reuse."""
+    if not rec.party_id:
+        raise KycError("Choose the rights owner first.")
+    party = rec.party
+    changes: list = []
+    member = _member_for(party)
+    with transaction.atomic():
+        if member:
+            _portal(rec, member, changes)
+    errors = []
+    own = session is None
+    src = None
+    try:
+        src = session or writer.open_session()
+    except writer.WriteError as e:
+        errors.append(str(e))
+    if src:
+        cur = src.conn.cursor()
+        try:
+            for kind, value in (("email", rec.email), ("phone", rec.mobile)):
+                if not value:
+                    continue
+                try:
+                    old, new = writer.upsert_contact(cur, party.party_id, kind, value)
+                    src.conn.commit()
+                    if old.lower() != new.lower():
+                        changes.append({"where": "wipo", "field": kind, "old": old, "new": new})
+                except Exception as e:
+                    src.conn.rollback()
+                    errors.append(f"{kind}: {e}")
+            if rec.home_address or rec.postal_address or rec.town:
+                try:
+                    old, new = writer.upsert_address(cur, party.party_id, rec.home_address[:100], rec.postal_address[:100], rec.town[:60])
+                    src.conn.commit()
+                    if old.lower() != new.lower():
+                        changes.append({"where": "wipo", "field": "address", "old": old, "new": new})
+                except Exception as e:
+                    src.conn.rollback()
+                    errors.append(f"address: {e}")
+        finally:
+            cur.close()
+            if own:
+                src.close()
+    if not errors or any(c["where"] == "wipo" for c in changes):
+        _local_snapshot(party, rec)
+    rec.status, rec.changes, rec.applied_at, rec.applied_by = KycRecord.Status.APPLIED, changes, timezone.now(), actor if getattr(actor, "pk", None) else None
+    rec.wipo_error = "; ".join(errors)[:2000]
+    rec.save(update_fields=["status", "changes", "applied_at", "applied_by", "wipo_error"])
+    audit.log(actor, "wipo.kyc.apply", member or party, f"KYC update for {rec.full_name}: {len(changes)} change(s){' — WIPO Connect: ' + rec.wipo_error if errors else ''}",
+              request, kyc=rec.id, party_id=party.party_id)
+    return rec
+
+
+def apply_matched(actor=None, limit: int = 100, request=None) -> dict:
+    """Apply up to `limit` MATCHED responses with one WIPO Connect session. Returns {applied, left, failed}."""
+    recs = list(KycRecord.objects.filter(status=KycRecord.Status.MATCHED).select_related("party")[:limit])
+    session = None
+    try:
+        session = writer.open_session()
+    except writer.WriteError:
+        session = None
+    done = failed = 0
+    try:
+        for r in recs:
+            apply(r, actor, session, request)
+            done += 1
+            failed += bool(r.wipo_error)
+    finally:
+        if session:
+            session.close()
+    return {"applied": done, "failed": failed, "left": KycRecord.objects.filter(status=KycRecord.Status.MATCHED).count()}
+
+
+def choose(rec: KycRecord, party: WipoParty, actor, request=None) -> KycRecord:
+    rec.party, rec.status, rec.candidates = party, KycRecord.Status.MATCHED, []
+    rec.match_note = f"Chosen by {getattr(actor, 'email', 'staff')}"[:200]
+    rec.save(update_fields=["party", "status", "candidates", "match_note"])
+    return apply(rec, actor, request=request)

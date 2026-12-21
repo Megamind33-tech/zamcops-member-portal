@@ -1,0 +1,148 @@
+"""KYC form responses: reading the Excel export, strict matching to ZAMCOPS rights owners, applying newer contact
+details to the portal and WIPO Connect, and keeping bank/ID details to finance."""
+import io
+from datetime import date, datetime
+from unittest import mock
+
+import openpyxl
+from django.test import TestCase, override_settings
+
+from apps.memberships.models import Member
+from apps.wipo import kyc, sync, writer
+from apps.wipo.models import KycRecord, WipoName, WipoParty
+
+from .helpers import activate, make_member
+from .test_staff_api import cl, officer
+from .test_wipo import fake_wipo
+
+S = "/api/zam/staff"
+HEAD = ["Timestamp", "Choose one ", "Mobile Money Number", "Title", "Last Name", "First Name", "Pseudonym/Stage Name", "Date of birth", "Nationality",
+        "ID card(N.R.C/ PASSPORT)", "Postal Address", "Village/Town/City", "Home Address", "Country", "Mobile Number", "Email Address", "Bank Name",
+        "Account Number", "Branch", "Full name", "Mobile Number", "Relationship", "IF MEMBER OF A GROUP REGISTERED UNDER ZAMCOPS KINDLY INDICATE THE NAME HERE.", "Declaration"]
+
+
+def row(last, first, dob, email, mobile="0977111222", stage="", ts=datetime(2023, 4, 1, 9, 0)):
+    return [ts, "An Individual Member", 260977111222.0, "Mr", last, first, stage, dob, "Zambian", "123456/10/1", "P.O. Box 1", "Lusaka", "Plot 5 Kabulonga",
+            "Zambia", mobile, email, "Zanaco", 1234567890.0, "Cairo Road", "Mary Banda", "0966000000", "Sister", None, "I affirm"]
+
+
+def xlsx(rows):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(HEAD)
+    for r in rows:
+        ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    buf.name = "kyc.xlsx"
+    return buf
+
+
+class KycTests(TestCase):
+    def setUp(self):
+        sync.run(fake_wipo())
+        WipoParty.objects.filter(party_id=10).update(birth_date=date(1980, 5, 1))   # Chanda Composer, also "Chanda C"
+        WipoParty.objects.filter(party_id=12).update(birth_date=date(1980, 5, 1))   # Copper Music Ltd
+        self.mo = officer("MEMBERSHIP_OFFICER")
+
+    def test_reads_the_form_export(self):
+        rows = kyc.read(xlsx([row("Composer ", "Chanda", datetime(1980, 5, 1), " Chanda.New@Mail.com ", "0977 111 222")]))
+        d = rows[0]
+        self.assertEqual((d["last_name"], d["email"], d["mobile"], d["kin_phone"], d["birth_date"], d["bank_account"]),
+                         ("Composer", "chanda.new@mail.com", "+260977111222", "+260966000000", date(1980, 5, 1), "1234567890"))
+        with self.assertRaises(kyc.KycError):
+            kyc.read(io.BytesIO(b"not excel"))
+
+    def test_strict_matching(self):
+        rows = kyc.read(xlsx([
+            row("Composer", "Chanda", datetime(1980, 5, 1), "a@mail.com"),                       # exact: name + DOB
+            row("Composer", "Chanda", datetime(1990, 1, 1), "b@mail.com"),                       # name right, DOB wrong
+            row("X", "Y", "01/05/1980", "c@mail.com", stage="Chanda C"),                          # stage name + DOB
+            row("Composer", "Chanda", datetime(1980, 5, 1), "old@mail.com", ts=datetime(2023, 1, 1)),  # older answer, same person
+        ]))
+        res = kyc.import_rows(rows)
+        self.assertEqual(res["new"], 4)
+        by = {r.email: r for r in KycRecord.objects.all()}
+        self.assertEqual((by["a@mail.com"].status, by["a@mail.com"].party.party_id), ("MATCHED", 10))
+        self.assertEqual(by["b@mail.com"].status, "UNMATCHED")
+        self.assertEqual(by["b@mail.com"].candidates, [WipoParty.objects.get(party_id=10).id])  # offered to staff, not applied
+        self.assertEqual((by["c@mail.com"].status, by["c@mail.com"].match_note), ("MATCHED", "Stage name and date of birth"))
+        self.assertEqual(by["old@mail.com"].status, "SUPERSEDED")
+        # importing the same file again adds nothing
+        self.assertEqual(kyc.import_rows(rows)["new"], 0)
+        # two owners with the same name and date of birth: nobody is chosen
+        WipoName.objects.create(name_id=999, party_id=12, name="Composer", first_name="Chanda", main_id="133-999-N", name_type="PA")
+        kyc.import_rows([])
+        self.assertEqual(KycRecord.objects.get(email="a@mail.com").status, "AMBIGUOUS")
+
+    def test_apply_updates_portal_and_wipo_connect(self):
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Chanda Composer"))
+        m.user.set_unusable_password()
+        m.user.save()
+        WipoName.objects.filter(party_id=10).update(member=m, match=WipoName.Match.CONFIRMED)
+        kyc.import_rows(kyc.read(xlsx([row("Composer", "Chanda", datetime(1980, 5, 1), "chanda.new@mail.com")])))
+        calls = []
+        with override_settings(WIPO_WRITE_ENABLED=True), \
+                mock.patch("apps.wipo.writer.open_session", return_value=mock.MagicMock()), \
+                mock.patch("apps.wipo.writer.upsert_contact", side_effect=lambda cur, pid, kind, v: calls.append((pid, kind, v)) or ("old", v)), \
+                mock.patch("apps.wipo.writer.upsert_address", return_value=("Plot 12, Kabwata, Lusaka", "Plot 5 Kabulonga, P.O. Box 1, Lusaka")):
+            r = cl(self.mo).post(f"{S}/wipo/kyc/apply/")
+        self.assertEqual(r.data, {"applied": 1, "failed": 0, "left": 0}, r.data)
+        self.assertEqual(calls, [(10, "email", "chanda.new@mail.com"), (10, "phone", "+260977111222")])
+        m.refresh_from_db()
+        m.user.refresh_from_db()
+        self.assertEqual((m.email, m.phone, m.postal_address, m.user.email), ("chanda.new@mail.com", "+260977111222", "P.O. Box 1", "chanda.new@mail.com"))
+        p = WipoParty.objects.get(party_id=10)
+        self.assertIn({"type": "EMAIL", "value": "chanda.new@mail.com", "name": ""}, p.contacts)
+        rec = KycRecord.objects.get()
+        self.assertEqual(rec.status, "APPLIED")
+        self.assertTrue(any(c["where"] == "wipo" and c["field"] == "address" for c in rec.changes))
+
+    def test_member_who_signs_in_keeps_their_sign_in_email(self):
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Chanda Composer"))
+        before = m.user.email
+        WipoName.objects.filter(party_id=10).update(member=m, match=WipoName.Match.CONFIRMED)
+        kyc.import_rows(kyc.read(xlsx([row("Composer", "Chanda", datetime(1980, 5, 1), "chanda.new@mail.com")])))
+        rec = kyc.apply(KycRecord.objects.get(), self.mo)  # WIPO writing off: portal still updated, the problem noted
+        m.refresh_from_db()
+        m.user.refresh_from_db()
+        self.assertEqual((m.email, m.user.email), ("chanda.new@mail.com", before))
+        self.assertIn("switched off", rec.wipo_error)
+
+    def test_staff_upload_choose_and_finance_only_bank_details(self):
+        c = cl(self.mo)
+        r = c.post(f"{S}/wipo/kyc/", {"file": xlsx([row("Composer", "Chanda", datetime(1990, 1, 1), "b@mail.com")])}, format="multipart")
+        self.assertEqual((r.status_code, r.data["counts"]["UNMATCHED"]), (201, 1), r.data)
+        lst = c.get(f"{S}/wipo/kyc/", {"status": "UNMATCHED"}).data
+        rec = lst["results"][0]
+        self.assertNotIn("bank_account", rec)
+        self.assertEqual(rec["candidates"][0]["main_id"], WipoParty.objects.get(party_id=10).main_id)
+        r = c.post(f"{S}/wipo/kyc/{rec['id']}/", {"party": "133-101-N"}, format="json")  # a name number finds its owner
+        self.assertEqual((r.status_code, r.data["status"], r.data["party"]["id"]), (200, "APPLIED", WipoParty.objects.get(party_id=10).id), r.data)
+        self.assertEqual(c.post(f"{S}/wipo/kyc/{rec['id']}/", {"party": "133-0-N"}, format="json").status_code, 404)
+        fo = officer("FINANCE_OFFICER")
+        f = cl(fo).get(f"{S}/wipo/kyc/").data
+        self.assertEqual((f["results"][0]["bank_account"], f["can_apply"]), ("1234567890", False))
+        self.assertEqual(cl(fo).post(f"{S}/wipo/kyc/", {"file": xlsx([])}, format="multipart").status_code, 403)
+
+
+class InsertTests(TestCase):
+    """The insert refuses a table that needs a column the portal cannot fill."""
+
+    def cur(self, cols):
+        c = mock.MagicMock()
+        c.fetchall.return_value = cols
+        c.lastrowid = 77
+        return c
+
+    def test_insert(self):
+        c = self.cur([("id_contact", "NO", None, "auto_increment"), ("value", "YES", None, ""), ("contact_type", "NO", None, ""), ("version", "NO", None, "")])
+        self.assertEqual(writer._insert(c, "contact", {"value": "x@y.zm", "contact_type": "EMAIL", "email": "ignored"}), 77)
+        sql, params = c.execute.call_args[0]
+        self.assertIn("INSERT INTO `contact`", sql)
+        self.assertNotIn("email", sql)
+        self.assertEqual(sorted(params, key=str), sorted([0, "x@y.zm", "EMAIL"], key=str))
+        c = self.cur([("id_contact", "NO", None, ""), ("value", "YES", None, "")])  # ids handed out by WIPO Connect itself
+        with self.assertRaises(writer.WriteError):
+            writer._insert(c, "contact", {"value": "x"})
