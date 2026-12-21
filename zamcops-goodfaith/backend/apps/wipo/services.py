@@ -31,6 +31,7 @@ def confirm(name: WipoName, actor, member: Member | None = None, request=None) -
         raise WipoError(f"This WIPO Connect party is already linked to another member ({other.member}). Unlink it first.")
     now = timezone.now()
     n = WipoName.objects.filter(party_id=name.party_id).update(member=member, match=WipoName.Match.CONFIRMED, matched_by=actor, matched_at=now)
+    copy_ipi(member, name.party_id)
     audit.log(actor, "wipo.match.confirm", member, f"Linked WIPO Connect party {name.party_id} ({name.full_name}) to {member.legal_name}", request, party_id=name.party_id)
     if StatementLine.objects.filter(wipo_name__party_id=name.party_id).exists():
         _notify(member, "Your past statements are ready", "ZAMCOPS linked your WIPO Connect record. See each past distribution, tick what you received and claim what you did not.", "/statements")
@@ -350,9 +351,148 @@ def connect_with_code(member, code: str, request=None) -> dict:
         with transaction.atomic():
             WipoName.objects.filter(party_id=party.party_id).update(member=member, match=WipoName.Match.CONFIRMED, matched_by=member.user,
                                                                    matched_at=timezone.now(), match_note=f"Member gave code {code.strip()[:40]}; name or date of birth matches")
+            copy_ipi(member, party.party_id)
             audit.log(member.user, "wipo.match.member_code", member, f"{member.legal_name} linked WIPO Connect party {party.party_id} with a code", request, party_id=party.party_id)
         return {"status": "linked"}
     WipoName.objects.filter(party_id=party.party_id).exclude(match=WipoName.Match.CONFIRMED).update(
         member=member, match=WipoName.Match.SUGGESTED, match_note=f"Member gave code {code.strip()[:40]}; officer to confirm")
     audit.log(member.user, "wipo.match.member_code_pending", member, f"{member.legal_name} asked to link WIPO Connect party {party.party_id}", request, party_id=party.party_id)
     return {"status": "pending"}
+
+
+# ------------------------------------------------------------------ IPI on the member
+def copy_ipi(member, party_id: int) -> None:
+    """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""
+    from .models import WipoName
+
+    if member.ipi_number:
+        return
+    names = sorted(WipoName.objects.filter(party_id=party_id).exclude(ipi=""), key=lambda n: (n.name_type != "PA", n.name_id))
+    if names:
+        type(member).objects.filter(pk=member.pk).update(ipi_number=names[0].ipi[:11])
+        member.ipi_number = names[0].ipi[:11]
+
+
+# ------------------------------------------------------------------ opening an account with an IPI number or WIPO ID
+OTP_MINUTES = 15
+OTP_TRIES = 5
+
+
+def _emails(party) -> list[str]:
+    out = []
+    for c in party.contacts or []:
+        v = (c.get("value") or "").strip().lower()
+        if "@" in v and "." in v.split("@")[-1] and v not in out:
+            out.append(v)
+    return out
+
+
+def _mask(email: str) -> str:
+    user, _, host = email.partition("@")
+    name, _, tld = host.rpartition(".")
+    return f"{user[:1]}{'*' * max(len(user) - 1, 2)}@{name[:1]}{'*' * max(len(name) - 1, 2)}.{tld}"
+
+
+def _otp_key(party_id: int) -> str:
+    return f"wipo-open:{party_id}"
+
+
+def start_open_account(code: str, ip: str = "") -> dict:
+    """Step 1: an existing ZAMCOPS member gives their IPI number or WIPO ID. A one-time code goes to the email WIPO Connect holds for them.
+    Nothing about the record is shown, only a masked address, so a number on its own opens nothing."""
+    import secrets
+
+    from django.conf import settings
+    from django.contrib.auth.hashers import make_password
+    from django.core.cache import cache
+    from django.core.mail import send_mail
+
+    from apps.zcore.ratelimit import hit
+
+    from .models import WipoName
+
+    if not hit(f"wipo-open-ip:{ip}", 10, 3600):
+        raise WipoError("Too many tries. Try again in an hour.")
+    party = find_party_by_code(code)
+    if not party:
+        raise WipoError("No ZAMCOPS member has that number. Check your IPI number or WIPO ID against your ZAMCOPS letter or IPI card.")
+    linked = WipoName.objects.filter(party_id=party.party_id, match=WipoName.Match.CONFIRMED, member__isnull=False).select_related("member__user").first()
+    if linked and linked.member.user.has_usable_password():
+        raise WipoError("This member already has a portal account. Sign in, or use Forgot password.")
+    emails = _emails(party)
+    if not emails:
+        return {"method": "office"}
+    if not hit(f"wipo-open-party:{party.party_id}", 3, 3600):
+        raise WipoError("A code was sent a short while ago. Check your email, or try again in an hour.")
+    otp = f"{secrets.randbelow(10**6):06d}"
+    cache.set(_otp_key(party.party_id), {"hash": make_password(otp), "email": emails[0], "tries": 0}, OTP_MINUTES * 60)
+    send_mail("Your ZAMCOPS portal code", f"Your code to open your ZAMCOPS member portal account is {otp}.\n\nIt works for {OTP_MINUTES} minutes. "
+              "If you did not ask for it, ignore this email: nobody can open your account without this code.",
+              getattr(settings, "DEFAULT_FROM_EMAIL", None), [emails[0]], fail_silently=False)
+    return {"method": "email", "to": _mask(emails[0])}
+
+
+def finish_open_account(code: str, otp: str, password: str, request=None):
+    """Step 2: the code from the email and a new password. Opens (or takes over) the member's account and links it to the record."""
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.hashers import check_password
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.cache import cache
+    from django.core.exceptions import ValidationError
+
+    from apps.accounts.models import Role
+    from apps.memberships import services as ms
+    from apps.memberships.models import Category
+
+    from .models import WipoName
+
+    party = find_party_by_code(code)
+    st = cache.get(_otp_key(party.party_id)) if party else None
+    if not st:
+        raise WipoError("That code has expired. Ask for a new one.")
+    if st["tries"] >= OTP_TRIES:
+        cache.delete(_otp_key(party.party_id))
+        raise WipoError("Too many wrong codes. Ask for a new one.")
+    if not check_password((otp or "").strip(), st["hash"]):
+        st["tries"] += 1
+        cache.set(_otp_key(party.party_id), st, OTP_MINUTES * 60)
+        raise WipoError("That code is not right. Check the email and try again.")
+    email = st["email"]
+    names = list(WipoName.objects.filter(party_id=party.party_id).order_by("name_id"))
+    main = next((n for n in names if n.name_type == "PA"), names[0] if names else None)
+    User = get_user_model()
+    with transaction.atomic():
+        linked = next((n.member for n in names if n.match == WipoName.Match.CONFIRMED and n.member_id), None)
+        m = linked or Member.objects.select_related("user").filter(email__iexact=email).first()
+        if m and m.user.has_usable_password():
+            raise WipoError("An account already uses this email. Sign in, or use Forgot password.")
+        if m is None:
+            if User.objects.filter(email__iexact=email).exists():
+                raise WipoError("This email belongs to a staff account. Contact ZAMCOPS.")
+            phone = next((c["value"] for c in party.contacts or [] if "@" not in (c.get("value") or "")), "")
+            user = User(username=email, email=email, role=Role.MEMBER)
+            user.set_unusable_password()
+            user.save()
+            m = Member.objects.create(user=user, category=Category.PUBLISHER if party.party_type == "L" else Category.COMPOSER,
+                                      status=Member.Status.PENDING_PAYMENT, legal_name=(main.full_name if main else party.main_id).title()[:200],
+                                      email=email, phone=phone[:20], legacy_import=True, existing_member=True,
+                                      is_legal_entity=party.party_type == "L", date_of_birth=party.birth_date)
+            from apps.repertoire import services as rsvc
+
+            rsvc.party_for_member(m)
+        try:
+            validate_password(password, m.user)
+        except ValidationError as e:
+            raise WipoError(" ".join(e.messages))
+        m.user.set_password(password)
+        m.user.save(update_fields=["password"])
+        other = WipoName.objects.filter(party_id=party.party_id, match=WipoName.Match.CONFIRMED).exclude(member=m).exists()
+        if other:
+            raise WipoError("This record is linked to another account. Contact ZAMCOPS.")
+        WipoName.objects.filter(party_id=party.party_id).update(member=m, match=WipoName.Match.CONFIRMED, matched_by=m.user, matched_at=timezone.now(),
+                                                               match_note=f"Opened the account with {code.strip()[:40]} and a code sent to the email in WIPO Connect")
+        copy_ipi(m, party.party_id)
+        ms.record_consent(m)
+        audit.log(m.user, "wipo.open_account", m, f"{m.legal_name} opened their account from WIPO Connect party {party.party_id}", request, party_id=party.party_id)
+    cache.delete(_otp_key(party.party_id))
+    return m

@@ -570,3 +570,34 @@ def my_wipo_correction(request):
         return bad("Link your WIPO Connect record first.")
     r = _guard(lambda: ws.raise_correction(request.user, "PARTY", p, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
     return r if isinstance(r, Response) else Response(_correction(r), status=201)
+
+
+# ------------------------------------------------------------------ opening an account with an IPI number or WIPO ID (public)
+from rest_framework.permissions import AllowAny  # noqa: E402
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def open_account_start(request):
+    try:
+        return Response(ws.start_open_account(request.data.get("code") or "", request.META.get("REMOTE_ADDR", "")))
+    except ws.WipoError as e:
+        return bad(str(e), 409)
+    except OSError:
+        return bad("We could not send the email just now. Try again later, or contact ZAMCOPS.", 503)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def open_account_finish(request):
+    from apps.zamapi import serializers as S
+    from apps.accounts.authentication import issue_token, set_session_cookie
+
+    if not request.data.get("consent"):
+        return bad("You need to agree to the privacy notice to continue.")
+    try:
+        m = ws.finish_open_account(request.data.get("code") or "", request.data.get("otp") or "", request.data.get("password") or "", request)
+    except ws.WipoError as e:
+        return bad(str(e), 409)
+    token = issue_token(m.user)
+    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
