@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthFrame } from "@/components/AuthFrame";
 import { Alert, Field } from "@/components/ui";
-import { post, tokenStore } from "@/lib/api";
+import { post } from "@/lib/api";
 
 export default function StaffLogin() {
   const router = useRouter();
@@ -20,10 +20,10 @@ export default function StaffLogin() {
       if (!pending) {
         const r = await post<{ token?: string; pending_token?: string; requires_2fa?: boolean }>("/api/auth/login/", { username: email.trim().toLowerCase(), password });
         if (r.requires_2fa && r.pending_token) { setPending(r.pending_token); return; }
-        if (r.token) { tokenStore.set(r.token); router.replace("/staff"); }
+        if (r.token) router.replace("/staff");
       } else {
-        const r = await post<{ token: string }>("/api/auth/2fa/verify/", { pending_token: pending, code });
-        tokenStore.set(r.token); router.replace("/staff");
+        await post<{ token: string }>("/api/auth/2fa/verify/", { pending_token: pending, code });
+        router.replace("/staff");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");

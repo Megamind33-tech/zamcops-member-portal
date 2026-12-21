@@ -13,7 +13,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.authtoken.models import Token
+from apps.accounts.authentication import issue_token, set_session_cookie
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -114,8 +114,8 @@ def register(request):
     except IntegrityError:
         return bad("Those details match an existing member. Sign in, or contact ZAMCOPS.", 409)
     audit.log(user, "member.register", m, d["category"], request)
-    token, _ = Token.objects.get_or_create(user=user)
-    return Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201)
+    token = issue_token(user)
+    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201), token, user)
 
 
 # ------------------------------------------------------------------ me
@@ -196,8 +196,8 @@ def claim_account(request):
     m.user.save(update_fields=["password"])
     ms.record_consent(m)
     audit.log(m.user, "member.claim_account", m, "", request)
-    token, _ = Token.objects.get_or_create(user=m.user)
-    return Response({"token": token.key, "member": S.MemberSerializer(m).data})
+    token = issue_token(m.user)
+    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
 
 
 @api_view(["POST"])

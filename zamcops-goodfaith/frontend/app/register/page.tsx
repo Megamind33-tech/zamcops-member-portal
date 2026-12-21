@@ -32,8 +32,8 @@ function Form() {
     setErrs({});
     setGeneral("");
     try {
-      const r = await post<{ token: string }>("/register/", f);
-      await adopt(r.token);
+      await post<{ token: string }>("/register/", f);
+      await adopt();
       router.replace("/membership");
     } catch (err) {
       if (err instanceof ApiError) {

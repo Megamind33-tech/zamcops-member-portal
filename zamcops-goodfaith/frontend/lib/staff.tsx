@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, ApiError, post, tokenStore } from "./api";
+import { api, ApiError, post } from "./api";
 
 export type StaffMe = { name: string; email: string; roles: { code: string; label: string }[]; two_factor: boolean; areas: { applications: boolean; works: boolean; iswc: boolean; catalogues: boolean; imports: boolean; signatures: boolean; payments: boolean; royalties: boolean; audit: boolean } };
 type Ctx = { me: StaffMe | null; loading: boolean; denied: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
@@ -11,16 +11,15 @@ export function StaffProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const refresh = useCallback(async () => {
-    if (!tokenStore.get()) { setMe(null); setLoading(false); return; }
     try { setMe(await api<StaffMe>("/staff/me/")); setDenied(false); }
-    catch (e) { if (e instanceof ApiError && e.status === 403) setDenied(true); else if (e instanceof ApiError && e.status === 401) tokenStore.clear(); setMe(null); }
+    catch (e) { if (e instanceof ApiError && e.status === 403) setDenied(true); setMe(null); }
     finally { setLoading(false); }
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refresh(); }, [refresh]);
   const logout = useCallback(async () => {
     try { await post("/api/auth/logout/"); } catch { /* token may already be gone */ }
-    tokenStore.clear(); setMe(null); setDenied(false);
+    setMe(null); setDenied(false);
   }, []);
   const v = useMemo(() => ({ me, loading, denied, refresh, logout }), [me, loading, denied, refresh, logout]);
   return <C.Provider value={v}>{children}</C.Provider>;

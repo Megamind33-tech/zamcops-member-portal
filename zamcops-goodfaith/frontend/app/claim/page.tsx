@@ -16,8 +16,8 @@ function Form() {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const r = await post<{ token: string }>("/claim-account/", { email: f.email.trim().toLowerCase(), phone: f.phone, password: f.password, consent: f.consent });
-      await adopt(r.token);
+      await post<{ token: string }>("/claim-account/", { email: f.email.trim().toLowerCase(), phone: f.phone, password: f.password, consent: f.consent });
+      await adopt();
       router.replace("/membership");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not claim the account."); }
     finally { setBusy(false); }

@@ -1,5 +1,4 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8020";
-const TOKEN_KEY = "zamcops_token";
 
 export class ApiError extends Error {
   status: number;
@@ -11,11 +10,9 @@ export class ApiError extends Error {
   }
 }
 
-export const tokenStore = {
-  get: () => (typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY)),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-};
+/** The sign-in lives in an HttpOnly cookie the browser sends itself; script never sees the token. */
+const CREDS: RequestInit = { credentials: "include" };
+const CSRF = { "X-Requested-With": "zamcops" };
 
 async function toError(res: Response): Promise<ApiError> {
   let message = res.statusText || "Something went wrong.";
@@ -41,12 +38,12 @@ async function toError(res: Response): Promise<ApiError> {
 }
 
 /** Calls /api/zam/<path> (or any /api path when it starts with "/api"). */
-export async function api<T>(path: string, init: RequestInit = {}, token = tokenStore.get()): Promise<T> {
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Token ${token}`);
+  headers.set("X-Requested-With", CSRF["X-Requested-With"]);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const url = path.startsWith("/api") ? path : `/api/zam${path}`;
-  const res = await fetch(`${API_URL}${url}`, { ...init, headers });
+  const res = await fetch(`${API_URL}${url}`, { ...init, headers, credentials: "include" });
   if (!res.ok) throw await toError(res);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -56,11 +53,10 @@ export const post = <T,>(path: string, body?: unknown) =>
 export const patch = <T,>(path: string, body: unknown) => api<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 export const upload = <T,>(path: string, form: FormData) => api<T>(path, { method: "POST", body: form });
 
-/** Authenticated file download (PDF / CSV). The token never goes in a URL. */
+/** Authenticated file download (PDF / CSV). Cookie-authenticated; nothing secret goes in a URL. */
 /** Resolves to a note about anything the server could not include (used by the document pack). */
 export async function download(path: string, fallbackName: string): Promise<string> {
-  const token = tokenStore.get();
-  const res = await fetch(`${API_URL}/api/zam${path}`, { headers: token ? { Authorization: `Token ${token}` } : {} });
+  const res = await fetch(`${API_URL}/api/zam${path}`, CREDS);
   if (!res.ok) throw await toError(res);
   const blob = await res.blob();
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
@@ -74,12 +70,11 @@ export async function download(path: string, fallbackName: string): Promise<stri
   return missing ? decodeURIComponent(missing) : "";
 }
 
-/** Open a private staff file in a new tab. Fetched with the token; the token never appears in a URL. */
+/** Open a private staff file in a new tab. Fetched with the sign-in cookie; nothing secret appears in a URL. */
 export async function openFile(path: string): Promise<void> {
   const tab = window.open("", "_blank");
   try {
-    const token = tokenStore.get();
-    const res = await fetch(`${API_URL}/api/zam${path}`, { headers: token ? { Authorization: `Token ${token}` } : {} });
+    const res = await fetch(`${API_URL}/api/zam${path}`, CREDS);
     if (!res.ok) throw await toError(res);
     const url = URL.createObjectURL(await res.blob());
     if (tab) tab.location.href = url;

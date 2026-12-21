@@ -8,6 +8,7 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from .authentication import clear_session_cookie, issue_token, set_session_cookie
 from .models import User
 from .serializers import (
     ChangePasswordSerializer,
@@ -35,9 +36,9 @@ from .two_factor import (
 
 def _issue_token(user: User) -> Response:
     # Rotate auth token on every successful login so stolen tokens do not persist.
-    Token.objects.filter(user=user).delete()
-    token = Token.objects.create(user=user)
-    return Response({"token": token.key, "user": UserSerializer(user).data})
+    token = issue_token(user)
+    resp = Response({"token": token.key, "user": UserSerializer(user).data})
+    return set_session_cookie(resp, token, user)
 
 
 @api_view(["POST"])
@@ -99,14 +100,14 @@ def change_password(request):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     Token.objects.filter(user=request.user).delete()
-    return Response({"detail": "Password updated. Sign in again with your new password."})
+    return clear_session_cookie(Response({"detail": "Password updated. Sign in again with your new password."}))
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout(request):
     Token.objects.filter(user=request.user).delete()
-    return Response({"detail": "Logged out."})
+    return clear_session_cookie(Response({"detail": "Logged out."}))
 
 
 @api_view(["GET"])
