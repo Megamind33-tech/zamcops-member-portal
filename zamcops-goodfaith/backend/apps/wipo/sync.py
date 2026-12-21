@@ -24,11 +24,15 @@ DISTRIBUTIONS_SQL = (
     "SELECT d.id_distribution, d.code, d.name, s.code AS status, d.start_date, d.end_date, d.closed_date "
     "FROM distribution d JOIN distribution_status s ON s.id_distribution_status = d.fk_status WHERE s.code IN ({codes})"
 )
+# WIPO Connect's own distribution total (view_distribution_summary.sum_distribution) is the sum of
+# estimated_amount over DISTRIBUTABLE shares. sum_amount is the whole pool a share was cut from, and
+# NO_SOCIETY / INCOMPLETE / UNKNOWN shares are not paid out, so neither belongs on a statement.
 LINES_SQL = (
-    "SELECT was.fk_distribution, was.fk_name, was.fk_work, SUM(COALESCE(was.sum_amount, 0)) AS amount, "
+    "SELECT was.fk_distribution, was.fk_name, was.fk_work, SUM(COALESCE(was.estimated_amount, 0)) AS amount, "
     "GROUP_CONCAT(DISTINCT r.code) AS roles "
     "FROM work_allocation_share was LEFT JOIN role r ON r.id_role = was.fk_role "
     "WHERE was.fk_distribution IN ({ids}) AND was.fk_name IS NOT NULL "
+    "AND was.amount_type = 'DISTRIBUTABLE' "
     "GROUP BY was.fk_distribution, was.fk_name, was.fk_work"
 )
 ISWC_SQL = (
@@ -137,7 +141,7 @@ def sync_lines(src: Source, dists: list[WipoDistribution]) -> int:
             iswcs.setdefault(int(r["fk_work"]), _s(r["value"])[:15])
     titles = _titles(src, work_ids)
     existing = {(l.distribution_id, l.wipo_name_id, l.work_id): l for l in StatementLine.objects.filter(distribution__in=dists)}
-    new, changed, n = [], [], 0
+    new, changed, n, seen = [], [], 0, set()
     for r in rows:
         amt = Decimal(str(r["amount"] or 0)).quantize(Decimal("0.01"))
         if amt <= 0 or r["fk_work"] is None:
@@ -149,6 +153,7 @@ def sync_lines(src: Source, dists: list[WipoDistribution]) -> int:
         wid = int(r["fk_work"])
         vals = dict(work_title=titles.get(wid, "")[:255], iswc=iswcs.get(wid, ""), roles=_s(r["roles"])[:60], amount=amt)
         n += 1
+        seen.add((d.id, name_pk, wid))
         line = existing.get((d.id, name_pk, wid))
         if line is None:
             new.append(StatementLine(distribution=d, wipo_name_id=name_pk, work_id=wid, **vals))
@@ -156,6 +161,9 @@ def sync_lines(src: Source, dists: list[WipoDistribution]) -> int:
             for k, v in vals.items():
                 setattr(line, k, v)
             changed.append(line)
+    # Lines that WIPO Connect no longer pays are removed, unless a member already acted on them.
+    stale = [l.pk for k, l in existing.items() if k not in seen and l.state == StatementLine.State.OPEN and not l.claims.exists()]
+    StatementLine.objects.filter(pk__in=stale).delete()
     StatementLine.objects.bulk_create(new, batch_size=1000)
     StatementLine.objects.bulk_update(changed, ["work_title", "iswc", "roles", "amount"], batch_size=1000)
     return n
