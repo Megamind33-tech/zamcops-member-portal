@@ -9,6 +9,7 @@ import { day } from "@/components/WipoBrowse";
 
 export type Field = { code: string; label: string };
 export type Correction = {
+  written?: boolean; writable?: boolean;
   id: number; kind: "PARTY" | "WORK"; field: string; field_label: string; current_value: string; proposed_value: string; reason: string;
   status: string; status_label: string; raised_by: string; raised_at: string; closed_by: string; closed_at: string | null; close_note: string;
   party: { id: number; name: string; main_id: string } | null; work: { id: number; title: string; main_id: string; iswc: string } | null;
@@ -87,6 +88,7 @@ export function CorrectionForm({ kind, id, fields, onSaved }: { kind: "PARTY" | 
 
 export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows: Correction[]; canAct: boolean; onChanged: () => void; showTarget?: boolean }) {
   const [err, setErr] = useState("");
+  const apply = async (id: number) => { setErr(""); try { await post(`/staff/wipo/corrections/${id}/apply/`); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } };
   const act = async (id: number, a: "done" | "reject", note: string) => { setErr(""); try { await post(`/staff/wipo/corrections/${id}/${a}/`, { note }); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); throw e; } };
   if (!rows.length) return <p className="muted small">No corrections recorded.</p>;
   return (
@@ -104,8 +106,9 @@ export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows
               <td><b>{c.proposed_value}</b></td>
               <td>{c.reason || <span className="muted">—</span>}</td>
               <td>{day(c.raised_at)}<span className="sub">{c.raised_by}</span></td>
-              <td><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
+              <td><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
               {canAct && <td>{c.status === "OPEN" && <div className="stack" style={{ gap: 6 }}>
+                {c.writable && <button className="btn small" onClick={() => window.confirm(`Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c.id)}>Write into WIPO Connect</button>}
                 <ReasonButton label="Made in WIPO Connect" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c.id, "done", t)} />
                 <ReasonButton label="Not making it" prompt="Why is this correction not being made?" onSubmit={(t) => act(c.id, "reject", t)} /></div>}</td>}
             </tr>))}</tbody>

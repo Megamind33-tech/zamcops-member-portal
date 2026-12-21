@@ -204,5 +204,6 @@ STORAGES = {**globals().get("STORAGES", {
 WIPO_DB_URL = env("WIPO_DB_URL", default="")
 WIPO_SOCIETY_CODE = env("WIPO_SOCIETY_CODE", default="133")  # ZAMCOPS in WIPO Connect's cmo table
 WIPO_SOCIETY_IDS = [int(x) for x in env("WIPO_SOCIETY_IDS", default="").split(",") if x.strip()]
+WIPO_WRITE_ENABLED = env.bool("WIPO_WRITE_ENABLED", default=False)  # officer edits go straight into WIPO Connect
 WIPO_STATEMENT_STATUSES = env.list("WIPO_STATEMENT_STATUSES", default=["CLOSED"])
 WIPO_TITLE_SQL = env("WIPO_TITLE_SQL", default="SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, fk_type, id_title")

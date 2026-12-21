@@ -1,5 +1,6 @@
 """Copy names and closed-distribution statements from WIPO Connect, then suggest member matches by IPI number.
 Running it again is safe: rows are updated in place and what members answered (received / claimed) is kept."""
+import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -60,7 +61,9 @@ def _ipi(v) -> str:
     try:
         return clean_ipi(v)
     except Exception:
-        return ""
+        # keep a number whose check digit WIPO Connect got wrong: it is still how the member is known
+        d = re.sub(r"\D", "", v)
+        return d.zfill(11) if 9 <= len(d) <= 11 else ""
 
 
 def _date(v):
@@ -169,19 +172,64 @@ def sync_lines(src: Source, dists: list[WipoDistribution]) -> int:
     return n
 
 
+def _digits11(v: str) -> str:
+    import re
+    d = re.sub(r"\D", "", v or "")
+    return d.zfill(11) if 9 <= len(d) <= 11 else ""
+
+
 def suggest_matches() -> int:
-    """A WIPO Connect name whose IPI equals a member's ZAMCOPS-issued IPI is suggested to an officer. Nothing is linked until an officer confirms."""
-    by_ipi = defaultdict(list)
-    for m in Member.objects.exclude(ipi_number="").only("id", "ipi_number"):
-        by_ipi[m.ipi_number].append(m.id)
-    changed = []
-    for w in WipoName.objects.filter(match=WipoName.Match.NONE).exclude(ipi=""):
-        ids = by_ipi.get(w.ipi)
-        if ids and len(ids) == 1:
-            w.member_id, w.match = ids[0], WipoName.Match.SUGGESTED
-            changed.append(w)
-    WipoName.objects.bulk_update(changed, ["member", "match"], batch_size=1000)
-    return len(changed)
+    """Suggest which WIPO Connect party each portal member is, for an officer to confirm:
+    the same IPI name number (digits only, so a bad check digit on either side does not hide it), or else
+    the same full name and the same date of birth. A member matched to two parties, or a party to two members, is left alone."""
+    from .models import WipoParty
+
+    by_ipi = defaultdict(set)
+    by_key = defaultdict(set)
+    members = list(Member.objects.only("id", "ipi_number", "legal_name", "stage_name", "date_of_birth"))
+    for m in members:
+        d = _digits11(m.ipi_number)
+        if d:
+            by_ipi[d].add(m.id)
+        if m.date_of_birth:
+            for nm in (m.legal_name, m.stage_name):
+                k = " ".join(sorted(t for t in re.split(r"[^A-Z0-9]+", (nm or "").upper()) if t))
+                if k:
+                    by_key[(k, m.date_of_birth)].add(m.id)
+    taken = set(WipoName.objects.filter(match__in=[WipoName.Match.CONFIRMED, WipoName.Match.SUGGESTED]).values_list("party_id", flat=True))
+    dob = dict(WipoParty.objects.exclude(birth_date=None).values_list("party_id", "birth_date"))
+    found: dict[int, tuple[int, str]] = {}
+    hit_names: dict[int, list[int]] = defaultdict(list)
+    clash: set[int] = set()
+    for w in WipoName.objects.filter(match=WipoName.Match.NONE).only("name_id", "party_id", "ipi", "name", "first_name"):
+        if w.party_id in taken:
+            continue
+        hit, why = None, ""
+        d = _digits11(w.ipi)
+        if d and len(by_ipi.get(d, ())) == 1:
+            hit, why = next(iter(by_ipi[d])), "Same IPI name number"
+        elif w.party_id in dob:
+            k = " ".join(sorted(t for t in re.split(r"[^A-Z0-9]+", w.full_name.upper()) if t))
+            ids = by_key.get((k, dob[w.party_id]), ())
+            if len(ids) == 1:
+                hit, why = next(iter(ids)), "Same name and date of birth"
+        if hit:
+            prev = found.get(w.party_id)
+            if prev and prev[0] != hit:
+                clash.add(w.party_id)
+            found.setdefault(w.party_id, (hit, why))
+            hit_names[w.party_id].append(w.name_id)
+    per_member = defaultdict(set)
+    for pid, (mid, _) in found.items():
+        if pid not in clash:
+            per_member[mid].add(pid)
+    n = 0
+    for mid, pids in per_member.items():
+        if len(pids) != 1:
+            continue
+        pid = next(iter(pids))
+        n += WipoName.objects.filter(name_id__in=hit_names[pid], match=WipoName.Match.NONE).update(member_id=mid, match=WipoName.Match.SUGGESTED, match_note=found[pid][1])
+    return n
 
 
 # ------------------------------------------------------------------ members and their works
@@ -420,9 +468,10 @@ def run(src: Source, actor=None) -> SyncRun:
             dists = sync_distributions(src)
             run_.distributions = len(dists)
             run_.lines = sync_lines(src, dists)
-            run_.suggested = suggest_matches()
         with transaction.atomic():
             run_.members, run_.works = sync_members(src)
+        # after members: matching by date of birth needs their WIPO Connect details
+        run_.suggested = suggest_matches()
         run_.ok = True
     except Exception as e:
         run_.error = f"{e.__class__.__name__}: {e}"[:2000]

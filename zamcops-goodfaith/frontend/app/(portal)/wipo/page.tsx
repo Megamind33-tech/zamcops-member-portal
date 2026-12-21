@@ -1,0 +1,181 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { NeedsActive } from "@/components/NeedsActive";
+import { RecordHeader, Section, initialsOf } from "@/components/Record";
+import { Alert, Loading, LoadError } from "@/components/ui";
+import { post } from "@/lib/api";
+import { useApi } from "@/lib/hooks";
+
+type Name = { full_name: string; name_type: string; main_id: string; ipi: string };
+type Work = { id: number; main_id: string; title: string; other_titles: string[]; iswc: string; status: string; registration_date: string | null; roles: string[]; shares: Record<string, string> };
+type Corr = { id: number; field_label: string; current_value: string; proposed_value: string; status: string; status_label: string; raised_at: string; close_note: string; written?: boolean };
+type Rec = {
+  main_id: string; type: string; status: string; society: string; member_since: string | null; birth_date: string | null; death_date: string | null; birth_place: string; ipi_base: string;
+  names: Name[]; identifiers: { type: string; value: string }[]; contacts: { type: string; value: string }[]; addresses: { type: string; text: string }[];
+  affiliations: { society: string; start: string; end: string; share: string; territory: string }[]; synced_at: string;
+};
+type Data = { status: "none" | "pending" } | {
+  status: "linked"; record: Rec; earned: string; works: { total: number; page: number; pages: number; results: Work[] }; corrections: Corr[]; fields: { code: string; label: string }[];
+};
+
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+const money = (v: string) => `K${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const ROLE: Record<string, string> = { C: "Composer", A: "Author", CA: "Composer & author", E: "Publisher", AR: "Arranger", AD: "Adapter", SE: "Sub-publisher" };
+
+function Connect({ pending, onDone }: { pending: boolean; onDone: () => void }) {
+  const [code, setCode] = useState(""); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(""); const [msg, setMsg] = useState(pending ? "pending" : "");
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    try { const r = await post<{ status: string }>("/me/wipo/connect/", { code }); if (r.status === "linked") onDone(); else setMsg("pending"); }
+    catch (x) { setErr(x instanceof Error ? x.message : "Could not connect."); } finally { setBusy(false); }
+  };
+  return (
+    <div className="desk">
+      <section className="rec-hero">
+        <div className="rec-hero-id">
+          <span className="rec-av" aria-hidden="true">ID</span>
+          <div className="rec-hero-txt">
+            <div className="rec-eyebrow">WIPO Connect</div>
+            <h1>Connect your ZAMCOPS record</h1>
+            <p className="muted" style={{ margin: "6px 0 0", maxWidth: 640 }}>ZAMCOPS keeps your rights in WIPO Connect. Connect it to this account to see your names, numbers, every work you hold and what each past distribution paid you.</p>
+          </div>
+        </div>
+      </section>
+      {msg === "pending" ? (
+        <Section title="Waiting for ZAMCOPS">
+          <p style={{ padding: "12px 0" }}>We found a record for that code. Because the name or date of birth on it is not the same as on your account, a ZAMCOPS officer will check and confirm it. You will get a notification when it is done.</p>
+        </Section>
+      ) : (
+        <div className="rec-cols">
+          <Section title="Enter one of your codes" hint="Any one of them is enough">
+            <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
+              {err && <Alert kind="red">{err}</Alert>}
+              <label className="field"><span>Your code</span>
+                <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. 01382281056 or 133-10793-N" autoComplete="off" required /></label>
+              <button className="btn" disabled={busy || code.trim().length < 4}>{busy ? "Checking…" : "Connect my record"}</button>
+              <p className="small muted">When the name or date of birth on the record matches your account, it connects at once. Otherwise ZAMCOPS confirms it first.</p>
+            </form>
+          </Section>
+          <Section title="Where to find your code">
+            <dl className="kv-list">
+              <div><dt>IPI name number</dt><dd>11 digits, on your ZAMCOPS letter or IPI card, e.g. <span className="mono">01382281056</span></dd></div>
+              <div><dt>Name number</dt><dd>ZAMCOPS number ending in N, e.g. <span className="mono">133-10793-N</span></dd></div>
+              <div><dt>Rights owner ID</dt><dd>ZAMCOPS number ending in R, e.g. <span className="mono">133-10302-R</span></dd></div>
+              <div><dt>IPI base / WIPOCOS</dt><dd>e.g. <span className="mono">I-007865371-9</span> or <span className="mono">A09276</span></dd></div>
+            </dl>
+          </Section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Correct({ fields, onDone }: { fields: { code: string; label: string }[]; onDone: () => void }) {
+  const [field, setField] = useState(fields[0]?.code ?? ""); const [value, setValue] = useState(""); const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState(false);
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(""); setOk(false);
+    try { await post("/me/wipo/corrections/", { field, proposed_value: value, reason }); setValue(""); setReason(""); setOk(true); onDone(); }
+    catch (x) { setErr(x instanceof Error ? x.message : "Could not send."); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
+      {err && <Alert kind="red">{err}</Alert>}
+      {ok && <p className="toast-ok" role="status">Sent. ZAMCOPS will check it and update WIPO Connect.</p>}
+      <label className="field"><span>What is wrong</span><select className="input" value={field} onChange={(e) => setField(e.target.value)}>{fields.map((f) => <option key={f.code} value={f.code}>{f.label}</option>)}</select></label>
+      <label className="field"><span>What it should be</span><input className="input" value={value} onChange={(e) => setValue(e.target.value)} required /></label>
+      <label className="field"><span>Anything ZAMCOPS should know {field === "other" ? "(required)" : "(optional)"}</span><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. my NRC shows 12 March 1984" /></label>
+      <button className="btn" disabled={busy || !value.trim()}>{busy ? "Sending…" : "Send to ZAMCOPS"}</button>
+    </form>
+  );
+}
+
+function Body() {
+  const [q, setQ] = useState(""); const [page, setPage] = useState(1);
+  const { data, error, loading, reload } = useApi<Data>(`/me/wipo/?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <LoadError message={error || "Could not load your record."} retry={reload} />;
+  if (data.status !== "linked") return <Connect pending={data.status === "pending"} onDone={reload} />;
+  const r = data.record; const main = r.names[0];
+  return (
+    <div className="desk">
+      <RecordHeader
+        initials={initialsOf(main?.full_name || "")} tone={r.type === "Legal entity" ? "blue" : "copper"}
+        eyebrow={<>WIPO Connect · <span className="mono">{r.main_id}</span></>}
+        title={main?.full_name || "My record"}
+        chips={<><span className="dot ok">Connected</span><span className="dot">{r.type}</span>{r.status && <span className="dot">{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>}</>}
+        facts={[
+          { label: "IPI name number", value: main?.ipi, mono: true },
+          { label: "Name number", value: main?.main_id, mono: true },
+          { label: "Member since", value: r.member_since ? day(r.member_since) : "" },
+          { label: "Works", value: data.works.total.toLocaleString() },
+          { label: "Past distributions", value: money(data.earned) },
+        ]}
+        actions={<Link className="btn small ghost" href="/statements">Past statements</Link>}
+      />
+      <div className="rec-cols">
+        <div>
+          <Section title="My works" hint="Every work WIPO Connect holds with you on it" flush>
+            <div className="desk-tools" style={{ padding: 12, borderBottom: "1px solid var(--line)" }}>
+              <input className="input grow" type="search" placeholder="Search title, ISWC or work number" aria-label="Search my works" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+            </div>
+            <div className="desk-scroll"><table className="table">
+              <thead><tr><th>Title</th><th>ISWC</th><th>My role</th><th>My share</th></tr></thead>
+              <tbody>
+                {data.works.results.length === 0 && <tr><td colSpan={4} className="muted">No work matches.</td></tr>}
+                {data.works.results.map((w) => (
+                  <tr key={w.id}>
+                    <td><b>{w.title || "(untitled)"}</b><span className="sub mono">{w.main_id}</span></td>
+                    <td className="mono">{w.iswc || <span className="muted">—</span>}</td>
+                    <td>{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x} style={{ marginRight: 4 }}>{x}</span>)}</td>
+                    <td className="nowrap">{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+            {data.works.pages > 1 && (
+              <div className="row" style={{ justifyContent: "space-between", padding: 12 }}>
+                <span className="small muted">Page {data.works.page} of {data.works.pages}</span>
+                <span className="row" style={{ gap: 6 }}><button className="btn small ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn small ghost" disabled={page >= data.works.pages} onClick={() => setPage(page + 1)}>Next</button></span>
+              </div>
+            )}
+          </Section>
+          <Section title="My names" flush>
+            <div className="desk-scroll"><table className="table"><thead><tr><th>Name</th><th>Type</th><th>Name number</th><th>IPI name number</th></tr></thead>
+              <tbody>{r.names.map((n) => <tr key={n.main_id}><td><b>{n.full_name}</b></td><td><span className="chip">{n.name_type || "—"}</span></td><td className="mono">{n.main_id}</td><td className="mono">{n.ipi || "—"}</td></tr>)}</tbody></table></div>
+          </Section>
+        </div>
+        <div>
+          <Section title="My details" hint="As ZAMCOPS holds them in WIPO Connect">
+            <dl className="kv-list">
+              <div><dt>Date of birth</dt><dd>{day(r.birth_date)}</dd></div>
+              <div><dt>Place of birth</dt><dd>{r.birth_place || "—"}</dd></div>
+              {r.contacts.map((c, i) => <div key={i}><dt>{c.type}</dt><dd>{c.value}</dd></div>)}
+              {r.addresses.map((a, i) => <div key={`a${i}`}><dt>Address</dt><dd>{a.text}</dd></div>)}
+              <div><dt>IPI base</dt><dd className="mono">{r.ipi_base || "—"}</dd></div>
+              {r.identifiers.filter((x) => x.type !== "IPBN").map((x, i) => <div key={`i${i}`}><dt>{x.type}</dt><dd className="mono">{x.value}</dd></div>)}
+            </dl>
+          </Section>
+          <Section title="Something wrong?" hint="Tell ZAMCOPS; an officer checks it and updates WIPO Connect">
+            <Correct fields={data.fields.filter((f) => !["affiliation"].includes(f.code))} onDone={reload} />
+          </Section>
+          {data.corrections.length > 0 && (
+            <Section title="What I asked to change">
+              <dl className="kv-list">{data.corrections.map((c) => (
+                <div key={c.id}><dt>{c.field_label}<span className="sub">{day(c.raised_at)}</span></dt>
+                  <dd><b>{c.proposed_value}</b><span className="sub">{c.status === "OPEN" ? <span className="dot warn">Waiting for ZAMCOPS</span> : c.status === "DONE" ? <span className="dot ok">Updated in WIPO Connect</span> : <span className="dot bad">Not changed{c.close_note ? `: ${c.close_note}` : ""}</span>}</span></dd></div>))}
+              </dl>
+            </Section>
+          )}
+          <p className="small muted">Last copied from WIPO Connect {day(r.synced_at)}.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function WipoRecordPage() {
+  return <NeedsActive><Body /></NeedsActive>;
+}

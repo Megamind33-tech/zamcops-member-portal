@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
-import { KV } from "@/components/StaffUi";
+import { useState, type ReactNode } from "react";
+import { EditRow, RecordHeader, Section, initialsOf, type Editable } from "@/components/Record";
 import { LoadError } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
@@ -17,12 +17,11 @@ type Owner = {
   affiliations: { society: string; start: string; end: string; signature: string; share: string; territory: string }[];
   works: number; member: { id: number; name: string; number: string | null } | null; synced_at: string;
   history: { id: number; code: string; name: string; status: string; closed_date: string | null; lines: number; works: number; total: string }[]; history_total: string;
-  statement_name_id: number | null; corrections: Correction[]; fields: Field[];
+  statement_name_id: number | null; corrections: Correction[]; fields: Field[]; write_enabled: boolean; editable: Editable[];
 };
 type WorkRow = { id: number; work_id: number; main_id: string; title: string; other_titles: string[]; iswc: string; status: string; registration_date: string | null;
   holders: { holder: string; name_number: string; role: string; is_publisher: boolean; member_id: number | null }[]; open_corrections: number };
 
-const contactKind = (t: string) => { const u = t.toUpperCase(); return u.includes("MAIL") ? "Email" : u.includes("WEB") ? "Website" : u.includes("FAX") ? "Fax" : u.includes("CELL") ? "Mobile" : "Phone"; };
 
 function Works({ owner }: { owner: Owner }) {
   const router = useRouter();
@@ -69,73 +68,85 @@ export default function RightsOwner() {
   const { id } = useParams<{ id: string }>();
   const { me } = useStaff();
   const can = !!me?.areas.wipo_names;
+  const [note, setNote] = useState("");
   const [tab, setTab] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab")) || "main"); const [stmt, setStmt] = useState<number | undefined | null>(null);
   const { data: o, error, loading, reload } = useApi<Owner>(`/staff/wipo/members/${id}/`);
   if (loading && !o) return <p className="st-empty">One moment…</p>;
   if (error || !o) return <LoadError message={error ?? "Could not load this record."} retry={reload} />;
   const open = o.corrections.filter((c) => c.status === "OPEN").length;
   const person = o.type_code !== "L";
+  const saved = (msg: string) => { setNote(msg); reload(); };
+  const ed = (code: string) => o.editable.find((f) => f.code === code);
+  const row = (code: string, extra?: { mono?: boolean; display?: ReactNode }) => {
+    const f = ed(code);
+    return f ? <EditRow key={code} f={f} kind="PARTY" id={o.id} canEdit={can} onSaved={saved} {...extra} /> : null;
+  };
+  const main = o.names[0];
   return (
     <div className="desk">
-      <div className="desk-head">
-        <div>
-          <div className="small muted"><Link href="/staff/rights-owners">← Rights owners</Link></div>
-          <h1>{o.name} <span className="muted mono" style={{ fontSize: "0.6em" }}>({o.main_id || o.party_id})</span></h1>
-          <div className="sub row" style={{ gap: 6, flexWrap: "wrap" }}>
-            <span className="chip">{person ? "Natural person" : "Legal entity"}</span>{o.status && <span className="chip ok">{o.status}</span>}
-            {o.death_date && <span className="chip">Deceased {day(o.death_date)}</span>}{open > 0 && <span className="chip warn">{open} correction(s) open</span>}
-            {o.member ? <span className="chip ok">Portal: {o.member.name}{o.member.number ? ` · ${o.member.number}` : ""}</span> : <span className="chip">Not linked to a portal member</span>}
-          </div>
-        </div>
-        {o.member && <Link className="btn small ghost" href={`/staff/applications/${o.member.id}`}>Open portal member</Link>}
-      </div>
+      <RecordHeader
+        initials={initialsOf(o.name)} tone={person ? "copper" : "blue"}
+        eyebrow={<><Link href="/staff/rights-owners">Rights owners</Link><span aria-hidden="true">/</span><span className="mono">{o.main_id || o.party_id}</span></>}
+        title={o.name}
+        chips={<>
+          <span className="dot">{person ? "Natural person" : "Legal entity"}</span>
+          {o.status && <span className={`dot ${o.status === "VALID" ? "ok" : o.status === "CONFLICT" ? "bad" : ""}`}>{o.status.charAt(0) + o.status.slice(1).toLowerCase()}</span>}
+          {o.death_date && <span className="dot">Deceased {day(o.death_date)}</span>}
+          {open > 0 && <span className="dot warn">{open} correction{open === 1 ? "" : "s"} open</span>}
+          {o.member ? <span className="dot ok">In portal · {o.member.name}</span> : <span className="dot">Not linked to a portal account</span>}
+        </>}
+        facts={[
+          { label: "IPI name number", value: main?.ipi, mono: true },
+          { label: "Name number", value: main?.main_id, mono: true },
+          { label: "Member since", value: o.affiliation_start ? day(o.affiliation_start) : "" },
+          { label: "Works", value: o.works.toLocaleString() },
+          { label: "Earned (closed)", value: money(o.history_total) },
+        ]}
+        actions={o.member ? <Link className="btn small ghost" href={`/staff/applications/${o.member.id}`}>Open portal account</Link> : undefined}
+      />
+      {note && <p className="toast-ok" role="status">{note}</p>}
       <DeskTabs value={tab} onChange={setTab} items={[["main", "Main"], ["affiliations", `Affiliations (${o.affiliations.length})`], ["works", `Works (${o.works.toLocaleString()})`],
         ["history", `Distribution history (${o.history.length})`], ["corrections", `Corrections${open ? ` (${open})` : ""}`]]} />
 
       {tab === "main" && (
-        <>
-          <section className="desk-panel">
-            <h2>General information</h2>
-            <div className="desk-grid">
-              <KV k="Main ID"><span className="mono">{o.main_id}</span></KV>
-              <KV k="Type">{person ? "Natural person" : "Legal entity"}</KV>
-              {person && <KV k="Gender">{o.sex === "M" ? "Male" : o.sex === "F" ? "Female" : o.sex}</KV>}
-              <KV k={person ? "Date of birth" : "Founded"}>{o.birth_date ? day(o.birth_date) : ""}</KV>
-              {person && <KV k="Date of death">{o.death_date ? day(o.death_date) : ""}</KV>}
-              <KV k="Place of birth">{o.birth_place}</KV>
-              <KV k="Society">{o.society}</KV>
-              <KV k="Member since">{day(o.affiliation_start)}</KV>
-              <KV k="IPI base number"><span className="mono">{o.ipi_base}</span></KV>
-              <KV k="WIPO Connect status">{o.status}</KV>
-            </div>
-          </section>
-          <section className="desk-panel">
-            <h2>Names</h2>
-            <div className="desk-scroll">
-              <table className="table"><thead><tr><th>IPI name</th><th>IPI first name</th><th>Type</th><th>Name number</th><th>IPI name number</th><th>Portal</th></tr></thead>
+        <div className="rec-cols">
+          <div>
+            <Section title="Identity" hint={can ? (o.write_enabled ? "Press Edit on a line to change it in WIPO Connect." : "Press Edit to record a correction. Writing into WIPO Connect is switched off on this server.") : undefined}>
+              {row("name")}
+              {row("first_name")}
+              {person && row("sex", { display: o.sex === "M" ? "Male" : o.sex === "F" ? "Female" : o.sex || undefined })}
+              {row("birth_date", { display: o.birth_date ? day(o.birth_date) : undefined })}
+              {person && row("death_date", { display: o.death_date ? day(o.death_date) : undefined })}
+              {row("birth_place")}
+              {row("ipi", { mono: true })}
+            </Section>
+            <Section title="Names" hint="Every name WIPO Connect holds for this rights owner" flush>
+              <div className="desk-scroll"><table className="table"><thead><tr><th>Name</th><th>Type</th><th>Name number</th><th>IPI name number</th><th>Portal</th></tr></thead>
                 <tbody>{o.names.map((n) => (
-                  <tr key={n.id}><td><b>{n.name}</b></td><td>{n.first_name}</td><td><span className="chip">{n.name_type || "—"}</span> <span className="muted small">{NAME_TYPE[n.name_type] ?? ""}</span></td>
-                    <td className="mono">{n.main_id}</td><td className="mono">{n.ipi || <span className="muted">—</span>}</td><td>{n.match === "CONFIRMED" ? <span className="chip ok">Linked</span> : <span className="muted small">{n.match_label}</span>}</td></tr>))}</tbody>
-              </table>
-            </div>
-          </section>
-          <section className="desk-panel">
-            <h2>Contact</h2>
-            {o.addresses.length === 0 && o.contacts.length === 0 ? <p className="muted small">WIPO Connect has no address or contact for this rights owner.</p> : (
-              <div className="desk-scroll"><table className="table"><thead><tr><th>Kind</th><th>Type in WIPO Connect</th><th>Value</th></tr></thead>
-                <tbody>
-                  {o.addresses.map((a, i) => <tr key={`a${i}`}><td>Address</td><td>{a.type || "—"}</td><td>{a.text}</td></tr>)}
-                  {o.contacts.map((c, i) => <tr key={`c${i}`}><td>{contactKind(c.type)}</td><td>{c.type || "—"}</td><td>{c.value}{c.name ? <span className="sub">{c.name}</span> : null}</td></tr>)}
-                </tbody></table></div>
-            )}
-          </section>
-          <section className="desk-panel">
-            <h2>Identifiers</h2>
-            {o.identifiers.length === 0 ? <p className="muted small">None.</p> : <div className="desk-grid">{o.identifiers.map((x, i) => <KV key={i} k={x.type}><span className="mono">{x.value}</span></KV>)}</div>}
-          </section>
-          {can && <CorrectionForm kind="PARTY" id={o.id} fields={o.fields} onSaved={() => { reload(); setTab("corrections"); }} />}
-          <p className="small muted">Copied from WIPO Connect {day(o.synced_at)}. Anything wrong: record a correction; WIPO Connect itself is not changed from here.</p>
-        </>
+                  <tr key={n.id}><td><b>{[n.first_name, n.name].filter(Boolean).join(" ")}</b></td><td><span className="chip">{n.name_type || "—"}</span> <span className="muted small">{NAME_TYPE[n.name_type] ?? ""}</span></td>
+                    <td className="mono">{n.main_id}</td><td className="mono">{n.ipi || <span className="muted">—</span>}</td><td>{n.match === "CONFIRMED" ? <span className="dot ok">Linked</span> : <span className="muted small">{n.match_label}</span>}</td></tr>))}</tbody>
+              </table></div>
+            </Section>
+          </div>
+          <div>
+            <Section title="Contact">
+              {row("phone", { mono: true })}
+              {row("email")}
+              {row("address")}
+            </Section>
+            <Section title="Membership">
+              <dl className="kv-list">
+                <div><dt>Society</dt><dd>{o.society || "—"}</dd></div>
+                <div><dt>Member since</dt><dd>{day(o.affiliation_start)}</dd></div>
+                <div><dt>IPI base number</dt><dd className="mono">{o.ipi_base || "—"}</dd></div>
+                <div><dt>WIPO Connect status</dt><dd>{o.status || "—"}</dd></div>
+                {o.identifiers.filter((x) => x.type !== "IPBN").map((x, i) => <div key={i}><dt>{x.type}</dt><dd className="mono">{x.value}</dd></div>)}
+              </dl>
+            </Section>
+            {can && <Section title="Something else is wrong?" hint="Shares, affiliations or anything not listed above"><div style={{ padding: "10px 0" }}><CorrectionForm kind="PARTY" id={o.id} fields={o.fields} onSaved={() => { reload(); setTab("corrections"); }} /></div></Section>}
+            <p className="small muted">Last copied from WIPO Connect {day(o.synced_at)}.</p>
+          </div>
+        </div>
       )}
 
       {tab === "affiliations" && (

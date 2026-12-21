@@ -307,6 +307,21 @@ def staff_wipo_members(request):
                                 "open_corrections": WipoCorrection.objects.filter(status=WipoCorrection.Status.OPEN).count()}})
 
 
+def _can_write(kind: str, field: str) -> bool:
+    from apps.wipo import writer
+    return writer.enabled() and field in writer.writable(kind)
+
+
+def _edit_meta(kind: str, obj) -> dict:
+    """What the edit forms need: every field with its current value and whether saving writes into WIPO Connect."""
+    from apps.wipo import writer
+    from apps.wipo.services import PARTY_FIELDS, WORK_FIELDS, current_value
+
+    fields = PARTY_FIELDS if kind == "PARTY" else WORK_FIELDS
+    return {"write_enabled": writer.enabled(),
+            "editable": [{"code": k, "label": v, "current": current_value(kind, obj, k), "direct": _can_write(kind, k)} for k, v in fields.items() if k != "other"]}
+
+
 def _correction(c):
     from apps.wipo.services import PARTY_FIELDS, WORK_FIELDS
 
@@ -314,6 +329,7 @@ def _correction(c):
     who = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
     return {"id": c.id, "kind": c.kind, "field": c.field, "field_label": fields.get(c.field, c.field), "current_value": c.current_value,
             "proposed_value": c.proposed_value, "reason": c.reason, "status": c.status, "status_label": c.get_status_display(),
+            "written": c.written, "writable": c.status == "OPEN" and _can_write(c.kind, c.field),
             "raised_by": who(c.raised_by), "raised_at": c.raised_at, "closed_by": who(c.closed_by), "closed_at": c.closed_at, "close_note": c.close_note,
             "party": {"id": c.party.id, "name": c.party.sort_name, "main_id": c.party.main_id} if c.party_id else None,
             "work": {"id": c.work.id, "title": c.work.title, "main_id": c.work.main_id, "iswc": c.work.iswc} if c.work_id else None}
@@ -342,7 +358,7 @@ def staff_wipo_member(request, pk):
         "history": history, "history_total": _k(sum((StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0, 0))),
         "statement_name_id": names[0].id if names else None,
         "corrections": [_correction(c) for c in p.corrections.select_related("raised_by", "closed_by", "party", "work")],
-        "fields": [{"code": k, "label": v} for k, v in PARTY_FIELDS.items()],
+        "fields": [{"code": k, "label": v} for k, v in PARTY_FIELDS.items()], **_edit_meta("PARTY", p),
     })
 
 
@@ -430,7 +446,7 @@ def staff_wipo_work(request, pk):
                      "history": [{"code": h["distribution__code"], "name": h["distribution__name"] or h["distribution__code"], "closed_date": h["distribution__closed_date"],
                                   "lines": h["n"], "total": _k(h["t"] or 0)} for h in stmt],
                      "corrections": [_correction(c) for c in w.corrections.select_related("raised_by", "closed_by", "party", "work")],
-                     "fields": [{"code": k, "label": v} for k, v in WORK_FIELDS.items()]})
+                     "fields": [{"code": k, "label": v} for k, v in WORK_FIELDS.items()], **_edit_meta("WORK", w)})
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
@@ -461,7 +477,95 @@ def staff_wipo_correction_action(request, pk, action):
     from apps.wipo.models import WipoCorrection
 
     c = get_object_or_404(WipoCorrection, pk=pk)
+    if action == "apply":
+        r = _guard(lambda: ws.apply_correction(c, request.user, request))
+        return r if isinstance(r, Response) else Response(_correction(r))
     if action not in ("done", "reject"):
         return bad("Unknown action.", 404)
     r = _guard(lambda: ws.close_correction(c, request.user, action == "done", request.data.get("note", ""), request))
     return r if isinstance(r, Response) else Response(_correction(r))
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+def staff_wipo_edit(request):
+    """Change one field of a rights owner or a work: written into WIPO Connect when the server allows it, else queued as a correction."""
+    from apps.wipo.models import WipoParty, WipoWork
+
+    if request.method != "POST":
+        return bad("Use POST.", 405)
+    kind = request.data.get("kind")
+    model = WipoParty if kind == "PARTY" else WipoWork if kind == "WORK" else None
+    if model is None:
+        return bad("Say whether this changes a rights owner or a work.")
+    obj = get_object_or_404(model, pk=request.data.get("id"))
+    r = _guard(lambda: ws.edit_field(request.user, kind, obj, request.data.get("field", ""), request.data.get("value", ""), request.data.get("reason", ""), request))
+    return r if isinstance(r, Response) else Response(_correction(r), status=201)
+
+
+# ------------------------------------------------------------------ member: their own WIPO Connect record
+def _my_party(m):
+    from apps.wipo.models import WipoParty
+
+    n = WipoName.objects.filter(member=m, match=WipoName.Match.CONFIRMED).first()
+    return WipoParty.objects.filter(party_id=n.party_id).first() if n else None
+
+
+@api_view(["GET"])
+@permission_classes([IsActiveMember])
+def my_wipo(request):
+    """The member's own record in WIPO Connect, once linked; otherwise whether a link is waiting for ZAMCOPS."""
+    from apps.wipo.models import WipoShare, WipoWork
+
+    m = _member(request)
+    p = _my_party(m)
+    if not p:
+        pending = WipoName.objects.filter(member=m, match=WipoName.Match.SUGGESTED).exists()
+        return Response({"status": "pending" if pending else "none"})
+    names = list(WipoName.objects.filter(party_id=p.party_id).order_by("id"))
+    q = (request.query_params.get("q") or "").strip()
+    wids = WipoShare.objects.filter(party_id=p.party_id).values("work")
+    works = WipoWork.objects.filter(id__in=wids)
+    if q:
+        works = works.filter(Q(title__icontains=q) | Q(main_id__icontains=q) | Q(iswc__icontains=q) | Q(search_text__contains=q.upper()))
+    my_roles = {}
+    for s_ in WipoShare.objects.filter(party_id=p.party_id).values("work_id", "role", "right_type", "share"):
+        r = my_roles.setdefault(s_["work_id"], {"roles": set(), "shares": {}})
+        if s_["role"]:
+            r["roles"].add(s_["role"])
+        if s_["right_type"] and s_["share"] is not None:
+            r["shares"][s_["right_type"]] = f"{s_['share']:.2f}"
+    page = max(1, int(request.query_params.get("page") or 1))
+    total = works.count()
+    rows = [{"id": w.id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc, "status": w.status,
+             "registration_date": w.registration_date, "roles": sorted(my_roles.get(w.id, {}).get("roles", [])), "shares": my_roles.get(w.id, {}).get("shares", {})}
+            for w in works.order_by("title")[(page - 1) * 25: page * 25]]
+    earned = StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0
+    mine = p.corrections.filter(raised_by=request.user).select_related("raised_by", "closed_by", "party", "work")
+    return Response({"status": "linked", "record": {
+        "main_id": p.main_id, "type": "Legal entity" if p.party_type == "L" else "Natural person", "status": p.status, "society": p.society,
+        "member_since": p.affiliation_start, "birth_date": p.birth_date, "death_date": p.death_date, "birth_place": p.birth_place, "ipi_base": p.ipi_base,
+        "names": [{"full_name": n.full_name, "name_type": n.name_type, "main_id": n.main_id, "ipi": n.ipi} for n in names],
+        "identifiers": p.identifiers, "contacts": p.contacts, "addresses": p.addresses, "affiliations": p.affiliations, "synced_at": p.synced_at},
+        "earned": _k(earned), "works": {"total": total, "page": page, "pages": max(1, (total + 24) // 25), "results": rows},
+        "corrections": [_correction(c) for c in mine],
+        "fields": [{"code": k, "label": v} for k, v in ws.PARTY_FIELDS.items()]})
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+def my_wipo_connect(request):
+    m = _member(request)
+    r = _guard(lambda: ws.connect_with_code(m, request.data.get("code", ""), request))
+    return r if isinstance(r, Response) else Response(r)
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+def my_wipo_correction(request):
+    """A member asks ZAMCOPS to correct their own record. An officer reviews it and writes it into WIPO Connect."""
+    m = _member(request)
+    p = _my_party(m)
+    if not p:
+        return bad("Link your WIPO Connect record first.")
+    r = _guard(lambda: ws.raise_correction(request.user, "PARTY", p, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
+    return r if isinstance(r, Response) else Response(_correction(r), status=201)
