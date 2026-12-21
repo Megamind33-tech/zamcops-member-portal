@@ -454,7 +454,7 @@ textarea.input { min-height: 96px; }
 .pf-stats { display: flex; align-items: flex-end; gap: 22px; }
 .pf-stats span { display: block; font-size: var(--t-1); color: #cfe3d8; }
 .pf-stats b { font-size: var(--t-5); font-weight: 700; color: #fff; }
-.pf-round { margin-left: auto; width: 50px; height: 50px; border-radius: 50%; background: #2fa66a; color: #fff; display: grid; place-items: center; font-size: 26px; text-decoration: none; line-height: 1; }
+.pf-round { margin-left: auto; flex: none; font-weight: 300; width: 50px; height: 50px; border-radius: 50%; background: #2fa66a; color: #fff; display: grid; place-items: center; font-size: 26px; text-decoration: none; line-height: 1; }
 .pf-line { margin: 12px 0 0; color: #a9c8b6; font-size: var(--t-2); }
 .pf-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 24px; }
 .pf-btn { display: grid; place-items: center; min-height: 42px; border-radius: 10px; background: #14291f; color: #e6f2ea; text-decoration: none; font-weight: 600; font-size: var(--t-2); text-align: center; padding: 0 10px; }
@@ -492,3 +492,21 @@ textarea.input { min-height: 96px; }
 .pf-amt.neg, .pf-bad { color: #f0968c; }
 .pf-buy.mute { background: #14291f; color: #e6f2ea; }
 .pf-item small + small { margin-top: 2px; }
+
+/* ---------- phone: one calm surface, no cards inside cards ---------- */
+@media (max-width: 860px) {
+  .tabbar { background: color-mix(in srgb, var(--night) 90%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid #ffffff14; }
+  .tab { position: relative; }
+  .tab[aria-current="page"], .tab[aria-current="page"] svg { color: #7fe0ab; }
+  .tab[aria-current="page"]::before { content: ""; position: absolute; top: 0; width: 24px; height: 2px; border-radius: 2px; background: #5cc98f; }
+  .main:has(.phones) { padding-top: 0; }
+  .main:has(.phones) > .page-head { display: none; }
+  .phones { padding: 0; margin: 0 -16px; gap: 0; background: none; border-radius: 0; }
+  .phone { max-width: none; border-radius: 0; padding: 0 16px 32px; }
+  .st-top { display: none; }
+  .phone .st-card { margin: 22px 0 20px; padding: 24px 22px 24px; border-radius: 26px; }
+  .phone .st-card .fig { font-size: 46px; margin: 18px 0 10px; }
+  .pf-hero { min-height: 250px; margin: 0 -16px; }
+  .pf-round { font-size: 30px; }
+  .pf-text { padding: 0 16px 8px; }
+}
