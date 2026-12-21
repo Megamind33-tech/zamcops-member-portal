@@ -148,6 +148,8 @@ urlpatterns = [
     path("staff/members/export.csv", mb.members_export),
     path("staff/wipo/", wp.staff_wipo),
     path("staff/wipo/names/", wp.staff_wipo_names),
+    path("staff/wipo/names/<int:pk>/statement/", wp.staff_wipo_statement),
+    path("staff/wipo/distributions/<int:pk>/", wp.staff_wipo_distribution),
     path("staff/wipo/names/<int:pk>/<str:action>/", wp.staff_wipo_name_action),
     path("staff/wipo/claims/", wp.staff_wipo_claims),
     path("staff/wipo/claims/<int:pk>/<str:action>/", wp.staff_wipo_claim_action),

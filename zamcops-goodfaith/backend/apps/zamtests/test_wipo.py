@@ -167,3 +167,23 @@ class MembersRegisterTests(TestCase):
         self.assertIn("Chanda Composer", r.content.decode())
         self.assertNotIn("Copper Music", r.content.decode())
         self.assertEqual(cl(self.a.user).get(f"{S}/members/").status_code, 403)
+
+
+class BrowseTests(TestCase):
+    def setUp(self):
+        self.fo = officer("FINANCE_OFFICER", email="fin@example.zm")
+        sync.run(fake_wipo())
+
+    def test_distribution_holders_and_statement(self):
+        from apps.wipo.models import WipoDistribution
+
+        c = cl(self.fo)
+        d = WipoDistribution.objects.get(code="133-8-D")
+        r = c.get(f"{S}/wipo/distributions/{d.id}/").data
+        self.assertEqual((r["distribution"]["total"], r["distribution"]["holders"], r["total"]), ("165.75", 3, 3))
+        self.assertEqual(r["results"][0]["full_name"], "Chanda Composer")  # largest first
+        self.assertEqual(c.get(f"{S}/wipo/distributions/{d.id}/", {"q": "Banda"}).data["total"], 1)
+        st = c.get(f"{S}/wipo/names/{r['results'][0]['name_id']}/statement/").data
+        self.assertEqual([g["code"] for g in st["distributions"]], ["133-9-D", "133-8-D"])
+        self.assertEqual(len(c.get(f"{S}/wipo/names/{r['results'][0]['name_id']}/statement/", {"distribution": d.id}).data["distributions"]), 1)
+        self.assertEqual(c.get(f"{S}/wipo/names/", {"match": "ALL", "q": "Copper"}).data["total"], 1)
