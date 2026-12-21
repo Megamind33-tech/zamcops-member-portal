@@ -141,3 +141,29 @@ class WipoTests(TestCase):
         self.assertEqual((d["names"], d["lines"], d["last_run"]["ok"]), (4, 5, True))
         self.assertEqual(cl(self.fo).post(f"{S}/wipo/").status_code, 503)
         self.assertEqual(cl(self.m.user).get(f"{S}/wipo/").status_code, 403)
+
+
+class MembersRegisterTests(TestCase):
+    def setUp(self):
+        self.a = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Chanda Composer"))
+        Member.objects.filter(pk=self.a.pk).update(ipi_number=IPI_A)
+        self.b = activate(make_member("PUBLISHER", Member.Status.DRAFT, legal_name="Copper Music Ltd"))
+        self.mo = officer("MEMBERSHIP_OFFICER")
+        sync.run(fake_wipo())
+
+    def test_list_filters_export_and_detail(self):
+        c = cl(self.mo)
+        d = c.get(f"{S}/members/").data
+        self.assertEqual([r["name"] for r in d["results"]], ["Chanda Composer"])  # membership officers see writers, not publishers
+        self.assertEqual(d["counts"]["ACTIVE"], 1)
+        self.assertEqual(c.get(f"{S}/members/", {"ipi": "no"}).data["total"], 0)
+        self.assertEqual(c.get(f"{S}/members/", {"q": IPI_A}).data["total"], 1)
+        w = WipoName.objects.get(name_id=100)
+        c.post(f"{S}/wipo/names/{w.id}/confirm/", {}, format="json")
+        self.assertTrue(c.get(f"{S}/members/", {"wipo": "yes"}).data["results"][0]["wipo_linked"])
+        det = c.get(f"{S}/applications/{self.a.id}/").data["wipo"]
+        self.assertEqual((det["linked"], det["lines"], det["total"]), (True, 3, "425.75"))
+        r = c.get(f"{S}/members/export.csv")
+        self.assertIn("Chanda Composer", r.content.decode())
+        self.assertNotIn("Copper Music", r.content.decode())
+        self.assertEqual(cl(self.a.user).get(f"{S}/members/").status_code, 403)

@@ -1,0 +1,69 @@
+"""The members register for staff: every registered member in one searchable list, with their IPI, works and WIPO Connect link."""
+import csv
+
+from django.db.models import Count, Exists, OuterRef, Q
+from django.http import HttpResponse
+from rest_framework.response import Response
+
+from apps.memberships.models import Member
+from apps.wipo.models import WipoName
+from apps.zcore import audit
+
+from .staff import MEMBERSHIP, PUBLISHER, _member_scope, _page, staff_only
+
+REGISTERED = ["ACTIVE", "SUSPENDED", "LAPSED", "DECEASED"]
+
+
+def _qs(request):
+    linked = WipoName.objects.filter(member=OuterRef("pk"), match=WipoName.Match.CONFIRMED)
+    qs = (Member.objects.filter(_member_scope(request.user))
+          .annotate(works=Count("submitted_works", distinct=True), wipo=Exists(linked)))
+    p = request.query_params
+    st = p.get("status", "ACTIVE")
+    qs = qs.filter(status__in=REGISTERED) if st == "REGISTERED" else qs if st == "ALL" else qs.filter(status=st)
+    if c := p.get("category"):
+        qs = qs.filter(category=c)
+    if p.get("ipi") == "yes":
+        qs = qs.exclude(ipi_number="")
+    elif p.get("ipi") == "no":
+        qs = qs.filter(ipi_number="")
+    if p.get("wipo") == "yes":
+        qs = qs.filter(wipo=True)
+    elif p.get("wipo") == "no":
+        qs = qs.filter(wipo=False)
+    if q := p.get("q", "").strip():
+        qs = qs.filter(Q(legal_name__icontains=q) | Q(stage_name__icontains=q) | Q(member_number__icontains=q) | Q(ipi_number=q.replace(" ", "").replace("-", ""))
+                       | Q(email__icontains=q) | Q(phone__icontains=q) | Q(national_id_number__iexact=q))
+    return qs.order_by("legal_name", "id")
+
+
+def _row(m):
+    return {"id": m.id, "name": m.legal_name, "stage_name": m.stage_name, "member_number": m.member_number, "category": m.category, "category_label": m.get_category_display(),
+            "status": m.status, "status_label": m.get_status_display(), "ipi_number": m.ipi_number, "phone": m.phone, "email": m.email,
+            "registered_on": m.registered_on, "expires_on": m.expires_on, "works": m.works, "wipo_linked": m.wipo}
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def members(request):
+    scope = Member.objects.filter(_member_scope(request.user))
+    counts = dict(scope.values_list("status").annotate(n=Count("id")))
+    r = _page(request, _qs(request), _row)
+    r.data["counts"] = {"ACTIVE": counts.get("ACTIVE", 0), "SUSPENDED": counts.get("SUSPENDED", 0), "LAPSED": counts.get("LAPSED", 0), "DECEASED": counts.get("DECEASED", 0),
+                        "REGISTERED": sum(counts.get(s, 0) for s in REGISTERED), "ALL": sum(counts.values()),
+                        "no_ipi": scope.filter(status="ACTIVE", ipi_number="").count()}
+    return r
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def members_export(request):
+    resp = HttpResponse(content_type="text/csv")
+    resp["Content-Disposition"] = 'attachment; filename="zamcops-members.csv"'
+    w = csv.writer(resp)
+    w.writerow(["Member number", "Legal name", "Stage name", "Category", "Status", "IPI", "Phone", "Email", "Registered", "Expires", "Works", "WIPO Connect linked"])
+    n = 0
+    for m in _qs(request).iterator():
+        w.writerow([m.member_number or "", m.legal_name, m.stage_name, m.get_category_display(), m.get_status_display(), m.ipi_number, m.phone, m.email,
+                    m.registered_on or "", m.expires_on or "", m.works, "yes" if m.wipo else "no"])
+        n += 1
+    audit.log(request.user, "member.export", None, f"Exported {n} members", request)
+    return resp

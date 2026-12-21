@@ -14,6 +14,7 @@ type D = {
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; expires_on: string | null;
   has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
+  works_count?: number; wipo?: { linked: boolean; names: string[]; lines: number; total: string; open: number; claimed: number };
 };
 
 /** ZAMCOPS issues IPI numbers; members never type their own. Replacing an issued number needs a reason. */
@@ -75,6 +76,19 @@ export default function Application() {
         <div className="pf-head"><h2>IPI number</h2></div>
         <IssueIpi id={Number(id)} current={d.ipi_number} onDone={(t) => run(async () => {}, t)} onError={(t) => setMsg({ kind: "red", text: t })} />
       </section>
+
+      {d.wipo && (
+        <section className="phone">
+          <div className="pf-head"><h2>WIPO Connect</h2></div>
+          {d.wipo.linked ? (
+            <div className="stack">
+              <p className="small">Linked as {d.wipo.names.join(", ")}.</p>
+              <p className="small muted">{d.wipo.lines} past statement line(s) · K{d.wipo.total}{d.wipo.open ? ` · ${d.wipo.open} not answered` : ""}{d.wipo.claimed ? ` · ${d.wipo.claimed} claimed` : ""}</p>
+            </div>
+          ) : <p className="small muted">Not linked yet. Link this member under <Link href="/staff/wipo">WIPO Connect</Link> so they see their past statements.</p>}
+          {typeof d.works_count === "number" && <p className="small muted">{d.works_count} work(s) registered in the portal.</p>}
+        </section>
+      )}
 
       <section className="phone">
         <div className="pf-head"><h2>Documents</h2></div>
