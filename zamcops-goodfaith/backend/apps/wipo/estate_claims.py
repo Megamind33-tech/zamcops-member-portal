@@ -24,14 +24,32 @@ class ClaimError(Exception):
     pass
 
 
+def is_successor_form(rec: KycRecord) -> bool:
+    return "succes" in (rec.kind or "").lower()
+
+
+def sync_from_kyc() -> int:
+    """Every KYC answer from a successor (the form's own choice, or marked by staff) is a claim. Returns how many were added."""
+    from django.db.models import Q
+
+    added = 0
+    for rec in KycRecord.objects.filter(Q(kind__icontains="succes") | Q(status=KycRecord.Status.SUCCESSOR)).exclude(status=KycRecord.Status.SUPERSEDED):
+        if not EstateClaim.objects.filter(kyc=rec).exists():
+            from_kyc(rec)
+            added += 1
+    return added
+
+
 def from_kyc(rec: KycRecord) -> EstateClaim:
+    """The claim for a successor's KYC answer. Its late owner is known only once staff marked it as a successor."""
+    owner = rec.party_id if rec.status == KycRecord.Status.SUCCESSOR else None
     c = EstateClaim.objects.filter(kyc=rec).first()
     if c:
-        if c.party_id != rec.party_id and c.status == EstateClaim.Status.PENDING:
-            c.party_id = rec.party_id
+        if owner and c.party_id != owner and c.status == EstateClaim.Status.PENDING:
+            c.party_id = owner
             c.save(update_fields=["party"])
         return c
-    return EstateClaim.objects.create(party=rec.party, kyc=rec, name=rec.full_name[:200], phone=rec.mobile, email=rec.email,
+    return EstateClaim.objects.create(party_id=owner, kyc=rec, name=rec.full_name[:200], phone=rec.mobile, email=rec.email,
                                       id_number=rec.id_number, note="From the KYC form")
 
 
@@ -59,11 +77,13 @@ def submit(member: Member, code: str, data: dict, files, request=None) -> Estate
     from apps.memberships.normalize import normalize_phone
 
     phone = normalize_phone(member.phone or "")
-    c = (EstateClaim.objects.filter(party=p, claimant=None, status=EstateClaim.Status.PENDING, kyc__isnull=False)
-         .filter(**{"email__iexact": member.email}).first()
-         or next((x for x in EstateClaim.objects.filter(party=p, claimant=None, status=EstateClaim.Status.PENDING, kyc__isnull=False)
-                  if phone and normalize_phone(x.phone or "") == phone), None))
-    c = c or EstateClaim(party=p)
+    from django.db.models import Q
+
+    open_kyc = EstateClaim.objects.filter(Q(party=p) | Q(party=None), claimant=None, status=EstateClaim.Status.PENDING, kyc__isnull=False).order_by("party_id")
+    c = (open_kyc.filter(email__iexact=member.email).first() if member.email else None) or next(
+        (x for x in open_kyc if phone and normalize_phone(x.phone or "") == phone), None)
+    c = c or EstateClaim()
+    c.party = p
     c.claimant, c.name, c.relationship = member, member.legal_name[:200], relationship
     c.phone, c.email = member.phone or c.phone, member.email or c.email
     c.id_number = c.id_number or member.national_id_number
@@ -108,7 +128,8 @@ def _day(v):
 
 
 def missing(c: EstateClaim) -> list[str]:
-    out = [DOC_LABELS[f] for f in DOCS if not getattr(c, f)]
+    out = [] if c.party_id else ["the late artist's WIPO ID"]
+    out += [DOC_LABELS[f] for f in DOCS if not getattr(c, f)]
     if not c.date_of_death:
         out.append("date of death")
     if not c.claimant_id:
@@ -180,6 +201,19 @@ def approve(c: EstateClaim, officer, share, note: str = "", request=None) -> Est
     return c
 
 
+def set_owner(c: EstateClaim, officer, code: str, request=None) -> EstateClaim:
+    """Staff name the late owner of a claim, e.g. a KYC successor answer that names no one."""
+    if c.status != EstateClaim.Status.PENDING:
+        raise ClaimError("This claim is already decided.")
+    p = find_owner(code)
+    if c.claimant_id and WipoName.objects.filter(party_id=p.party_id, member_id=c.claimant_id, match=WipoName.Match.CONFIRMED).exists():
+        raise ClaimError("That is the successor's own record, not the late artist's.")
+    c.party = p
+    c.save(update_fields=["party"])
+    audit.log(officer, "estate.claim_owner", p, f"Claim of {c.name}: late artist {p.sort_name}", request, claim=c.id)
+    return c
+
+
 def reject(c: EstateClaim, officer, note: str, request=None) -> EstateClaim:
     if c.status != EstateClaim.Status.PENDING:
         raise ClaimError("This claim is already decided.")
@@ -187,7 +221,7 @@ def reject(c: EstateClaim, officer, note: str, request=None) -> EstateClaim:
         raise ClaimError("Say why, so the successor knows what to do.")
     c.status, c.decided_by, c.decided_at, c.decision_note = EstateClaim.Status.REJECTED, officer, timezone.now(), note.strip()
     c.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
-    audit.log(officer, "estate.claim_reject", c.party, f"Claim of {c.name}: {note.strip()[:120]}", request, claim=c.id)
+    audit.log(officer, "estate.claim_reject", c.party or c.claimant, f"Claim of {c.name}: {note.strip()[:120]}", request, claim=c.id)
     _tell(c, "Your estate claim was not approved", note.strip())
     return c
 
