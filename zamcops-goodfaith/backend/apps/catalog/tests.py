@@ -167,7 +167,7 @@ class TrackAssetAPITests(TestCase):
         track = Track.objects.create(release=other_release, title="Different")
         self.assertEqual(self.client.get(f"/api/catalog/tracks/{track.pk}/assets/").status_code, 404)
         self.client.force_authenticate(None)
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.get(self.url).status_code, 401)
 
 
 class TrackArtistAPITests(TestCase):
@@ -354,7 +354,7 @@ class CatalogAPITests(TestCase):
 
     def test_unauthenticated_cannot_access_catalog(self):
         response = self.client.get("/api/catalog/artists/")
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 401)
 
     def test_cannot_create_artist_for_other_label(self):
         other_label = Label.objects.create(name="Other Label", slug="other-label")
