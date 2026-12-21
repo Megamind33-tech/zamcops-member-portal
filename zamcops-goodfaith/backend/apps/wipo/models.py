@@ -114,8 +114,105 @@ class SyncRun(models.Model):
     distributions = models.PositiveIntegerField(default=0)
     lines = models.PositiveIntegerField(default=0)
     suggested = models.PositiveIntegerField(default=0)
+    members = models.PositiveIntegerField(default=0)
+    works = models.PositiveIntegerField(default=0)
     error = models.TextField(blank=True)
     started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
         ordering = ["-started_at"]
+
+
+class WipoParty(models.Model):
+    """A ZAMCOPS member as WIPO Connect records them: a person or company with an open affiliation to ZAMCOPS.
+    Their names are WipoName rows with the same party_id. Everything here is copied; corrections are recorded separately."""
+
+    party_id = models.BigIntegerField(unique=True)
+    party_type = models.CharField(max_length=1, blank=True, help_text="N = person, L = company.")
+    main_id = models.CharField(max_length=40, blank=True, db_index=True)
+    status = models.CharField(max_length=30, blank=True)
+    sex = models.CharField(max_length=10, blank=True)
+    birth_date = models.DateField(null=True, blank=True)
+    death_date = models.DateField(null=True, blank=True)
+    birth_place = models.CharField(max_length=255, blank=True)
+    society = models.CharField(max_length=60, blank=True)
+    affiliation_start = models.DateField(null=True, blank=True)
+    affiliation_end = models.DateField(null=True, blank=True)
+    ipi_base = models.CharField(max_length=20, blank=True, db_index=True)
+    addresses = models.JSONField(default=list, blank=True)
+    contacts = models.JSONField(default=list, blank=True)
+    identifiers = models.JSONField(default=list, blank=True)
+    sort_name = models.CharField(max_length=255, blank=True, db_index=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["sort_name", "party_id"]
+
+    def __str__(self):
+        return self.sort_name or f"WIPO party {self.party_id}"
+
+
+class WipoWork(models.Model):
+    """A work in WIPO Connect on which at least one ZAMCOPS member has a share."""
+
+    work_id = models.BigIntegerField(unique=True)
+    main_id = models.CharField(max_length=40, blank=True, db_index=True)
+    title = models.CharField(max_length=255, blank=True, db_index=True)
+    other_titles = models.JSONField(default=list, blank=True)
+    iswc = models.CharField(max_length=15, blank=True, db_index=True)
+    status = models.CharField(max_length=30, blank=True)
+    registration_date = models.DateField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["title", "work_id"]
+
+    def __str__(self):
+        return self.title or f"WIPO work {self.work_id}"
+
+
+class WipoShare(models.Model):
+    """One rights holder's share in a work, by right type, as WIPO Connect's ownership records it."""
+
+    work = models.ForeignKey(WipoWork, on_delete=models.CASCADE, related_name="shares")
+    name_id = models.BigIntegerField(db_index=True)
+    party_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    holder = models.CharField(max_length=255, blank=True)
+    role = models.CharField(max_length=10, blank=True)
+    is_publisher = models.BooleanField(default=False)
+    right_type = models.CharField(max_length=30, blank=True)
+    share = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
+
+    class Meta:
+        ordering = ["work", "is_publisher", "holder", "right_type"]
+
+
+class WipoCorrection(models.Model):
+    """An officer's correction to a member's details or a work. WIPO Connect is not changed by the portal:
+    the correction waits here until someone makes it in WIPO Connect and marks it done."""
+
+    class Kind(models.TextChoices):
+        PARTY = "PARTY", "Member details"
+        WORK = "WORK", "Work"
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "To be made in WIPO Connect"
+        DONE = "DONE", "Made in WIPO Connect"
+        REJECTED = "REJECTED", "Not made"
+
+    kind = models.CharField(max_length=5, choices=Kind.choices)
+    party = models.ForeignKey(WipoParty, null=True, blank=True, on_delete=models.CASCADE, related_name="corrections")
+    work = models.ForeignKey(WipoWork, null=True, blank=True, on_delete=models.CASCADE, related_name="corrections")
+    field = models.CharField(max_length=60)
+    current_value = models.TextField(blank=True)
+    proposed_value = models.TextField()
+    reason = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    raised_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    raised_at = models.DateTimeField(auto_now_add=True)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    closed_at = models.DateTimeField(null=True, blank=True)
+    close_note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-raised_at"]

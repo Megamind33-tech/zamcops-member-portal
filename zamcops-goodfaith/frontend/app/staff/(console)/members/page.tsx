@@ -7,6 +7,7 @@ import { download } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
 import { WipoRegister } from "@/components/WipoBrowse";
+import { WipoMembersList } from "@/components/WipoMembers";
 
 type Row = { id: number; name: string; stage_name: string; member_number: string | null; category_label: string; status: string; status_label: string;
   ipi_number: string; phone: string; email: string; registered_on: string | null; expires_on: string | null; works: number; wipo_linked: boolean };
@@ -15,7 +16,7 @@ type Counts = { ACTIVE: number; SUSPENDED: number; LAPSED: number; DECEASED: num
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 export default function Members() {
-  const [source, setSource] = useState<"portal" | "wipo">("portal");
+  const [source, setSource] = useState<"portal" | "wipo" | "names">("portal");
   const [status, setStatus] = useState("ACTIVE");
   const [category, setCategory] = useState("");
   const [ipi, setIpi] = useState("");
@@ -35,7 +36,7 @@ export default function Members() {
           <div className="s">active members{c ? ` · ${c.REGISTERED} registered in all` : ""}{c && c.no_ipi ? ` · ${c.no_ipi} active without an IPI` : ""}</div>
           <button className="st-card-btn" onClick={() => download(`/staff/members/export.csv?${filters}`, "zamcops-members.csv")}>Download this list (CSV)</button>
         </div>
-        <Tabs value={source} onChange={(v) => setSource(v as "portal" | "wipo")} items={[["portal", "Registered in the portal"], ["wipo", "WIPO Connect register"]]} />
+        <Tabs value={source} onChange={(v) => setSource(v as "portal" | "wipo" | "names")} items={[["portal", "Registered in the portal"], ["wipo", "WIPO Connect members"], ["names", "All WIPO Connect names"]]} />
         {source === "portal" && <>
         <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, IPI, phone, NRC" aria-label="Search members" value={q} onChange={(e) => reset(setQ)(e.target.value)} /></div>
         <Tabs value={status} onChange={reset(setStatus)} items={[["ACTIVE", "Active"], ["SUSPENDED", "Suspended"], ["LAPSED", "Lapsed"], ["DECEASED", "Deceased"], ["REGISTERED", "All registered"]]} />
@@ -52,10 +53,11 @@ export default function Members() {
         </div>
         <p className="muted small">New applications waiting for review are under <Link href="/staff/applications">Applications</Link>.</p>
         </>}
-        {source === "wipo" && <p className="muted small">Everyone ZAMCOPS already has in WIPO Connect. Open a name to see their past statements. Link them to a portal member under <Link href="/staff/wipo">WIPO Connect</Link>.</p>}
+        {source === "wipo" && <p className="muted small">ZAMCOPS members as WIPO Connect holds them (society 133, affiliation still open). Open a member to check their details and works, and record corrections. Corrections wait under <Link href="/staff/wipo">WIPO Connect</Link> → Corrections until they are made in WIPO Connect.</p>}
+        {source === "names" && <p className="muted small">Every name in WIPO Connect, members of other societies included. Open a name to see their past statements. Link them to a portal member under <Link href="/staff/wipo">WIPO Connect</Link>.</p>}
       </section>
       <section className="phone">
-        {source === "wipo" ? <WipoRegister /> : <>
+        {source === "wipo" ? <WipoMembersList /> : source === "names" ? <WipoRegister /> : <>
         {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <div className="pf-empty"><h2 className="st-h">No members</h2><p className="st-empty">{q ? `No member matches “${q}”.` : "No member fits these filters."}</p></div>
         ) : (
