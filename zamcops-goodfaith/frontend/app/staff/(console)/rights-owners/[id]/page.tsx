@@ -6,6 +6,7 @@ import { EditRow, RecordHeader, Section, initialsOf, type Editable } from "@/com
 import { LoadError } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
+import { GroupChips, GroupsSection, type Group } from "@/components/Groups";
 import { HolderStatement, day, money } from "@/components/WipoBrowse";
 import { CorrectionForm, CorrectionsTable, DeskPager, DeskTabs, NAME_TYPE, ROLE, SortTh, type Correction, type Field } from "@/components/WipoMembers";
 
@@ -17,7 +18,7 @@ type Owner = {
   affiliations: { society: string; start: string; end: string; signature: string; share: string; territory: string }[];
   works: number; member: { id: number; name: string; number: string | null } | null; synced_at: string;
   history: { id: number; code: string; name: string; status: string; closed_date: string | null; lines: number; works: number; total: string }[]; history_total: string;
-  statement_name_id: number | null; corrections: Correction[];
+  statement_name_id: number | null; corrections: Correction[]; groups: Group[];
   successors: { id: number; name: string; title: string; kind: string; email: string; phone: string; submitted_at: string | null; address: string; postal_address: string; id_number?: string; mobile_money?: string; bank?: string }[]; fields: Field[]; write_enabled: boolean; editable: Editable[];
 };
 type WorkRow = { id: number; work_id: number; main_id: string; title: string; other_titles: string[]; iswc: string; status: string; registration_date: string | null;
@@ -93,6 +94,7 @@ export default function RightsOwner() {
           <span className="dot">{person ? "Natural person" : "Legal entity"}</span>
           {o.status && <span className={`dot ${o.status === "VALID" ? "ok" : o.status === "CONFLICT" ? "bad" : ""}`}>{o.status.charAt(0) + o.status.slice(1).toLowerCase()}</span>}
           {o.death_date && <span className="dot">Deceased {day(o.death_date)}</span>}
+          <GroupChips groups={o.groups} />
           {open > 0 && <span className="dot warn">{open} correction{open === 1 ? "" : "s"} open</span>}
           {o.member ? <span className="dot ok">In portal · {o.member.name}</span> : <span className="dot">Not linked to a portal account</span>}
         </>}
@@ -135,6 +137,7 @@ export default function RightsOwner() {
               {row("email")}
               {row("address")}
             </Section>
+            <GroupsSection groups={o.groups} base={`/staff/wipo/members/${o.id}/groups/`} canEdit={can} onChanged={() => reload()} />
             {o.successors.length > 0 && (
               <Section title="Successors (from KYC)" hint="People who answered the KYC form as this owner's successor. The owner's own details above are not changed.">
                 {o.successors.map((x) => (
