@@ -21,6 +21,7 @@ const NAV = [
   { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments" },
   { href: "/staff/royalties", label: "Royalties", icon: IconCoin, area: "royalties" },
   { href: "/staff/estates", label: "Estates", icon: IconFile, area: "estates" },
+  { href: "/staff/estate-claims", label: "Successor claims", icon: IconFile, area: "estates" },
   { href: "/staff/wipo", label: "WIPO Connect", icon: IconLink, area: "wipo" },
   { href: "/staff/rights-owners", label: "Rights owners", icon: IconLink, area: "wipo" },
   { href: "/staff/musical-works", label: "Musical works", icon: IconLink, area: "wipo" },

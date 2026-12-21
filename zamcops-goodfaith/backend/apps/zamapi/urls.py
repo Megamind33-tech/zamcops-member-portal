@@ -7,6 +7,7 @@ from . import staff as st
 from . import users as us
 from . import views as v
 from . import wipo as wp
+from . import estate_claims as ecl
 from . import members as mb
 
 urlpatterns = [
@@ -98,6 +99,11 @@ urlpatterns = [
     path("staff/transfers/<int:pk>/<str:action>/", cs.staff_transfer_action),
     path("staff/parties/<int:pk>/ipi/", cs.staff_party_ipi),
     path("staff/members/<int:pk>/ipi/", cs.staff_member_ipi),
+    path("staff/estate-claims/", ecl.staff_estate_claims),
+    path("staff/estate-claims/<int:pk>/file/<str:which>/", ecl.staff_estate_claim_file),
+    path("staff/estate-claims/<int:pk>/<str:action>/", ecl.staff_estate_claim_action),
+    path("me/estates/", ecl.my_estates),
+    path("me/estates/<int:pk>/", ecl.my_estate),
     path("staff/estates/", cs.staff_estates),
     path("staff/estates/<int:pk>/", cs.staff_estate),
     path("staff/estates/<int:pk>/file/<str:which>/", cs.staff_estate_file),

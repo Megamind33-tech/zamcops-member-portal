@@ -3,6 +3,9 @@ WIPO Connect stays the system of record. The portal never writes into it; it cop
 from django.conf import settings
 from django.db import models
 
+from apps.zcore.storage import private_storage
+from apps.zcore.uploads import validator_for
+
 
 class WipoName(models.Model):
     """One name of an interested party in WIPO Connect. Statement lines point at names, so names are what members are matched to."""
@@ -307,3 +310,38 @@ class GroupMembership(models.Model):
     class Meta:
         ordering = ["name"]
         constraints = [models.UniqueConstraint(fields=["party", "name"], name="wipo_group_once_per_owner")]
+
+
+class EstateClaim(models.Model):
+    """Someone says they are the successor of a late ZAMCOPS rights owner: from the KYC form, or from their own
+    portal account. Staff check the death certificate, proof of relationship and letters of administration; on
+    approval the estate is recorded, the claimant becomes an heir, and their own account manages the late owner's record."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Waiting for ZAMCOPS"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Not approved"
+
+    party = models.ForeignKey(WipoParty, on_delete=models.CASCADE, related_name="estate_claims")
+    claimant = models.ForeignKey("memberships.Member", null=True, blank=True, on_delete=models.SET_NULL, related_name="estate_claims")
+    kyc = models.OneToOneField(KycRecord, null=True, blank=True, on_delete=models.SET_NULL, related_name="estate_claim")
+    name = models.CharField(max_length=200)
+    relationship = models.CharField(max_length=60, blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    email = models.CharField(max_length=200, blank=True)
+    id_number = models.CharField(max_length=60, blank=True)
+    date_of_death = models.DateField(null=True, blank=True)
+    death_certificate = models.FileField(storage=private_storage, upload_to="estate_claims/", blank=True, validators=[validator_for("document")])
+    relationship_proof = models.FileField(storage=private_storage, upload_to="estate_claims/", blank=True, validators=[validator_for("document")])
+    letters = models.FileField(storage=private_storage, upload_to="estate_claims/", blank=True, validators=[validator_for("document")], help_text="Letters of administration or probate.")
+    note = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    share = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    heir = models.ForeignKey("memberships.Heir", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

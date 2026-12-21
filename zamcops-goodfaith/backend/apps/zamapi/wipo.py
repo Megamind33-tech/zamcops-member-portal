@@ -520,13 +520,18 @@ def _my_party(m):
 @permission_classes([IsMember])
 def my_wipo(request):
     """The member's own record in WIPO Connect, once linked; otherwise whether a link is waiting for ZAMCOPS."""
-    from apps.wipo.models import WipoShare, WipoWork
-
     m = _member(request)
     p = _my_party(m)
     if not p:
         pending = WipoName.objects.filter(member=m, match=WipoName.Match.SUGGESTED).exists()
         return Response({"status": "pending" if pending else "none"})
+    return Response(_record_payload(request, p))
+
+
+def _record_payload(request, p) -> dict:
+    """A rights owner's record as members see it: their own, or a late relative's estate they manage."""
+    from apps.wipo.models import WipoShare, WipoWork
+
     names = list(WipoName.objects.filter(party_id=p.party_id).order_by("id"))
     q = (request.query_params.get("q") or "").strip()
     wids = WipoShare.objects.filter(party_id=p.party_id).values("work")
@@ -547,14 +552,14 @@ def my_wipo(request):
             for w in works.order_by("title")[(page - 1) * 25: page * 25]]
     earned = StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0
     mine = p.corrections.filter(raised_by=request.user).select_related("raised_by", "closed_by", "party", "work")
-    return Response({"status": "linked", "groups": _groups.for_party(p), "record": {
+    return {"status": "linked", "groups": _groups.for_party(p), "record": {
         "main_id": p.main_id, "type": "Legal entity" if p.party_type == "L" else "Natural person", "status": p.status, "society": p.society,
         "member_since": p.affiliation_start, "birth_date": p.birth_date, "death_date": p.death_date, "birth_place": p.birth_place, "ipi_base": p.ipi_base,
         "names": [{"full_name": n.full_name, "name_type": n.name_type, "main_id": n.main_id, "ipi": n.ipi} for n in names],
         "identifiers": p.identifiers, "contacts": p.contacts, "addresses": p.addresses, "affiliations": p.affiliations, "synced_at": p.synced_at},
         "earned": _k(earned), "works": {"total": total, "page": page, "pages": max(1, (total + 24) // 25), "results": rows},
         "corrections": [_correction(c) for c in mine],
-        "fields": [{"code": k, "label": v} for k, v in ws.PARTY_FIELDS.items()]})
+        "fields": [{"code": k, "label": v} for k, v in ws.PARTY_FIELDS.items()]}
 
 
 @api_view(["POST"])
