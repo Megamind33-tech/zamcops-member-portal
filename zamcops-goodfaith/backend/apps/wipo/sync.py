@@ -393,6 +393,11 @@ def sync_members(src: Source) -> tuple[int, int]:
         if _bool(r.get("deleted")) or _bool(r.get("dummy")):
             continue
         works[int(r["id_work"])] = r
+    # only works held wholly by ZAMCOPS members: one holder outside ZAMCOPS (NS or another society) keeps the work out
+    party_of = dict(WipoName.objects.values_list("name_id", "party_id"))
+    share_rows = _rows_in(src, SHARES_SQL, works)
+    outside = {int(r["fk_work"]) for r in share_rows if r["fk_name"] is not None and party_of.get(int(r["fk_name"])) not in keep}
+    works = {k: v for k, v in works.items() if k not in outside}
     titles = defaultdict(list)
     for r in _rows_in(src, ALL_TITLES_SQL, works):
         t = _s(r["description"])
@@ -441,7 +446,7 @@ def sync_members(src: Source) -> tuple[int, int]:
     for part in _chunks(sorted(pk_of.values())):
         WipoShare.objects.filter(work_id__in=part).delete()
     shares, seen = [], set()
-    for r in _rows_in(src, SHARES_SQL, works):
+    for r in share_rows:
         wid = int(r["fk_work"])
         if wid not in pk_of or r["fk_name"] is None:
             continue
