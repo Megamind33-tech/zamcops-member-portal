@@ -11,12 +11,12 @@ type V = { found: boolean; valid: boolean; name: string; category: string; membe
 export default function VerifyMember() {
   const { number } = useParams<{ number: string }>();
   const { data, error, notFound, loading, reload } = useApi<V>(`/verify/${encodeURIComponent(number)}/`);
-  if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
-  if (error && !notFound) return <PublicFrame><section className="phone"><h1 className="st-h">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
+  if (loading) return <PublicFrame><section className="panel"><Loading /></section></PublicFrame>;
+  if (error && !notFound) return <PublicFrame><section className="panel"><h1 className="panel-title">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
   return (
     <PublicFrame>
-      <section className="phone">
-        <div className="st-card">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>ZAMCOPS · Membership check</b></div>
           {data?.found ? (
             <>
@@ -30,7 +30,7 @@ export default function VerifyMember() {
             </>
           )}
         </div>
-        {data?.found && <div style={{ marginTop: 14 }}><Badge status={data.valid ? "ACTIVE" : "LAPSED"} label={data.valid ? "Valid member" : "Not currently valid"} /></div>}
+        {data?.found && <div><Badge status={data.valid ? "ACTIVE" : "LAPSED"} label={data.valid ? "Valid member" : "Not currently valid"} /></div>}
       </section>
     </PublicFrame>
   );

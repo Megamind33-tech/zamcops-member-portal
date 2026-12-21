@@ -10,13 +10,13 @@ type V = { found: boolean; valid: boolean; reference: string; title: string; cle
 export default function VerifyClearance() {
   const { reference } = useParams<{ reference: string }>();
   const { data, error, notFound, loading, reload } = useApi<V>(`/verify/work/${encodeURIComponent(reference)}/`);
-  if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
-  if (error && !notFound) return <PublicFrame><section className="phone"><h1 className="st-h">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
+  if (loading) return <PublicFrame><section className="panel"><Loading /></section></PublicFrame>;
+  if (error && !notFound) return <PublicFrame><section className="panel"><h1 className="panel-title">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
   const ok = !!(data?.found && data.valid);
   return (
     <PublicFrame>
-      <section className="phone">
-        <div className="st-card">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>ZAMCOPS · Letter of clearance check</b></div>
           {ok && data ? (
             <>

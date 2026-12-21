@@ -10,12 +10,12 @@ type V = { found: boolean; number: string; issued_at: string; amount: string; cu
 export default function VerifyReceipt() {
   const { number } = useParams<{ number: string }>();
   const { data, error, notFound, loading, reload } = useApi<V>(`/verify/receipt/${encodeURIComponent(number)}/`);
-  if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
-  if (error && !notFound) return <PublicFrame><section className="phone"><h1 className="st-h">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
+  if (loading) return <PublicFrame><section className="panel"><Loading /></section></PublicFrame>;
+  if (error && !notFound) return <PublicFrame><section className="panel"><h1 className="panel-title">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
   return (
     <PublicFrame>
-      <section className="phone">
-        <div className="st-card">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>ZAMCOPS · Receipt check</b></div>
           {data?.found ? (
             <>

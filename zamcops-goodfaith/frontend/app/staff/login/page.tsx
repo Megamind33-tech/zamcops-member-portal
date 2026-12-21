@@ -15,7 +15,9 @@ export default function StaffLogin() {
   const [busy, setBusy] = useState(false);
 
   async function go(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError("");
+    e.preventDefault();
+    if (pending ? !code : !email || !password) { setError(pending ? "Enter the 6-digit code from your authenticator app." : "Enter your email and password."); return; }
+    setBusy(true); setError("");
     try {
       if (!pending) {
         const r = await post<{ token?: string; pending_token?: string; requires_2fa?: boolean }>("/api/auth/login/", { username: email.trim().toLowerCase(), password });
@@ -42,7 +44,7 @@ export default function StaffLogin() {
           </>) : (
             <Field label="Authenticator code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></Field>
           )}
-          <button className="btn wide" disabled={busy || (!pending ? !email || !password : !code)}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
+          <button className="btn wide" disabled={busy}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
         </form>
     </AuthFrame>
   );

@@ -7,32 +7,35 @@ import { useStaff } from "@/lib/staff";
 import { MoreSheet } from "./MoreSheet";
 import { Loading } from "./ui";
 import { useScrolled } from "./useScrolled";
-import { IconBooks, IconCard, IconCoin, IconFile, IconLink, IconHash, IconHome, IconMore, IconNote, IconOut, IconUser, IconScale, IconSwap } from "./icons";
+import { BrandMark, NavGroups, Wordmark } from "./NavGroups";
+import { IconBars, IconBooks, IconCard, IconClock, IconCoin, IconEdit, IconFile, IconGlobe, IconHash, IconHeir, IconHome, IconLock, IconMic, IconMore, IconNote, IconOut, IconPen, IconScale, IconSwap, IconUpload, IconUser, IconUsers } from "./icons";
 
 const NAV = [
-  { href: "/staff", label: "Overview", icon: IconHome, area: null },
-  { href: "/staff/members", label: "Members", icon: IconUser, area: "members" },
-  { href: "/staff/applications", label: "Applications", icon: IconCard, area: "applications" },
-  { href: "/staff/works", label: "Works", icon: IconNote, area: "works" },
-  { href: "/staff/catalogues", label: "Catalogues", icon: IconBooks, area: "catalogues" },
-  { href: "/staff/imports", label: "Imports", icon: IconBooks, area: "imports" },
-  { href: "/staff/disputes", label: "Disputes", icon: IconScale, area: "disputes" },
-  { href: "/staff/transfers", label: "Transfers", icon: IconSwap, area: "transfers" },
-  { href: "/staff/iswc", label: "ISWC", icon: IconHash, area: "iswc" },
-  { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments" },
-  { href: "/staff/royalties", label: "Royalties", icon: IconCoin, area: "royalties" },
-  { href: "/staff/estates", label: "Estates", icon: IconFile, area: "estates" },
-  { href: "/staff/estate-claims", label: "Successor claims", icon: IconFile, area: "estates" },
-  { href: "/staff/wipo", label: "WIPO Connect", icon: IconLink, area: "wipo" },
-  { href: "/staff/rights-owners", label: "Rights owners", icon: IconLink, area: "wipo" },
-  { href: "/staff/musical-works", label: "Musical works", icon: IconLink, area: "wipo" },
-  { href: "/staff/wipo-corrections", label: "Corrections", icon: IconLink, area: "wipo" },
-  { href: "/staff/kyc", label: "KYC updates", icon: IconUser, area: "wipo" },
-  { href: "/staff/users", label: "Users", icon: IconUser, area: "users" },
-  { href: "/staff/audit", label: "Audit log", icon: IconFile, area: "audit" },
-  { href: "/staff/signatures", label: "Signatures", icon: IconFile, area: "signatures" },
-  { href: "/staff/security", label: "Security", icon: IconUser, area: null },
+  { href: "/staff", label: "Overview", icon: IconHome, area: null, group: "" },
+  { href: "/staff/members", label: "Members", icon: IconUsers, area: "members", group: "People" },
+  { href: "/staff/applications", label: "Applications", icon: IconCard, area: "applications", group: "People" },
+  { href: "/staff/kyc", label: "KYC updates", icon: IconEdit, area: "wipo", group: "People" },
+  { href: "/staff/estates", label: "Estates", icon: IconHeir, area: "estates", group: "People" },
+  { href: "/staff/estate-claims", label: "Successor claims", icon: IconFile, area: "estates", group: "People" },
+  { href: "/staff/works", label: "Works", icon: IconNote, area: "works", group: "Music" },
+  { href: "/staff/catalogues", label: "Catalogues", icon: IconBooks, area: "catalogues", group: "Music" },
+  { href: "/staff/imports", label: "Imports", icon: IconUpload, area: "imports", group: "Music" },
+  { href: "/staff/iswc", label: "ISWC", icon: IconHash, area: "iswc", group: "Music" },
+  { href: "/staff/transfers", label: "Transfers", icon: IconSwap, area: "transfers", group: "Music" },
+  { href: "/staff/disputes", label: "Disputes", icon: IconScale, area: "disputes", group: "Music" },
+  { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments", group: "Money" },
+  { href: "/staff/royalties", label: "Royalties", icon: IconBars, area: "royalties", group: "Money" },
+  { href: "/staff/wipo", label: "Link and claims", icon: IconGlobe, area: "wipo", group: "WIPO Connect" },
+  { href: "/staff/rights-owners", label: "Rights owners", icon: IconUser, area: "wipo", group: "WIPO Connect" },
+  { href: "/staff/musical-works", label: "Musical works", icon: IconMic, area: "wipo", group: "WIPO Connect" },
+  { href: "/staff/wipo-corrections", label: "Corrections", icon: IconPen, area: "wipo", group: "WIPO Connect" },
+  { href: "/staff/users", label: "Users", icon: IconUser, area: "users", group: "Administration" },
+  { href: "/staff/audit", label: "Audit log", icon: IconClock, area: "audit", group: "Administration" },
+  { href: "/staff/signatures", label: "Signatures", icon: IconPen, area: "signatures", group: "Administration" },
+  { href: "/staff/security", label: "Security", icon: IconLock, area: null, group: "Administration" },
 ] as const;
+/** The phone tab bar takes the first four of these that the officer may open. */
+const TABS = ["/staff", "/staff/members", "/staff/applications", "/staff/works", "/staff/payments", "/staff/royalties", "/staff/rights-owners", "/staff/musical-works"];
 
 export function StaffShell({ children }: { children: ReactNode }) {
   const { me, loading, denied, logout } = useStaff();
@@ -57,7 +60,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
 
   const items = NAV.filter((i) => !i.area || me.areas[i.area]);
   const cur = (h: string) => (h === "/staff" ? path === "/staff" : path === h || path.startsWith(h + "/"));
-  const tabs = items.slice(0, 4);
+  const tabs = TABS.map((h) => items.find((i) => i.href === h)).filter((i): i is (typeof items)[number] => !!i).slice(0, 4);
   const out = async () => { await logout(); router.replace("/staff/login"); };
   const rest = items.filter((i) => !tabs.includes(i));
   const here = [...items].filter((i) => cur(i.href)).sort((a, b) => b.href.length - a.href.length)[0];
@@ -65,23 +68,21 @@ export function StaffShell({ children }: { children: ReactNode }) {
   return (
     <div className="shell staff">
       <aside className="side" aria-label="Staff">
-        <div className="brand"><b>ZAMCOPS</b><small>Staff console</small></div>
-        <nav>
-          {items.map((i) => <Link key={i.href} href={i.href} className="navlink" aria-current={cur(i.href) ? "page" : undefined}><i.icon />{i.label}</Link>)}
-        </nav>
+        <BrandMark href="/staff" note="Staff console" />
+        <NavGroups items={items} isCurrent={cur} />
         <div className="side-foot">
-          <div className="side-name">{me.name}</div>
-          <div>{me.roles.map((r) => r.label).join(", ")}</div>
+          <div className="side-who"><b>{me.name}</b>{me.roles.map((r) => r.label).join(", ")}</div>
           <ThemeToggle className="navlink" />
           <button className="navlink" onClick={out}><IconOut />Sign out</button>
         </div>
       </aside>
       <header className={up ? "topbar up" : "topbar"}>
+        <Link href="/staff" aria-label="Staff console overview"><Wordmark /></Link>
         <b>{title}</b>
         <Link href="/staff/security" className="me" aria-label={`Staff account: ${me.name}`}>{me.name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("")}</Link>
       </header>
       <main className="main" id="content">{children}</main>
-      <nav className="tabbar" aria-label="Staff" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, 1fr)` }}>
+      <nav className="tabbar" aria-label="Staff">
         {tabs.map((i) => <Link key={i.href} href={i.href} className="tab" aria-current={cur(i.href) ? "page" : undefined}><i.icon /><span>{i.label}</span></Link>)}
         <button className="tab" onClick={() => setMoreFor(path)} aria-haspopup="dialog" aria-expanded={more} aria-current={here && rest.includes(here) ? "page" : undefined}><IconMore /><span>More</span></button>
       </nav>

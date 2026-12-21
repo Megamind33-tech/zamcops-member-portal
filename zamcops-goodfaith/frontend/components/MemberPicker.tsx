@@ -22,7 +22,7 @@ export function MemberPicker({ label, hint, value, onChange }: { label: string; 
   if (value) {
     return (
       <div className="field"><label>{label}</label>
-        <div className="pick" aria-pressed="true" style={{ marginTop: 0, cursor: "default" }}>
+        <div className="pick chosen" aria-pressed="true">
           <div className="avatar">{value.name.charAt(0).toUpperCase()}</div>
           <div><b>{value.name}</b><div className="small muted">{value.category_label} · {value.member_number}</div></div>
           <button type="button" className="btn small ghost" onClick={() => { onChange(null); setQ(""); }}>Change</button>

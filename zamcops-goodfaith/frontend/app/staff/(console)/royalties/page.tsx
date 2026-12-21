@@ -24,7 +24,7 @@ function OpenPayout({ p, done }: { p: Payout; done: (m: string) => void }) {
     } catch (e) { setErr(msgOf(e)); }
   }
   return (
-    <li style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
+    <li className="lined">
       <div className="row spread">
         <div>
           <b>{p.member_name}</b> <span className="muted num">{p.member_number}</span> · <b className="num">{kwacha(p.amount)}</b>
@@ -34,11 +34,11 @@ function OpenPayout({ p, done }: { p: Payout; done: (m: string) => void }) {
         {!mode && <div className="row"><button className="btn small" onClick={() => setMode("pay")}>Mark paid</button><button className="btn small ghost" onClick={() => setMode("reject")}>Decline</button></div>}
       </div>
       {mode && (
-        <div style={{ marginTop: 8 }}>
+        <div>
           {err && <Alert kind="red">{err}</Alert>}
-          <p className="small muted" style={{ margin: "0 0 6px" }}>{mode === "pay" ? "Pay it from your own mobile-money or bank account first, then enter the transaction reference here. The system moves no money." : "Say why. The member sees this reason."}</p>
+          <p className="small muted">{mode === "pay" ? "Pay it from your own mobile-money or bank account first, then enter the transaction reference here. The system moves no money." : "Say why. The member sees this reason."}</p>
           <div className="row">
-            <input className="input" style={{ maxWidth: 340 }} aria-label={mode === "pay" ? "Payment reference" : "Reason"} placeholder={mode === "pay" ? "Transaction reference" : "Reason"} value={text} onChange={(e) => setText(e.target.value)} />
+            <input className="input max-w-85" aria-label={mode === "pay" ? "Payment reference" : "Reason"} placeholder={mode === "pay" ? "Transaction reference" : "Reason"} value={text} onChange={(e) => setText(e.target.value)} />
             <button className="btn small" disabled={!text.trim()} onClick={() => void go()}>{mode === "pay" ? "Confirm paid" : "Confirm decline"}</button>
             <button className="btn small ghost" onClick={() => { setMode(""); setText(""); setErr(""); }}>Cancel</button>
           </div>
@@ -69,12 +69,12 @@ function PostEntry({ done }: { done: (m: string) => void }) {
   }
   return (
     <form onSubmit={submit} noValidate>
-      <div className="pf-head"><h2>Post royalties to one member</h2></div>
+      <div className="panel-head"><h2>Post royalties to one member</h2></div>
       {err && <Alert kind="red">{err}</Alert>}
       <Field label="Member" htmlFor="rm" hint="Search by name or member number">
         <input id="rm" className="input" value={pick ? `${pick.name} · ${pick.member_number}` : q} onChange={(e) => void search(e.target.value)} autoComplete="off" />
       </Field>
-      {!pick && hits.length > 0 && <ul style={{ listStyle: "none", margin: "-6px 0 12px", padding: 0 }}>{hits.map((h) => <li key={h.member_number}><button type="button" className="btn small ghost" style={{ width: "100%", justifyContent: "space-between" }} onClick={() => setPick(h)}>{h.name} · {h.member_number} · {h.category}</button></li>)}</ul>}
+      {!pick && hits.length > 0 && <ul className="plain">{hits.map((h) => <li key={h.member_number}><button type="button" className="btn small ghost wide justify-between" onClick={() => setPick(h)}>{h.name} · {h.member_number} · {h.category}</button></li>)}</ul>}
       {pick && <p className="muted small under">Currently available to them: <b className="num">{kwacha(pick.available)}</b></p>}
       <div className="grid g3">
         <Field label="Year" htmlFor="ry"><input id="ry" className="input num" inputMode="numeric" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })} /></Field>
@@ -103,17 +103,17 @@ function ImportCsv({ done }: { done: (m: string) => void }) {
   const template = "data:text/csv;charset=utf-8," + encodeURIComponent("member_number,year,quarter,amount,description\nZ-00001,2026,1,250.00,Q1 radio and live\n");
   return (
     <div>
-      <div className="pf-head"><h2>Import a statement (CSV)</h2></div>
+      <div className="panel-head"><h2>Import a statement (CSV)</h2></div>
       <p className="muted small under">One row per member per quarter.</p>
       {err && <Alert kind="red">{err}</Alert>}
       {res && res.problems.length > 0 && (
         <Alert kind="red"><b>Nothing was posted.</b> Fix these rows and upload again:
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{res.problems.map((p) => <li key={p.row}>Row {p.row}: {p.problem}</li>)}</ul>
+          <ul className="bullets">{res.problems.map((p) => <li key={p.row}>Row {p.row}: {p.problem}</li>)}</ul>
           {res.more > 0 && <div>…and {res.more} more.</div>}
         </Alert>
       )}
       <div className="row">
-        <label className="btn" style={{ cursor: "pointer" }}>Choose CSV<input type="file" hidden accept=".csv,text/csv" onChange={pick} /></label>
+        <label className="btn">Choose CSV<input type="file" hidden accept=".csv,text/csv" onChange={pick} /></label>
         <a className="btn ghost" href={template} download="royalties-template.csv">Download template</a>
       </div>
     </div>
@@ -128,29 +128,29 @@ export default function Page() {
   const done = (m: string) => { setMsg(m); void reload(); };
   const t = data.totals;
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><h1>Royalties · still owed to members</h1></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Royalties</h1></div>
           <div className="fig mn num">{kwacha(t.still_owed)}</div>
           <div className="s">still owed to members.</div>
         </div>
         {msg && <Alert kind="green">{msg}</Alert>}
-        <div className="pf-stats">
+        <div className="stats">
           {([["Posted to members", t.posted], ["Paid out", t.paid], [`Awaiting payment (${t.awaiting_count})`, t.awaiting]] as const).map(([l, v]) => <div key={l}><span>{l}</span><b className="num">{kwacha(v)}</b></div>)}
         </div>
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>Payout requests to pay</h2></div>
-        {data.open.length === 0 ? <p className="st-empty">Nothing waiting. New requests from members appear here.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.open.map((p) => <OpenPayout key={p.id} p={p} done={done} />)}</ul>}
+      <section className="panel">
+        <div className="panel-head"><h2>Payout requests to pay</h2></div>
+        {data.open.length === 0 ? <p className="muted">Nothing waiting. New requests from members appear here.</p> : <ul className="plain">{data.open.map((p) => <OpenPayout key={p.id} p={p} done={done} />)}</ul>}
       </section>
-      <section className="phone"><PostEntry done={done} /></section>
-      <section className="phone"><ImportCsv done={done} /></section>
-      <section className="phone">
-        <div className="pf-head"><h2>Recent postings</h2></div>
-        {data.recent_entries.length === 0 ? <p className="st-empty">None yet.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.recent_entries.map((e) => <li key={e.id} className="row spread lined"><div><b>{e.member_name}</b> <span className="muted num">{e.member_number}</span><div className="small muted">{e.period} · {e.description || "Royalties"} · {date(e.posted_at)}</div></div><b className="num">{kwacha(e.amount)}</b></li>)}</ul>}
-        <div className="pf-head"><h2>Recently settled</h2></div>
-        {data.recent_payouts.length === 0 ? <p className="st-empty">None yet.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.recent_payouts.map((p) => <li key={p.id} className="row spread lined"><div><b>{p.member_name}</b> <Badge status={p.status === "PAID" ? "ACTIVE" : "REJECTED"} label={p.status_label} /><div className="small muted">{p.status === "PAID" ? `Ref ${p.reference}` : p.reject_reason} · {date(p.processed_at)}</div></div><b className="num">{kwacha(p.amount)}</b></li>)}</ul>}
+      <section className="panel"><PostEntry done={done} /></section>
+      <section className="panel"><ImportCsv done={done} /></section>
+      <section className="panel">
+        <div className="panel-head"><h2>Recent postings</h2></div>
+        {data.recent_entries.length === 0 ? <p className="muted">None yet.</p> : <ul className="plain">{data.recent_entries.map((e) => <li key={e.id} className="row spread lined"><div><b>{e.member_name}</b> <span className="muted num">{e.member_number}</span><div className="small muted">{e.period} · {e.description || "Royalties"} · {date(e.posted_at)}</div></div><b className="num">{kwacha(e.amount)}</b></li>)}</ul>}
+        <div className="panel-head"><h2>Recently settled</h2></div>
+        {data.recent_payouts.length === 0 ? <p className="muted">None yet.</p> : <ul className="plain">{data.recent_payouts.map((p) => <li key={p.id} className="row spread lined"><div><b>{p.member_name}</b> <Badge status={p.status === "PAID" ? "ACTIVE" : "REJECTED"} label={p.status_label} /><div className="small muted">{p.status === "PAID" ? `Ref ${p.reference}` : p.reject_reason} · {date(p.processed_at)}</div></div><b className="num">{kwacha(p.amount)}</b></li>)}</ul>}
       </section>
     </div>
   );

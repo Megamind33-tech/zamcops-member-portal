@@ -1,72 +1,40 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { kwacha } from "@/lib/format";
 import type { Royalties } from "@/lib/types";
 
-/** Four numbers a writer wants first: what is waiting for them, what they have been paid, this quarter, and what is on its way. */
-export function RoyaltyCards({ r, action, skipMain }: { r: Royalties; action?: ReactNode; skipMain?: boolean }) {
-  const waiting = Number(r.available) > 0;
-  return (
-    <div className={`money-grid ${skipMain ? "nomain" : ""}`}>
-      {!skipMain && <div className={`card money main ${waiting ? "has" : ""}`}>
-        <div className="k">Available to collect</div>
-        <div className="v num">{kwacha(r.available)}</div>
-        <div className="s">{waiting ? "Ready to collect." : "Nothing waiting yet. When ZAMCOPS collects royalties for you, they appear here."}</div>
-        {action}
-      </div>}
-      <div className="card money"><div className="k">Collected by you</div><div className="v num">{kwacha(r.collected)}</div><div className="s">Paid out to you so far</div></div>
-      <div className="card money"><div className="k">{r.this_quarter.label}</div><div className="v num">{kwacha(r.this_quarter.amount)}</div><div className="s">Earned this quarter</div></div>
-      {Number(r.requested) > 0 && <div className="card money"><div className="k">On its way</div><div className="v num">{kwacha(r.requested)}</div><div className="s">Requested, waiting for ZAMCOPS to pay</div></div>}
-    </div>
-  );
-}
+const short = (n: number) => `${n < 0 ? "-" : ""}K${Math.abs(n) >= 1000 ? `${Math.round(Math.abs(n) / 100) / 10}k` : Math.round(Math.abs(n))}`;
 
-/** Earnings by quarter. A new member sees every quarter at K0 rather than an empty box. */
-export function QuarterBars({ quarters }: { quarters: Royalties["quarters"] }) {
-  const max = Math.max(...quarters.map((q) => Number(q.amount)), 0);
+/** What each quarter earned, one bar a quarter with its amount on it. Drawn at the real width of its card, so the figures are readable on a phone. */
+export function RoyaltyChart({ quarters }: { quarters: Royalties["quarters"] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(320);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const watch = new ResizeObserver(([e]) => setW(Math.max(200, e.contentRect.width)));
+    watch.observe(el); return () => watch.disconnect();
+  }, []);
+  const H = 220, T = 24, B = 28;
+  const vals = quarters.map((q) => Number(q.amount));
+  const high = Math.max(...vals, 0), low = Math.min(...vals, 0);
+  const foot = low < 0 ? 18 : 0; // room for the figure under a bar that goes below zero
+  const scale = (H - T - B - foot) / (high - low || 1);
+  const zero = T + high * scale || H - B;
+  const slot = W / quarters.length, bar = Math.min(56, slot * 0.6);
   return (
-    <div className="qbars" role="img" aria-label={`Royalties by quarter: ${quarters.map((q) => `${q.label} ${kwacha(q.amount)}`).join(", ")}`}>
-      {quarters.map((q, i) => {
-        const h = max > 0 ? Math.max(4, Math.round((Number(q.amount) / max) * 100)) : 4;
-        return (
-          <div key={q.label} className={`qbar ${i === quarters.length - 1 ? "cur" : ""}`}>
-            <span className="amt num">{Number(q.amount) > 0 ? kwacha(q.amount).replace(/\.00$/, "") : "K0"}</span>
-            <i style={{ height: `${h}%` }} />
-            <small>{q.label.replace(" ", "\u00a0")}</small>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Earnings over time as a smooth line with range pills, like a streaming-stats screen. A member with nothing yet sees a flat line at K0, not an empty box. */
-export function RoyaltyLine({ quarters }: { quarters: Royalties["quarters"] }) {
-  const [range, setRange] = useState<2 | 4 | 6>(6);
-  const q = quarters.slice(-range);
-  const W = 380, H = 250, L = 20, R = 38, T = 14, B = 30;
-  const vals = q.map((x) => Number(x.amount));
-  const max = Math.max(...vals, 0);
-  const top = max > 0 ? max * 1.15 : 100;
-  const pts = q.map((x, i) => [L + (i * (W - L - R)) / Math.max(q.length - 1, 1), T + (1 - Number(x.amount) / top) * (H - T - B)] as const);
-  const d = pts.map(([x, y], i) => {
-    if (i === 0) return `M${x},${y}`;
-    const [px, py] = pts[i - 1]; const cx = (px + x) / 2;
-    return `C${cx},${py} ${cx},${y} ${x},${y}`;
-  }).join(" ");
-  const grid = [0, 0.25, 0.5, 0.75, 1];
-  const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(Math.round(n)));
-  return (
-    <div>
-      <div className="pills" role="group" aria-label="Range">
-        {([[2, "6M"], [4, "1Y"], [6, "All time"]] as const).map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{l}</button>)}
-      </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="linechart" role="img" aria-label={`Royalties by quarter: ${q.map((x) => `${x.label} ${kwacha(x.amount)}`).join(", ")}`}>
-        {grid.map((g) => { const y = T + (1 - g) * (H - T - B); return <g key={g}><line x1={L} x2={W - R + 8} y1={y} y2={y} className="gl" /><text x={W - 2} y={y + 4} textAnchor="end" className="yl">{g === 0 ? "0" : fmt(top * g)}</text></g>; })}
-        <path d={`${d} L${pts[pts.length - 1][0]},${H - B} L${pts[0][0]},${H - B} Z`} fill="#2fa66a" fillOpacity=".12" />
-        <path d={d} fill="none" stroke="#2fa66a" strokeWidth="3" strokeLinecap="round" />
-        {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i === pts.length - 1 ? 5 : 3} className={i === pts.length - 1 ? "dot cur" : "dot"} />)}
-        {q.map((x, i) => <text key={x.label} x={pts[i][0]} y={H - 8} textAnchor="middle" className="xl">{x.label.replace(" 20", " ’")}</text>)}
+    <div ref={box}>
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Royalties by quarter: ${quarters.map((q) => `${q.label} ${kwacha(q.amount)}`).join(", ")}`}>
+        {vals.map((v, i) => {
+          const x = slot * (i + 0.5), h = Math.abs(v) * scale;
+          return (
+            <g key={quarters[i].label}>
+              {v !== 0 && <rect x={x - bar / 2} width={bar} y={v > 0 ? zero - h : zero} height={Math.max(h, 2)} rx={3} className={v < 0 ? "neg" : undefined} />}
+              <text x={x} y={v < 0 ? zero + h + 16 : zero - h - 8} className="v">{short(v)}</text>
+              <text x={x} y={H - 6}>{quarters[i].label.replace(" 20", " ’")}</text>
+            </g>
+          );
+        })}
+        <line x1={0} x2={W} y1={zero} y2={zero} />
       </svg>
     </div>
   );

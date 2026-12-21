@@ -24,19 +24,19 @@ function Credits() {
     try { await post(`/me/collaborations/${id}/respond/`, { action, note }); setDisputing(null); setNote(""); await reload(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
   };
   return (
-    <section className="phone" aria-label="Credits to confirm">
-      <div className="pf-head"><h2>Works that list you</h2></div>
-      <p className="muted" style={{ marginTop: -4 }}>Other members named you as a co-writer. Confirm what is true; you do not need to send any document.</p>
+    <section className="panel" aria-label="Credits to confirm">
+      <div className="panel-head"><h2>Works that list you</h2></div>
+      <p className="muted">Other members named you as a co-writer. Confirm what is true; you do not need to send any document.</p>
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="grid g2" style={{ marginTop: 10 }}>
+      <div className="grid g2">
         {shown.map((c) => (
           <div key={c.id} className="card credit">
             <Cover workId={c.work_id} title={c.title} has={c.has_artwork} />
             <div>
               <b>{c.title}</b>
               <div className="small muted">Listed by {c.listed_by} · {c.role_label}</div>
-              <div className="serif" style={{ fontSize: 24, margin: "4px 0" }}>{Number(c.share)}%</div>
-              {c.needs_match && <div className="small" style={{ color: "var(--copper)" }}>Listed as “{c.listed_as}”. Is this you?</div>}
+              <div className="serif">{Number(c.share)}%</div>
+              {c.needs_match && <div className="small muted">Listed as “{c.listed_as}”. Is this you?</div>}
               {c.confirmation === "PENDING" ? (
                 disputing === c.id ? (
                   <div>
@@ -63,28 +63,28 @@ function Body() {
   const verified = mine.filter((c) => c.verification === "VERIFIED").length;
   const attention = data.filter((w) => w.ownership !== "complete").length;
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>My Rights</h1></div>
           <div className="fig num">{data.length}</div>
           <div className="s">{data.length === 0 ? "Nothing yet." : `${data.length === 1 ? "work" : "works"} with rights, as declared and as verified by ZAMCOPS.`}</div>
-          {data.length === 0 && <Link href="/works/new" className="st-card-btn">Register a work</Link>}
+          {data.length === 0 && <Link href="/works/new" className="btn">Register a work</Link>}
         </div>
         {data.length > 0 && (
-          <div className="pf-stats">
+          <div className="stats">
             <div><span>Verified claims of yours</span><b className="num">{verified}</b></div>
-            <div><span>Need attention</span><b className={`num ${attention ? "pf-bad" : ""}`}>{attention}</b></div>
+            <div><span>Need attention</span><b className={`num ${attention ? "bad" : ""}`}>{attention}</b></div>
           </div>
         )}
       </section>
       <Credits />
       {data.length > 0 && (
-        <section className="phone">
-          <div className="pf-head"><h2>By work</h2></div>
+        <section className="panel">
+          <div className="panel-head"><h2>By work</h2></div>
           {data.map((w) => (
             <section key={w.id} className="card">
-              <div className="row spread"><h2 style={{ margin: 0 }}><Link href={`/works/${w.id}`}>{w.title}</Link></h2><span className="row"><Badge status={w.ownership} label={`Ownership ${w.ownership}`} /><Badge status={w.status} label={w.status_label} /></span></div>
+              <div className="row spread"><h2><Link href={`/works/${w.id}`}>{w.title}</Link></h2><span className="row"><Badge status={w.ownership} label={`Ownership ${w.ownership}`} /><Badge status={w.status} label={w.status_label} /></span></div>
               {w.claims.length === 0 ? <p className="muted">No ownership declared yet.</p> : (
                 <table className="table"><thead><tr><th>Holder</th><th>Kind</th><th>Right</th><th>Territory</th><th>Share</th><th>Status</th></tr></thead><tbody>
                   {w.claims.map((c) => <tr key={c.id}><td data-label="Holder"><b>{c.holder}</b>{c.mine && " (you)"}</td><td data-label="Kind">{c.kind_label}</td><td data-label="Right">{c.rights_category}</td><td data-label="Territory">{c.territory}</td><td data-label="Share" className="num">{c.percentage}%</td><td data-label="Status"><Badge status={c.conflict ? "conflict" : c.verification} label={c.conflict ? "Conflict" : c.verification} /></td></tr>)}

@@ -5,7 +5,7 @@ import { Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 
 export const money = (v: string | number) => `K${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+export const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 type Holder = { id: number; full_name: string; ipi: string; type: string; match_label: string; member: { id: number; name: string } | null; lines: number; total: string };
 type SLine = { id: number; work_title: string; iswc: string; roles: string; amount: string; state: string; claim: { status_label: string } | null };
@@ -68,8 +68,8 @@ export function DistributionView({ id, onClose }: { id: number; onClose: () => v
           {loading ? <Loading /> : data!.results.length === 0 ? <p className="muted small">Nobody matches.</p> : (
             <>
               {data!.results.map((h) => (
-                <button key={h.name_id} className="pf-item" onClick={() => setOpen(h.name_id)}>
-                  <span className="pf-thumb coin" aria-hidden>{(h.full_name || "?").charAt(0)}</span>
+                <button key={h.name_id} className="entry" onClick={() => setOpen(h.name_id)}>
+                  <span className="thumb coin" aria-hidden>{(h.full_name || "?").charAt(0)}</span>
                   <span><b>{h.full_name || "(no name)"}</b><small>{h.type}{h.ipi ? ` · IPI ${h.ipi}` : ""}{h.member ? ` · ${h.member.name}` : ""}</small><small className="role-line">{h.lines} song(s)</small></span>
                   <b className="num">{money(h.total)}</b>
                 </button>
@@ -95,8 +95,8 @@ export function WipoRegister() {
         <>
           <p className="muted small">{data.total.toLocaleString()} rights holder name(s) in WIPO Connect</p>
           {data.results.map((n) => (
-            <button key={n.id} className="pf-item" onClick={() => setOpen(n.id)}>
-              <span className="pf-thumb coin" aria-hidden>{(n.full_name || "?").charAt(0)}</span>
+            <button key={n.id} className="entry" onClick={() => setOpen(n.id)}>
+              <span className="thumb coin" aria-hidden>{(n.full_name || "?").charAt(0)}</span>
               <span><b>{n.full_name || "(no name)"}</b><small>{n.type}{n.ipi ? ` · IPI ${n.ipi}` : ""}{n.member ? ` · ${n.member.name}` : ""}</small><small className="role-line">{n.lines} statement line(s) · {money(n.total)}</small></span>
               <Badge status={n.member ? "VERIFIED" : "DRAFT"} label={n.member ? "Linked" : n.match_label} />
             </button>

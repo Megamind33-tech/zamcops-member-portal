@@ -21,22 +21,22 @@ export default function CatalogueReview() {
   const c = data.counts;
   const dl = (st: string, name: string) => download(`/staff/catalogues/${id}/export.csv?status=${st}`, name);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <Link className="back" href="/staff/catalogues">All catalogues</Link>
           <div className="row"><b>Catalogue · {data.publisher}{data.publisher_number ? ` (${data.publisher_number})` : ""}</b><Badge status={data.status} label={data.status_label} /></div>
           <h1 className="fig mn">{data.name}</h1>
           <div className="s">{c.ALL} song{c.ALL === 1 ? "" : "s"} · {c.SUBMITTED} waiting · {c.APPROVED} registered · {c.REJECTED} sent back</div>
-          <Link className="st-card-btn" href="/staff/catalogues">← All catalogues</Link>
         </div>
-        <div className="pf-tools">
+        <div className="tools">
           <button className="btn small ghost" onClick={() => dl("SUBMITTED", `catalogue-${id}-submitted.csv`)}>Download submitted list</button>
           <button className="btn small ghost" onClick={() => dl("APPROVED", `catalogue-${id}-registered.csv`)}>Download registered list</button>
           <button className="btn small ghost" onClick={() => dl("ALL", `catalogue-${id}-all.csv`)}>Download all</button>
         </div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", `Submitted (${c.SUBMITTED})`], ["APPROVED", `Registered (${c.APPROVED})`], ["REJECTED", `Sent back (${c.REJECTED})`], ["ALL", `All (${c.ALL})`]]} />
       </section>
-      <section className="phone">
+      <section className="panel">
         {data.results.length === 0 ? <Empty title="Nothing here">No songs in this list.</Empty> : (
           <>
             <table className="table">

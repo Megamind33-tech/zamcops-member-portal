@@ -30,15 +30,14 @@ export function SignaturePad({ has, onDone }: { has: boolean; onDone: () => unkn
   }
   if (has && !redo) return (
     <div>
-      <div style={{ maxWidth: 360, background: "#fff", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }}><PrivateImage path="/api/zam/me/signature/" alt="Your signature" /></div>
-      <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={() => setRedo(true)}>Draw it again</button>
+      <div className="sign-box"><PrivateImage path="/api/zam/me/signature/" alt="Your signature" /></div>
+      <button type="button" className="btn ghost small" onClick={() => setRedo(true)}>Draw it again</button>
     </div>
   );
   return (
     <div>
       {err && <Alert kind="red">{err}</Alert>}
-      <canvas ref={ref} width={900} height={300} aria-label="Signature pad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
-        style={{ width: "100%", maxWidth: 480, aspectRatio: "3 / 1", background: "#fff", border: "1.5px dashed #b9b2a0", borderRadius: 10, touchAction: "none", cursor: "crosshair" }} />
+      <canvas className="sign-pad" ref={ref} width={900} height={300} aria-label="Signature pad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} />
       <div className="row above">
         <button type="button" className="btn" disabled={!ink || busy} onClick={save}>{busy ? "Saving…" : "Save signature"}</button>
         <button type="button" className="btn ghost" onClick={clear}>Clear</button>

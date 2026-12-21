@@ -27,39 +27,42 @@ export default function Account() {
   const kycLabel = !member.national_id_number ? "Not provided" : idDoc ? (idDoc.review === "VERIFIED" ? "Verified" : idDoc.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing";
   const locked = member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT";
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>{member.category_label}</b></div>
           <h1 className="fig mn">{member.legal_name || member.email}</h1>
           <div className="s">{member.email}</div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-        <div className="pf-head"><h2>Identity verification</h2><Badge status={idDoc?.review ?? "PENDING"} label={kycLabel} /></div>
-        <p className="st-empty">Checked once, when you join.</p>
-        <div className="pf-stats">
+      </section>
+
+      <section className="panel">
+        <div className="panel-head"><h2>Identity verification</h2><Badge status={idDoc?.review ?? "PENDING"} label={kycLabel} /></div>
+        <p className="muted">Checked once, when you join.</p>
+        <div className="stats">
           <div><span>{member.national_id_type || "ID"} number</span><b className="num">{member.national_id_number ? `••••••${member.national_id_number.slice(-4)}` : "—"}</b></div>
           <div><span>ID document</span><b>{idDoc ? "Uploaded" : "Not uploaded"}</b></div>
         </div>
-        {!locked && <p style={{ marginTop: 14 }}><Link className="btn small ghost" href="/membership">Add or update in My Membership</Link></p>}
-        {locked && <p className="st-empty" style={{ marginTop: 12 }}>To change your NRC or ID document, contact ZAMCOPS.</p>}
+        {!locked && <p><Link className="btn small ghost" href="/membership">Add or update in My Membership</Link></p>}
+        {locked && <p className="muted">To change your NRC or ID document, contact ZAMCOPS.</p>}
       </section>
 
-      <section className="phone">
-        <div className="pf-head"><h2>Sign-in</h2></div>
+      <section className="panel">
+        <div className="panel-head"><h2>Sign-in</h2></div>
         <form onSubmit={change}>
           <Field label="Current password" htmlFor="op"><input id="op" className="input" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></Field>
           <Field label="New password" htmlFor="np" hint="At least 10 characters"><input id="np" className="input" type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></Field>
-          <div className="pf-tools">
+          <div className="tools">
             <button className="btn" disabled={!pw.current_password || pw.new_password.length < 10}>Change password</button>
             <button type="button" className="btn danger" onClick={async () => { await logout(); router.replace("/login"); }}>Sign out</button>
           </div>
         </form>
       </section>
 
-      <section className="phone">
-        <div className="pf-head"><h2>Notifications</h2></div>
-        {notes.loading ? <Loading /> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="st-empty">Nothing new.</p> : (
+      <section className="panel">
+        <div className="panel-head"><h2>Notifications</h2></div>
+        {notes.loading ? <Loading /> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="muted">Nothing new.</p> : (
           <ul className="feed">{notes.data!.map((n) => <li key={n.id}><span className="dot" /><div><b>{n.title}</b><div className="small muted">{n.body}</div></div><span className="small muted">{dateTime(n.created_at)}</span></li>)}</ul>
         )}
       </section>

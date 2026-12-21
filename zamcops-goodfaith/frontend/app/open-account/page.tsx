@@ -56,7 +56,7 @@ function Form() {
           <span className="small">I agree to ZAMCOPS handling my personal data as set out in the privacy notice.</span>
         </label>
         <button className="btn wide" disabled={busy || f.otp.length !== 6 || f.password.length < 12 || !f.consent}>{busy ? "Opening…" : "Open my account"}</button>
-        <div className="auth-or">OR</div>
+        <div className="auth-or">or</div>
         <button type="button" className="btn ghost wide" disabled={busy} onClick={() => { setSent(null); setF({ otp: "", password: "", consent: false }); }}>Didn&apos;t get it? Send a new code</button>
       </form>
     );
@@ -70,8 +70,8 @@ function Form() {
         <input id="oc" className="input mono" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} required />
       </Field>
       <button className="btn wide" disabled={busy || code.trim().length < 4}>{busy ? "Checking…" : "Send me a code"}</button>
-      <p className="small muted" style={{ marginTop: 12 }}>We email a code to the address ZAMCOPS holds for you, so only you can open the account.</p>
-      <div className="auth-or">OR</div>
+      <p className="small muted">We email a code to the address ZAMCOPS holds for you, so only you can open the account.</p>
+      <div className="auth-or">or</div>
       <Link href="/register" className="btn ghost wide">Not a ZAMCOPS member yet? Register</Link>
     </form>
   );

@@ -1,13 +1,12 @@
 "use client";
-import Link from "next/link";
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
+import { NavGroups, type NavItem } from "./NavGroups";
 import { ThemeToggle } from "./ThemeToggle";
 import { IconOut } from "./icons";
 
-type SheetItem = { href: string; label: string; icon: () => ReactNode };
 
 /** The phone menu behind the "More" tab, for both shells. Focus stays inside while it is open and returns to the tab on close. */
-export function MoreSheet({ items, isCurrent, onClose, onSignOut }: { items: readonly SheetItem[]; isCurrent: (href: string) => boolean; onClose: () => void; onSignOut: () => void }) {
+export function MoreSheet({ items, isCurrent, onClose, onSignOut }: { items: readonly NavItem[]; isCurrent: (href: string) => boolean; onClose: () => void; onSignOut: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -30,9 +29,9 @@ export function MoreSheet({ items, isCurrent, onClose, onSignOut }: { items: rea
       <div className="sheet" role="dialog" aria-modal="true" aria-label="More" ref={ref} tabIndex={-1} onKeyDown={keys}>
         <i className="grab" aria-hidden />
         <div className="sheet-top"><b className="sheet-h">More</b><button className="btn small ghost" onClick={onClose}>Close</button></div>
-        {items.map((i) => <Link key={i.href} href={i.href} onClick={onClose} aria-current={isCurrent(i.href) ? "page" : undefined}><i.icon />{i.label}</Link>)}
-        <ThemeToggle className="item" />
-        <button className="item" onClick={onSignOut}><IconOut />Sign out</button>
+        <NavGroups items={items} isCurrent={isCurrent} onPick={onClose} />
+        <ThemeToggle className="navlink" />
+        <button className="navlink" onClick={onSignOut}><IconOut />Sign out</button>
       </div>
     </>
   );

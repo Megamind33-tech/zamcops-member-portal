@@ -26,18 +26,19 @@ function Body({ id }: { id: string }) {
   };
   const full = a.tracks.length >= a.max_tracks;
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <Link className="back" href="/albums">Albums</Link>
           <div className="row"><b className="num">Album · {a.reference}</b></div>
           <h1 className="fig mn">{a.title}</h1>
           <div className="s">{a.track_count} of {a.max_tracks} tracks</div>
-          <div className="pf-tools above"><Badge status={a.status} label={a.status_label} /><Link className="btn small" href="/albums">← Albums</Link></div>
+          <div className="tools above"><Badge status={a.status} label={a.status_label} /></div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </section>
 
-      <section className="phone">
+      <section className="panel">
       <section className="card gap">
         <h2>Front and back cover</h2>
         <p className="muted small under">Once for the whole album.</p>
@@ -45,9 +46,9 @@ function Body({ id }: { id: string }) {
           {(["front", "back"] as const).map((side) => {
             const has = side === "front" ? a.has_artwork : a.has_artwork_back;
             return (
-              <label key={`${side}${ver}`} className={`upload-drop ${has ? "ok" : ""}`} style={{ minHeight: 200 }}>
-                {has && <div style={{ width: "100%", maxWidth: 180 }}><PrivateImage path={`/api/zam/albums/${a.id}/artwork/?side=${side}&v=${ver}`} alt={`${side} cover`} /></div>}
-                <b>{has ? `✓ ${side} cover` : `Tap to add the ${side} cover`}</b>
+              <label key={`${side}${ver}`} className={`upload-drop ${has ? "ok" : ""} tall`}>
+                {has && <div className="w-full max-w-45"><PrivateImage path={`/api/zam/albums/${a.id}/artwork/?side=${side}&v=${ver}`} alt={`${side} cover`} /></div>}
+                <b>{has ? `${side} cover added` : `Tap to add the ${side} cover`}</b>
                 <span className="small muted">{has ? (a.editable ? "Tap to replace" : "") : "JPG, PNG or WebP"}</span>
                 {a.editable && <input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={file(`/albums/${a.id}/artwork/`, { side }, `${side === "front" ? "Front" : "Back"} cover added.`)} />}
               </label>
@@ -60,14 +61,14 @@ function Body({ id }: { id: string }) {
         <h2>Studio receipt</h2>
         <p className="muted small under">From the recording studio. Once for the whole album.</p>
         <label className={`upload-drop ${a.has_receipt ? "ok" : ""}`}>
-          <b>{a.has_receipt ? "✓ Studio receipt attached" : "Tap to add the studio receipt"}</b><span className="small muted">PDF, JPG or PNG</span>
+          <b>{a.has_receipt ? "Studio receipt attached" : "Tap to add the studio receipt"}</b><span className="small muted">PDF, JPG or PNG</span>
           {a.editable && <input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={file(`/albums/${a.id}/receipt/`, {}, "Studio receipt added.")} />}
         </label>
       </section>
 
       </section>
 
-      <section className="phone">
+      <section className="panel">
       <section className="card gap">
         <h2>Tracks</h2>
         {a.tracks.length === 0 && <p className="muted">No tracks yet. Add the first one below.</p>}
@@ -81,7 +82,7 @@ function Body({ id }: { id: string }) {
             </div>
           </div>))}
         {a.editable && (full ? <Alert>An album holds at most {a.max_tracks} tracks.</Alert> : (
-          <form style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void run(() => post<AlbumDetail>(`/albums/${a.id}/tracks/`, t), "Track added. Now add its writers and shares.").then(() => setT({ title: "", language: "" })); }}>
+          <form onSubmit={(e) => { e.preventDefault(); void run(() => post<AlbumDetail>(`/albums/${a.id}/tracks/`, t), "Track added. Now add its writers and shares.").then(() => setT({ title: "", language: "" })); }}>
             <div className="grid g2">
               <Field label="Track title" htmlFor="tt"><input id="tt" className="input" value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} /></Field>
               <Field label="Language" htmlFor="tl"><input id="tl" className="input" value={t.language} onChange={(e) => setT({ ...t, language: e.target.value })} /></Field>
@@ -94,8 +95,8 @@ function Body({ id }: { id: string }) {
       </section>
 
       {a.editable && (
-        <section className="phone">
-          <h2 className="st-h">Submit the album</h2>
+        <section className="panel">
+          <h2 className="panel-title">Submit the album</h2>
           {a.missing.length > 0 ? <Alert>Still needed: {a.missing.join(", ")}.</Alert> : <p>Everything is in place. Submitting sends all {a.track_count} tracks to ZAMCOPS for review, each one reviewed on its own.</p>}
           <button className="btn" disabled={!a.can_submit} onClick={() => run(() => post<AlbumDetail>(`/albums/${a.id}/submit/`), "Submitted. ZAMCOPS will review each track.")}>Submit album</button>
         </section>

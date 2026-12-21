@@ -1,6 +1,7 @@
 "use client";
+import { IconCoin } from "@/components/icons";
 import { useState } from "react";
-import { RoyaltyLine } from "@/components/Royalties";
+import { RoyaltyChart } from "@/components/Royalties";
 import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
@@ -29,7 +30,7 @@ function RequestForm({ r, done }: { r: Royalties; done: (msg: string) => void })
       {err && <Alert kind="red">{err}</Alert>}
       <div className="grid g2">
         <Field label="Amount (ZMW)" htmlFor="pa" hint={`Up to ${kwacha(r.available)}`}>
-          <div className="row" style={{ flexWrap: "nowrap" }}>
+          <div className="row flex-nowrap">
             <input id="pa" className="input num" inputMode="decimal" value={v("amount")} onChange={(e) => setF({ ...f, amount: e.target.value })} />
             <button type="button" className="btn ghost small" onClick={() => setF({ ...f, amount: r.available })}>All</button>
           </div>
@@ -44,22 +45,22 @@ function RequestForm({ r, done }: { r: Royalties; done: (msg: string) => void })
         {bank && <Field label="Bank" htmlFor="pb"><input id="pb" className="input" value={v("bank_name")} onChange={(e) => setF({ ...f, bank_name: e.target.value })} /></Field>}
       </div>
       <button className="btn" disabled={busy || !Number(v("amount"))}>{busy ? "Sending…" : `Request ${kwacha(v("amount") || 0)}`}</button>
-      <p className="muted small" style={{ marginBottom: 0 }}>You will see it here once sent.</p>
+      <p className="muted small">You will see it here once sent.</p>
     </form>
   );
 }
 
 function PayoutRow({ p, onCancel }: { p: Payout; onCancel: () => void }) {
   return (
-    <div className="pf-item">
-      <span className="pf-thumb coin" aria-hidden>K</span>
+    <div className="entry">
+      <span className="thumb coin" aria-hidden><IconCoin /></span>
       <span>
         <b className="num">{kwacha(p.amount)}</b>
         <small>{p.method_label} · {p.account_hint} · asked {date(p.requested_at)}</small>
         {p.status === "PAID" && <small>Paid{p.processed_at ? ` ${date(p.processed_at)}` : ""}{p.reference ? " · ref " : ""}<span className="num">{p.reference}</span></small>}
-        {p.status === "REJECTED" && <small className="pf-bad">Declined: {p.reject_reason}</small>}
+        {p.status === "REJECTED" && <small className="bad">Declined: {p.reject_reason}</small>}
       </span>
-      {p.status === "REQUESTED" ? <button className="pf-buy mute" onClick={onCancel}>Cancel</button> : <Badge status={p.status === "PAID" ? "ACTIVE" : p.status === "REJECTED" ? "REJECTED" : "PENDING"} label={p.status_label} />}
+      {p.status === "REQUESTED" ? <button className="btn small ghost" onClick={onCancel}>Cancel</button> : <Badge status={p.status === "PAID" ? "ACTIVE" : p.status === "REJECTED" ? "REJECTED" : "PENDING"} label={p.status_label} />}
     </div>
   );
 }
@@ -75,43 +76,41 @@ export default function RoyaltiesPage() {
   }
   return (
     <>
-      <PageHead title="Royalties" />
+      <PageHead title="Royalties" lead="What ZAMCOPS has posted to you, and what you have been paid." />
       {msg && <Alert kind="green">{msg}</Alert>}
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="phones">
-        <section className="phone" aria-label="Statistic">
-          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b></div>
-          <div className="st-card" style={{ marginTop: 10 }}>
-            <div className="row spread"><b>Available to collect</b></div>
+      <div className="page">
+        <section className="panel bare" aria-label="Balance">
+          <div className="balance">
+            <div className="k">Available to collect</div>
             <div className="fig num">{kwacha(r.available)}</div>
             <div className="s">{Number(r.available) > 0 ? "Ready to collect." : "Nothing yet."}</div>
-            {r.can_request && <a href="#request" className="st-card-btn">Request payout</a>}
+            {r.can_request && <a href="#request" className="btn">Request payout</a>}
           </div>
-          <div className="pf-stats" style={{ margin: "4px 0 18px" }}>
+          <div className="stats">
             <div><span>Paid out</span><b className="num">{kwacha(r.collected)}</b></div>
             <div><span>{r.this_quarter.label}</span><b className="num">{kwacha(r.this_quarter.amount)}</b></div>
             {Number(r.requested) > 0 && <div><span>On its way</span><b className="num">{kwacha(r.requested)}</b></div>}
           </div>
-          <RoyaltyLine quarters={r.quarters} />
         </section>
+        <section className="panel" aria-label="Earnings"><h2>Earnings by quarter</h2><RoyaltyChart quarters={r.quarters} /></section>
 
-        <section className="phone" aria-label="Statements and payouts">
-          <div className="st-top"><span aria-hidden>‹</span><b>Statements</b></div>
-          <h2 className="st-h">Statements</h2>
-          {r.entries.length === 0 ? <p className="st-empty">No royalties yet.</p> : r.entries.map((e) => (
-            <div key={e.id} className="pf-item">
-              <span className="pf-thumb coin" aria-hidden>K</span>
+        <section className="panel" aria-label="Statements and payouts">
+          <h2 className="panel-title">Statements</h2>
+          {r.entries.length === 0 ? <p className="muted">No royalties yet.</p> : r.entries.map((e) => (
+            <div key={e.id} className="entry">
+              <span className="thumb coin" aria-hidden><IconCoin /></span>
               <span><b>{e.period}</b><small>{e.description || "Royalties collected"} · posted {date(e.posted_at)}</small></span>
-              <b className={`pf-amt num ${Number(e.amount) < 0 ? "neg" : ""}`}>{kwacha(e.amount)}</b>
+              <b className={`amount num ${Number(e.amount) < 0 ? "neg" : ""}`}>{kwacha(e.amount)}</b>
             </div>
           ))}
-          <h2 className="st-h" style={{ marginTop: 26 }}>Payout requests</h2>
-          {r.payouts.length === 0 ? <p className="st-empty">Requests you make appear here, with their status.</p> : r.payouts.map((p) => <PayoutRow key={p.id} p={p} onCancel={() => void cancel(p.id)} />)}
+          <h2 className="panel-title">Payout requests</h2>
+          {r.payouts.length === 0 ? <p className="muted">Requests you make appear here, with their status.</p> : r.payouts.map((p) => <PayoutRow key={p.id} p={p} onCancel={() => void cancel(p.id)} />)}
         </section>
 
-        <section className="phone" id="request">
-          <div className="pf-head"><h2>Request a payout</h2></div>
-          {r.can_request ? <RequestForm r={r} done={(m) => { setMsg(m); void reload(); }} /> : <p className="muted" style={{ marginBottom: 0 }}>{r.cannot_request_reason}</p>}
+        <section className="panel" id="request">
+          <div className="panel-head"><h2>Request a payout</h2></div>
+          {r.can_request ? <RequestForm r={r} done={(m) => { setMsg(m); void reload(); }} /> : <p className="muted">{r.cannot_request_reason}</p>}
         </section>
       </div>
     </>

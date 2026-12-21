@@ -19,7 +19,7 @@ type Data = { status: "none" | "pending" } | {
   status: "linked"; groups: Group[]; record: Rec; earned: string; works: { total: number; page: number; pages: number; results: Work[] }; corrections: Corr[]; fields: { code: string; label: string }[];
 };
 
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const money = (v: string) => `K${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ROLE: Record<string, string> = { C: "Composer", A: "Author", CA: "Composer & author", E: "Publisher", AR: "Arranger", AD: "Adapter", SE: "Sub-publisher" };
 
@@ -42,13 +42,13 @@ function Connect({ pending, onDone }: { pending: boolean; onDone: () => void }) 
           <div className="rec-hero-txt">
             <div className="rec-eyebrow">WIPO Connect</div>
             <h1>Connect your ZAMCOPS record</h1>
-            <p className="muted" style={{ margin: "6px 0 0", maxWidth: 640 }}>ZAMCOPS keeps your rights in WIPO Connect. Connect it to this account to see your names, numbers, every work you hold and what each past distribution paid you.</p>
+            <p className="muted max-w-160">ZAMCOPS keeps your rights in WIPO Connect. Connect it to this account to see your names, numbers, every work you hold and what each past distribution paid you.</p>
           </div>
         </div>
       </section>
       {msg === "pending" ? (
         <Section title="Waiting for ZAMCOPS">
-          <p style={{ padding: "12px 0" }}>We found a record for that code, but ZAMCOPS holds no email for it, so we cannot send you a code. A ZAMCOPS officer will check and confirm it is you. You will get a notification when it is done.</p>
+          <p>We found a record for that code, but ZAMCOPS holds no email for it, so we cannot send you a code. A ZAMCOPS officer will check and confirm it is you. You will get a notification when it is done.</p>
         </Section>
       ) : (
         <div className="rec-cols">
@@ -132,7 +132,7 @@ function Body() {
       <div className="rec-cols">
         <div>
           <Section title="My works" hint="Every work WIPO Connect holds with you on it" flush>
-            <div className="desk-tools" style={{ padding: 12, borderBottom: "1px solid var(--line)" }}>
+            <div className="desk-tools ruled">
               <input className="input grow" type="search" placeholder="Search title, ISWC or work number" aria-label="Search my works" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
             </div>
             <div className="desk-scroll"><table className="table">
@@ -141,8 +141,8 @@ function Body() {
                 {data.works.results.length === 0 && <tr><td colSpan={2} className="muted">No work matches.</td></tr>}
                 {data.works.results.map((w) => (
                   <tr key={w.id}>
-                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono" style={{ display: "block" }}>{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span></td>
-                    <td data-label="My part" className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x} style={{ marginRight: 6 }}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
+                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono block">{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span></td>
+                    <td data-label="My part" className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -177,8 +177,8 @@ function Body() {
           {data.corrections.length > 0 && (
             <Section title="What I asked to change">
               <dl className="kv-list">{data.corrections.map((c) => (
-                <div key={c.id}><dt>{c.field_label}<span className="small muted" style={{ display: "block" }}>{day(c.raised_at)}</span></dt>
-                  <dd><b>{c.proposed_value}</b><span style={{ display: "block", marginTop: 4 }}>{c.status === "OPEN" ? <span className="dot warn">Waiting for ZAMCOPS</span> : c.status === "DONE" ? <span className="dot ok">Updated in WIPO Connect</span> : <span className="dot bad">Not changed{c.close_note ? `: ${c.close_note}` : ""}</span>}</span></dd></div>))}
+                <div key={c.id}><dt>{c.field_label}<span className="small muted block">{day(c.raised_at)}</span></dt>
+                  <dd><b>{c.proposed_value}</b><span className="block">{c.status === "OPEN" ? <span className="dot warn">Waiting for ZAMCOPS</span> : c.status === "DONE" ? <span className="dot ok">Updated in WIPO Connect</span> : <span className="dot bad">Not changed{c.close_note ? `: ${c.close_note}` : ""}</span>}</span></dd></div>))}
               </dl>
             </Section>
           )}

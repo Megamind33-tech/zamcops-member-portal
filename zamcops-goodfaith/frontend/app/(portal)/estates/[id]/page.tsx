@@ -12,7 +12,7 @@ type Work = { id: number; main_id: string; title: string; iswc: string; roles: s
 type Data = { claim: Claim; status?: "linked"; record?: { main_id: string; type: string; death_date: string | null; names: { full_name: string; main_id: string; ipi: string }[] };
   earned?: string; works?: { total: number; page: number; pages: number; results: Work[] } };
 
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const money = (v: string) => `K${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function EstateRecord() {
@@ -32,7 +32,7 @@ export default function EstateRecord() {
   const c = data.claim;
   if (!data.record || !data.works) return (
     <div className="desk">
-      <div className="desk-head"><div><h1>Estate of {(c.owner?.name ?? "a late artist")}</h1><div className="sub"><Link href="/estates">Back to my estate claims</Link></div></div></div>
+      <div className="desk-head"><div><h1>Estate of {(c.owner?.name ?? "a late artist")}</h1><div className="sub"><Link href="/estates" className="back">All estate claims</Link></div></div></div>
       <Section title="Your claim">
         <dl className="kv-list">
           <div><dt>Status</dt><dd>{c.status_label}{c.decision_note ? ` · ${c.decision_note}` : ""}</dd></div>

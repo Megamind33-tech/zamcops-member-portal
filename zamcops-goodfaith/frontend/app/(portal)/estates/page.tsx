@@ -54,7 +54,7 @@ export default function Estates() {
           <label className="field"><span>How you are related</span><input className="input" name="relationship" required maxLength={60} placeholder="e.g. Wife, Son, Daughter" /></label>
           <label className="field"><span>Date of death</span><input className="input" type="date" name="date_of_death" /></label>
           {DOCS.map(([k, l]) => <label key={k} className="field"><span>{l}</span><input type="file" name={k} accept=".pdf,image/*" /></label>)}
-          <label className="field" style={{ gridColumn: "1 / -1" }}><span>Anything ZAMCOPS should know (optional)</span><input className="input" name="note" maxLength={1000} placeholder="e.g. other children are also heirs" /></label>
+          <label className="field col-span-full"><span>Anything ZAMCOPS should know (optional)</span><input className="input" name="note" maxLength={1000} placeholder="e.g. other children are also heirs" /></label>
           <div className="row"><button className="btn" disabled={busy}>{busy ? "Sending…" : "Send my claim"}</button>
             <span className="small muted">You can send the documents now or add them later. All three are needed before ZAMCOPS can approve.</span></div>
         </form>

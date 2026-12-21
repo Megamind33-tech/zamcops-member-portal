@@ -25,35 +25,35 @@ function Body() {
   return (
     <PublicFrame home="/staff" nav={false}>
       <div>
-        <section className="phone">
-          <div className="st-card">
+        <section className="panel">
+          <div className="top">
             <div className="row"><b>ZAMCOPS staff console</b></div>
-            <h1 className="fig" style={{ fontSize: 28 }}>{backup || me.two_factor ? "Two-factor is on" : "Two-factor sign-in"}</h1>
+            <h1 className="fig">{backup || me.two_factor ? "Two-factor is on" : "Two-factor sign-in"}</h1>
             <div className="s">{backup ? "Save your backup codes before you leave this page." : me.two_factor ? "Your account is protected by an authenticator app." : "Staff accounts must use an authenticator app before they can open the console."}</div>
           </div>
         </section>
-        <section className="phone">
+        <section className="panel">
           {backup ? (
             <>
-              <div className="pf-head"><h2>Backup codes</h2></div>
+              <div className="panel-head"><h2>Backup codes</h2></div>
               <Alert kind="green">Save these somewhere safe. Each works once if you lose your phone. They will not be shown again.</Alert>
-              <pre className="num" style={{ background: "var(--card)", padding: 12, borderRadius: 8, fontSize: 16, lineHeight: 1.9 }}>{backup.join("\n")}</pre>
+              <pre className="num codes">{backup.join("\n")}</pre>
               <button className="btn" onClick={() => router.replace("/staff")}>Continue to the console</button>
             </>
           ) : me.two_factor ? (
             <>
-              <div className="pf-head"><h2>Console access</h2></div>
+              <div className="panel-head"><h2>Console access</h2></div>
               <button className="btn" onClick={() => router.replace("/staff")}>Back to the console</button>
             </>
           ) : (
             <>
-              <div className="pf-head"><h2>Set up</h2></div>
+              <div className="panel-head"><h2>Set up</h2></div>
               {err && <Alert kind="red">{err}</Alert>}
               {!setup ? <button className="btn" onClick={begin}>Set up two-factor</button> : (
                 <form onSubmit={confirm}>
-                  <p style={{ marginTop: 0 }}>Scan this with Google Authenticator, Microsoft Authenticator or similar.</p>
+                  <p>Scan this with Google Authenticator, Microsoft Authenticator or similar.</p>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={setup.qr_code} alt="Authenticator QR code" width={200} height={200} style={{ background: "#fff", borderRadius: 8, padding: 6 }} />
+                  <img className="qr" src={setup.qr_code} alt="Authenticator QR code" width={200} height={200} />
                   <p className="small muted">Can&apos;t scan? Enter this key: <b className="num">{setup.secret}</b></p>
                   <Field label="6-digit code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
                   <button className="btn" disabled={busy || code.length < 6}>{busy ? "Turning on…" : "Turn on"}</button>

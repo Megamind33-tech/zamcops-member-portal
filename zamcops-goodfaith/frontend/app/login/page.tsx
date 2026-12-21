@@ -16,6 +16,7 @@ function Form() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!email || !password) { setError("Enter your email and password."); return; }
     setBusy(true);
     setError("");
     try {
@@ -35,10 +36,10 @@ function Form() {
       <Field label="Email address" htmlFor="email"><input id="email" className="input" placeholder="Enter your email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
       <Field label="Password" htmlFor="pw"><input id="pw" className="input" placeholder="Enter your password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
       <div className="auth-row">
-        <button className="btn" disabled={busy || !email || !password}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button className="btn" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         <Link href="/claim">Already added by ZAMCOPS?</Link>
       </div>
-      <div className="auth-or">OR</div>
+      <div className="auth-or">or</div>
       <Link href="/open-account" className="btn ghost wide">ZAMCOPS member? Open your account with your IPI number</Link>
     </form>
   );

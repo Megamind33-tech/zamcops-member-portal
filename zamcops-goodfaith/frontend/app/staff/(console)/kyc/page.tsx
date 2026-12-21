@@ -127,13 +127,13 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
         <td data-label="New email & phone">{r.email || <span className="muted">no email</span>}<div className="small muted">{r.mobile}</div></td>
         <td data-label="Rights owner">{r.party ? <><Link className="rowlink" href={`/staff/rights-owners/${r.party.id}`}>{r.party.name}</Link><div className="small muted mono">{r.party.main_id}</div></> : <span className="muted">—</span>}</td>
         <td data-label="Status"><Badge status={BADGE[r.status] ?? "DRAFT"} label={r.status_label} /><div className="small muted">{r.match_note}</div>
-          {r.wipo_error && <div className="small" style={{ color: "var(--red, #e5484d)" }}>WIPO Connect: {r.wipo_error}</div>}</td>
+          {r.wipo_error && <div className="small bad">WIPO Connect: {r.wipo_error}</div>}</td>
         <td><button className="btn small ghost" onClick={onToggle} aria-expanded={open}>{open ? "Hide" : "Details"}</button></td>
       </tr>
       {open && (
         <tr><td colSpan={6}>
-          <div className="row" style={{ gap: 28, flexWrap: "wrap", alignItems: "flex-start" }}>
-            <dl className="small" style={{ margin: 0 }}>
+          <div className="row gap-7 items-start">
+            <dl className="small">
               <dt className="muted">Home address</dt><dd>{[r.home_address, r.town, r.country].filter(Boolean).join(", ") || "—"}</dd>
               <dt className="muted">Postal address</dt><dd>{r.postal_address || "—"}</dd>
               <dt className="muted">Nationality</dt><dd>{r.nationality || "—"}</dd>
@@ -141,7 +141,7 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
               <dt className="muted">Form row</dt><dd>{r.row}</dd>
             </dl>
             {finance && (
-              <dl className="small" style={{ margin: 0 }}>
+              <dl className="small">
                 <dt className="muted">ID (NRC / passport)</dt><dd>{r.id_number || "—"}</dd>
                 <dt className="muted">Mobile money</dt><dd>{r.mobile_money || "—"}</dd>
                 <dt className="muted">Bank</dt><dd>{[r.bank_name, r.bank_account, r.bank_branch].filter(Boolean).join(" · ") || "—"}</dd>
@@ -150,27 +150,27 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
             )}
             {r.changes.length > 0 && (
               <div className="small"><b>What changed</b>
-                <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{r.changes.map((x, i) => <li key={i}>{x.where === "wipo" ? "WIPO Connect" : "Portal"} {x.field}: <span className="muted">{x.old || "(empty)"}</span> → {x.new}</li>)}</ul>
+                <ul className="bullets">{r.changes.map((x, i) => <li key={i}>{x.where === "wipo" ? "WIPO Connect" : "Portal"} {x.field}: <span className="muted">{x.old || "(empty)"}</span> becomes {x.new}</li>)}</ul>
               </div>
             )}
           </div>
           {choosing && (
-            <div style={{ marginTop: 12 }}>
-              {r.kind.toLowerCase().includes("successor") && <div className="small" style={{ marginBottom: 6 }}>This person answered as a <b>successor</b>. Enter the deceased artist&apos;s WIPO ID and press <b>Successor of this owner</b>: the artist&apos;s own details are kept.</div>}
-              {r.candidates.length > 0 && <div className="small muted" style={{ marginBottom: 6 }}>Possible owners — check the date of birth before choosing:</div>}
+            <div>
+              {r.kind.toLowerCase().includes("successor") && <div className="small">This person answered as a <b>successor</b>. Enter the deceased artist&apos;s WIPO ID and press <b>Successor of this owner</b>: the artist&apos;s own details are kept.</div>}
+              {r.candidates.length > 0 && <div className="small muted">Possible owners — check the date of birth before choosing:</div>}
               <div className="row tight">
                 {r.candidates.map((p) => (
                   <button key={p.id} className="btn small ghost" disabled={busy} onClick={() => act(String(p.id))}>{p.name} · <span className="mono">{p.main_id}</span> · born {day(p.birth_date)}</button>))}
               </div>
-              <div className="row" style={{ gap: 8, marginTop: 8 }}>
-                <input className="input" style={{ maxWidth: 220 }} placeholder="WIPO ID, e.g. 133-11920-R" aria-label="WIPO ID of the rights owner" value={wid} onChange={(e) => setWid(e.target.value)} />
+              <div className="row gap-2">
+                <input className="input max-w-55" placeholder="WIPO ID, e.g. 133-11920-R" aria-label="WIPO ID of the rights owner" value={wid} onChange={(e) => setWid(e.target.value)} />
                 <button className="btn small" disabled={busy || !wid.trim()} onClick={() => act(wid.trim())}>{busy ? "Applying…" : "This is the owner — apply"}</button>
                 <button className="btn small ghost" disabled={busy || !wid.trim()} onClick={() => act(wid.trim(), "successor")}>Successor of this owner</button>
               </div>
             </div>
           )}
           {canAct && (r.status === "MATCHED" || (r.status === "APPLIED" && r.wipo_error)) && (
-            <button className="btn small" style={{ marginTop: 12 }} disabled={busy} onClick={() => act()}>{busy ? "Applying…" : r.status === "APPLIED" ? "Try WIPO Connect again" : "Apply now"}</button>
+            <button className="btn small" disabled={busy} onClick={() => act()}>{busy ? "Applying…" : r.status === "APPLIED" ? "Try WIPO Connect again" : "Apply now"}</button>
           )}
         </td></tr>
       )}

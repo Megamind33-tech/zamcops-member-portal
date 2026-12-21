@@ -22,23 +22,23 @@ export default function Signatures() {
     } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." }); } finally { setBusy(false); }
   }
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>Official signatures</h1></div>
-          <div className="fig num">{list.data ? <>{list.data.length}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of 2 on file</span></> : "—"}</div>
+          <div className="fig num">{list.data ? <>{list.data.length}<span className="of"> of 2 on file</span></> : "—"}</div>
           <div className="s">Signed onto certificates and deeds.</div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>On file</h2></div>
-        {list.loading ? <Loading /> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.length === 0 ? <p className="st-empty">No signatures yet.</p> :
+      <section className="panel">
+        <div className="panel-head"><h2>On file</h2></div>
+        {list.loading ? <Loading /> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.length === 0 ? <p className="muted">No signatures yet.</p> :
           list.data.map((r) => <div key={r.office} className="row spread lined"><div><b>{r.office_label}</b> — {r.officer_name}{r.officer_title && ` (${r.officer_title})`}</div><span className="small muted">{dateTime(r.updated_at)} · {r.updated_by}</span></div>)}
       </section>
-      <section className="phone">
+      <section className="panel">
         <form onSubmit={save}>
-          <div className="pf-head"><h2>Add or replace</h2></div>
+          <div className="panel-head"><h2>Add or replace</h2></div>
           <div className="grid g2">
             <label className="field"><span className="label">Office</span><select className="input" value={f.office} onChange={(e) => setF({ ...f, office: e.target.value })}><option value="GENERAL_MANAGER">General Manager</option><option value="BOARD_SECRETARY">Board Secretary</option></select></label>
             <label className="field"><span className="label">Name printed under the signature</span><input className="input" required value={f.officer_name} onChange={(e) => setF({ ...f, officer_name: e.target.value })} /></label>

@@ -12,24 +12,24 @@ function Body() {
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const withCode = data.filter((w) => w.iswc?.iswc).length;
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>ISWC Services</h1></div>
-          <div className="fig num">{withCode}<span style={{ fontSize: "0.5em", opacity: 0.8 }}> of {data.length}</span></div>
+          <div className="fig num">{withCode}<span className="of"> of {data.length}</span></div>
           <div className="s">approved songs with an ISWC.</div>
         </div>
         {t && !t.iswc_billing_enabled && <Alert kind="green">ISWC requests are currently free of charge.</Alert>}
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>Approved works</h2></div>
+      <section className="panel">
+        <div className="panel-head"><h2>Approved works</h2></div>
         {data.length === 0 ? (
           <Empty title="No approved works yet">ISWC requests open once ZAMCOPS has approved a work.</Empty>
         ) : data.map((w) => (
-          <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
-            <span className="pf-thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>
+          <Link key={w.id} href={`/works/${w.id}`} className="entry">
+            <span className="thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>
             <span><b>{w.title}</b><small className="num">{w.iswc?.iswc || w.reference}</small></span>
-            {w.iswc ? <Badge status={w.iswc.state} label={w.iswc.state_label} /> : <span className="pf-buy">Add or request</span>}
+            {w.iswc ? <Badge status={w.iswc.state} label={w.iswc.state_label} /> : <span className="btn small">Add or request</span>}
           </Link>
         ))}
       </section>

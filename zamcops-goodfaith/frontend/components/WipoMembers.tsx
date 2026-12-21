@@ -48,7 +48,7 @@ export function DeskPager({ page, pages, total, size, onPage, onSize }: { page: 
         </select>}</span>
       <span className="desk-pager">
         <button className="btn small ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-        {near.map((p, i) => <span key={p} className="row" style={{ gap: 4 }}>{i > 0 && p - near[i - 1] > 1 && <span>…</span>}<button className={`btn small ${p === page ? "" : "ghost"}`} aria-current={p === page ? "page" : undefined} onClick={() => onPage(p)}>{p}</button></span>)}
+        {near.map((p, i) => <span key={p} className="row gap-1">{i > 0 && p - near[i - 1] > 1 && <span>…</span>}<button className={`btn small ${p === page ? "" : "ghost"}`} aria-current={p === page ? "page" : undefined} onClick={() => onPage(p)}>{p}</button></span>)}
         <button className="btn small ghost" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
       </span>
     </div>
@@ -72,10 +72,10 @@ export function CorrectionForm({ kind, id, fields, onSaved }: { kind: "PARTY" | 
     catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); } finally { setBusy(false); }
   };
   return (
-    <div className="desk-panel stack" style={{ gap: 10 }}>
+    <div className="desk-panel stack gap-2.5">
       {err && <Alert kind="red">{err}</Alert>}
       <div className="desk-tools">
-        <label className="field" style={{ flex: "0 1 260px" }}><span>What is wrong</span>
+        <label className="field basis-65"><span>What is wrong</span>
           <select className="input" value={field} onChange={(e) => setField(e.target.value)}>{fields.map((f) => <option key={f.code} value={f.code}>{f.label}</option>)}</select></label>
         <label className="field grow"><span>Correct value</span><input className="input" value={value} onChange={(e) => setValue(e.target.value)} /></label>
       </div>
@@ -99,18 +99,18 @@ export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows
           <thead><tr>{showTarget && <th>Record</th>}<th>Field</th><th>WIPO Connect has</th><th>Should be</th><th>Reason</th><th>Recorded</th><th>Status</th>{canAct && <th />}</tr></thead>
           <tbody>{rows.map((c) => (
             <tr key={c.id}>
-              {showTarget && <td data-label="Record">{c.party ? <Link className="rowlink" href={`/staff/rights-owners/${c.party.id}`}>{c.party.name}</Link> : c.work ? <Link className="rowlink" href={`/staff/musical-works/${c.work.id}`}>{c.work.title}</Link> : "—"}
+              {showTarget && <td data-label="Record" className="main-cell">{c.party ? <Link className="rowlink" href={`/staff/rights-owners/${c.party.id}`}>{c.party.name}</Link> : c.work ? <Link className="rowlink" href={`/staff/musical-works/${c.work.id}`}>{c.work.title}</Link> : "—"}
                 <span className="sub mono">{c.party ? `Rights owner ${c.party.main_id}` : c.work ? `Work ${c.work.main_id}` : ""}</span></td>}
               <td data-label="Field">{c.field_label}</td>
               <td data-label="WIPO Connect has">{c.current_value || <span className="muted">empty</span>}</td>
               <td data-label="Should be"><b>{c.proposed_value}</b></td>
-              <td data-label="Reason">{c.reason || <span className="muted">—</span>}</td>
+              <td data-label="Reason" className="full">{c.reason || <span className="muted">—</span>}</td>
               <td data-label="Recorded">{day(c.raised_at)}<span className="sub">{c.raised_by}</span></td>
               <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status === "OPEN" ? "To make" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
-              {canAct && <td>{c.status === "OPEN" && <div className="stack tight">
+              {canAct && c.status !== "OPEN" && <td />}{canAct && c.status === "OPEN" && <td className="acts"><div className="acts-row">
                 {c.writable && <button className="btn small" onClick={() => window.confirm(`Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c.id)}>Write it now</button>}
                 <ReasonButton label="Mark made" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c.id, "done", t)} />
-                <ReasonButton label="Reject" prompt="Why is this correction not being made?" onSubmit={(t) => act(c.id, "reject", t)} /></div>}</td>}
+                <ReasonButton label="Reject" prompt="Why is this correction not being made?" onSubmit={(t) => act(c.id, "reject", t)} /></div></td>}
             </tr>))}</tbody>
         </table>
       </div>

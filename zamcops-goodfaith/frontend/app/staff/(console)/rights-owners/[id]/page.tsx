@@ -52,7 +52,7 @@ function Works({ owner }: { owner: Owner }) {
                     <td data-label="Main ID" className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
                     <td data-label="Title"><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
                     <td data-label="ISWC" className="mono">{w.iswc || <span className="muted">—</span>}</td>
-                    <td data-label="Rights owners">{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, color: h.member_id === owner.id ? "var(--ink)" : undefined, fontWeight: h.member_id === owner.id ? 600 : undefined }}>{h.holder} <span className="chip">{h.role || "—"}</span></span>)}</td>
+                    <td data-label="Rights owners">{w.holders.map((h, i) => <span key={i} className={h.member_id === owner.id ? "sub holder ours" : "sub holder"}>{h.holder} <span className="chip">{h.role || "—"}</span></span>)}</td>
                     <td data-label="Registered" className="nowrap">{day(w.registration_date)}</td>
                     <td data-label="Status"><span className="stack-col">{w.status && <span className={`dot ${w.status === "VALID" || w.status === "SYNC" ? "ok" : w.status === "CONFLICT" ? "bad" : ""}`}>{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
                   </tr>
@@ -141,7 +141,7 @@ export default function RightsOwner() {
             {o.successors.length > 0 && (
               <Section title="Successors (from KYC)" hint="People who answered the KYC form as this owner's successor. The owner's own details above are not changed.">
                 {o.successors.map((x) => (
-                  <dl key={x.id} className="kv-list" style={{ marginBottom: 10 }}>
+                  <dl key={x.id} className="kv-list">
                     <div><dt>Name</dt><dd><b>{x.name}</b>{x.title && <span className="muted small"> · {x.title}</span>}</dd></div>
                     <div><dt>Phone</dt><dd className="mono">{x.phone || "—"}</dd></div>
                     <div><dt>Email</dt><dd>{x.email || "—"}</dd></div>
@@ -164,7 +164,7 @@ export default function RightsOwner() {
                 {o.identifiers.filter((x) => x.type !== "IPBN").map((x, i) => <div key={i}><dt>{x.type}</dt><dd className="mono">{x.value}</dd></div>)}
               </dl>
             </Section>
-            {can && <Section title="Something else is wrong?" hint="Shares, affiliations or anything not listed above"><div style={{ padding: "10px 0" }}><CorrectionForm kind="PARTY" id={o.id} fields={o.fields} onSaved={() => { reload(); setTab("corrections"); }} /></div></Section>}
+            {can && <Section title="Something else is wrong?" hint="Shares, affiliations or anything not listed above"><div><CorrectionForm kind="PARTY" id={o.id} fields={o.fields} onSaved={() => { reload(); setTab("corrections"); }} /></div></Section>}
             <p className="small muted">Last copied from WIPO Connect {day(o.synced_at)}.</p>
           </div>
         </div>

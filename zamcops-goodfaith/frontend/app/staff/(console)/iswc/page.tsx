@@ -12,11 +12,11 @@ type Row = { id: number; reference: string; title: string; state: string; state_
 function Assign({ r, done }: { r: Row; done: () => void }) {
   const [n, setN] = useState(""); const [a, setA] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (
-    <div style={{ flexBasis: "100%" }}>
+    <div className="basis-full">
       {err && <Alert kind="red">{err}</Alert>}
       <div className="row">
-        <input className="input" style={{ maxWidth: 220 }} placeholder="T-123.456.789-0" aria-label="Official ISWC" value={n} onChange={(e) => setN(e.target.value)} />
-        <input className="input" style={{ maxWidth: 200 }} placeholder="Agency reference" aria-label="Agency reference" value={a} onChange={(e) => setA(e.target.value)} />
+        <input className="input max-w-55" placeholder="T-123.456.789-0" aria-label="Official ISWC" value={n} onChange={(e) => setN(e.target.value)} />
+        <input className="input max-w-50" placeholder="Agency reference" aria-label="Agency reference" value={a} onChange={(e) => setA(e.target.value)} />
         <button className="btn small" disabled={busy || !n.trim()} onClick={async () => { setBusy(true); setErr(""); try { await post(`/staff/iswc/${r.id}/assign/`, { number: n, agency_reference: a }); done(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); } }}>Record assigned number</button>
         <ReasonButton label="Reject" prompt="Reason" onSubmit={async (reason) => { await post(`/staff/iswc/${r.id}/reject/`, { reason }); done(); }} />
       </div>
@@ -30,16 +30,16 @@ export default function Iswc() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/iswc/?state=${state}&page=${page}`);
   const label = ({ PENDING: "requests waiting", ASSIGNED: "numbers assigned", REJECTED: "requests rejected", ALL: "requests" } as Record<string, string>)[state];
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>ISWC requests</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
         </div>
         <Tabs value={state} onChange={(v) => { setState(v); setPage(1); }} items={[["PENDING", "Waiting"], ["ASSIGNED", "Assigned"], ["REJECTED", "Rejected"], ["ALL", "All"]]} />
       </section>
-      <section className="phone">
+      <section className="panel">
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <Empty title="Nothing here">No requests.</Empty>
         ) : (
@@ -49,7 +49,7 @@ export default function Iswc() {
                 <div><b>{r.title}</b> <span className="muted num">{r.reference}</span><div className="small muted">{r.submitted_by} · requested {date(r.requested_at)}</div></div>
                 <div className="row tight">{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}<Badge status={r.state} label={r.state_label} />{r.iswc && <span className="num">{r.iswc}</span>}</div>
                 {r.state === "PENDING" && <>
-                  {r.payload && <details style={{ flexBasis: "100%" }}><summary>Data to submit to the agency</summary><pre className="small" style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(r.payload, null, 2)}</pre></details>}
+                  {r.payload && <details className="basis-full"><summary>Data to submit to the agency</summary><pre className="small whitespace-pre-wrap">{JSON.stringify(r.payload, null, 2)}</pre></details>}
                   <Assign r={r} done={reload} />
                 </>}
               </div>))}

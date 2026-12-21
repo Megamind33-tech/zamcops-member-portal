@@ -11,7 +11,7 @@ type Row = Claim & { kyc: { stage_name: string; group_name: string; kind: string
 type List = Page<Row> & { counts: Record<string, number>; can_decide: boolean };
 
 const TABS: [string, string][] = [["PENDING", "Waiting"], ["APPROVED", "Approved"], ["REJECTED", "Not approved"]];
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 function Detail({ c: first, canDecide, onDone }: { c: Row; canDecide: boolean; onDone: () => void }) {
   const [c, setC] = useState(first); const [code, setCode] = useState("");
@@ -31,7 +31,7 @@ function Detail({ c: first, canDecide, onDone }: { c: Row; canDecide: boolean; o
   return (
     <div className="stack">
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="stack" style={{ gap: 10 }}>
+      <div className="stack gap-2.5">
         <KV k="Late artist">{c.owner ? <><b>{c.owner.name}</b> <span className="mono small">{c.owner.main_id}</span></> : "Not named yet"}</KV>
         <KV k="Successor">{c.name}</KV>
         <KV k="Relationship">{c.relationship || "—"}</KV>
@@ -75,23 +75,23 @@ export default function EstateClaims() {
   const [q, setQ] = useState("");
   const { data, error, loading, reload } = useApi<List>(`/staff/estate-claims/?status=${tab}&page=${page}&q=${encodeURIComponent(q.trim())}`);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card"><div className="row"><h1>Successor claims</h1></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top"><div className="row"><h1>Successor claims</h1></div>
           <div className="fig num">{data ? data.counts.PENDING ?? 0 : "—"}</div>
           <div className="s">waiting for a decision</div></div>
         <p className="muted small">Family of late artists, from the KYC form or their own portal account. Approving records the estate, adds them as heir and lets their own account manage the late artist&apos;s record.</p>
         <Tabs value={tab} onChange={(k) => { setTab(k); setPage(1); }} items={TABS.map(([k, l]) => [k, `${l} (${data?.counts[k] ?? 0})`])} />
       </section>
-      <section className="phone">
-        <input className="input" type="search" placeholder="Search successor, late artist or phone" aria-label="Search claims" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} style={{ marginBottom: 12 }} />
+      <section className="panel">
+        <input className="input" type="search" placeholder="Search successor, late artist or phone" aria-label="Search claims" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <Empty title="No claims here">Claims come from the KYC form or a member&apos;s own account.</Empty>
         ) : (
           <>
             {data.results.map((c) => (
-              <button key={c.id} className="pf-item" onClick={() => setOpen(c)}>
-                <span className="pf-thumb coin" aria-hidden>{c.name.charAt(0)}</span>
+              <button key={c.id} className="entry" onClick={() => setOpen(c)}>
+                <span className="thumb coin" aria-hidden>{c.name.charAt(0)}</span>
                 <span><b>{c.name}</b><small>{c.owner ? `${c.relationship || "Successor"} of ${c.owner.name} · ${c.owner.main_id}` : "Late artist not named yet"}</small>
                   <small className="role-line">{c.claimant ? "Has a portal account" : "No portal account yet"}{c.missing.length ? ` · missing ${c.missing.length}` : ""}</small></span>
                 <Badge status={c.status === "APPROVED" ? "VERIFIED" : c.status === "REJECTED" ? "REJECTED" : "PENDING"} label={c.status === "PENDING" ? "Waiting" : c.status_label} />

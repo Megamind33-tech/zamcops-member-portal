@@ -17,18 +17,18 @@ export default function Works() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/works/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const label = ({ SUBMITTED: "waiting for review, oldest first", APPROVED: "approved works", REJECTED: "sent back", ALL: "works" } as Record<string, string>)[status];
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>Works</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
-          <button className="st-card-btn" onClick={() => download(`/staff/works/export.csv?status=${status}`, "zamcops-works.csv")}>Download this list (CSV)</button>
+          <button className="btn" onClick={() => download(`/staff/works/export.csv?status=${status}`, "zamcops-works.csv")}>Download this list (CSV)</button>
         </div>
-        <div className="pf-search"><input className="input" type="search" placeholder="Title, reference or writer" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="search"><input className="input" type="search" placeholder="Title, reference or writer" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["ALL", "All"]]} />
       </section>
-      <section className="phone">
+      <section className="panel">
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <Empty title="Nothing here">No works match.</Empty>
         ) : (

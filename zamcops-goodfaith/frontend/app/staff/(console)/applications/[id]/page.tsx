@@ -24,7 +24,7 @@ function IssueIpi({ id, current, onDone, onError }: { id: number; current: strin
   return (
     <div className="stack">
       <div className="row tight">
-        <input className="input num" style={{ maxWidth: 200 }} aria-label="IPI number to issue" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
+        <input className="input num max-w-50" aria-label="IPI number to issue" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
         <button className="btn small" disabled={!v.trim() || (!!current && !reason.trim())} onClick={() => post(`/staff/members/${id}/ipi/`, { ipi_number: v, reason }).then(() => { setOpen(false); setV(""); onDone("IPI number issued. The member has been told."); }).catch((x) => onError(x.message))}>{current ? "Replace IPI" : "Issue IPI"}</button>
         {current && <button className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>}
       </div>
@@ -44,13 +44,13 @@ export default function Application() {
   const paid = d.payments.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
   const canDecide = d.status === "SUBMITTED";
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <Link className="back" href="/staff/applications">All applications</Link>
           <div className="row"><b>Application</b><Badge status={d.status} label={d.status_label} /></div>
           <h1 className="fig mn">{d.name}</h1>
           <div className="s">{d.category_label}{d.member_number ? " · " + d.member_number : ""}</div>
-          <Link className="st-card-btn" href="/staff/applications">← All applications</Link>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving.</Alert>}
@@ -58,8 +58,8 @@ export default function Application() {
         {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
       </section>
 
-      <section className="phone">
-        <div className="pf-head"><h2>Identity (KYC)</h2></div>
+      <section className="panel">
+        <div className="panel-head"><h2>Identity (KYC)</h2></div>
         <div className="grid g3">
           <KV k="Legal name">{d.name}</KV>
           {person && <KV k="Date of birth">{date(d.date_of_birth)}</KV>}
@@ -72,14 +72,14 @@ export default function Application() {
         </div>
       </section>
 
-      <section className="phone">
-        <div className="pf-head"><h2>IPI number</h2></div>
+      <section className="panel">
+        <div className="panel-head"><h2>IPI number</h2></div>
         <IssueIpi id={Number(id)} current={d.ipi_number} onDone={(t) => run(async () => {}, t)} onError={(t) => setMsg({ kind: "red", text: t })} />
       </section>
 
       {d.wipo && (
-        <section className="phone">
-          <div className="pf-head"><h2>WIPO Connect</h2></div>
+        <section className="panel">
+          <div className="panel-head"><h2>WIPO Connect</h2></div>
           {d.wipo.linked ? (
             <div className="stack">
               <p className="small">Linked as {d.wipo.names.join(", ")}.</p>
@@ -90,8 +90,8 @@ export default function Application() {
         </section>
       )}
 
-      <section className="phone">
-        <div className="pf-head"><h2>Documents</h2></div>
+      <section className="panel">
+        <div className="panel-head"><h2>Documents</h2></div>
         <div className="row spread lined"><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-photo/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
         <div className="row spread lined"><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-signature/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
         {d.documents.length === 0 ? <Alert kind="red">No documents uploaded.</Alert> : d.documents.map((x) => (
@@ -105,16 +105,16 @@ export default function Application() {
           </div>))}
       </section>
 
-      {d.representatives.length > 0 && <section className="phone"><div className="pf-head"><h2>Representatives</h2></div>{d.representatives.map((r, i) => <div key={i} style={{ padding: "6px 0" }}><b>{r.name}</b> <span className="muted">{r.position} · {r.phone}</span></div>)}</section>}
+      {d.representatives.length > 0 && <section className="panel"><div className="panel-head"><h2>Representatives</h2></div>{d.representatives.map((r, i) => <div key={i}><b>{r.name}</b> <span className="muted">{r.position} · {r.phone}</span></div>)}</section>}
 
-      <section className="phone">
-        <div className="pf-head"><h2>Payments</h2></div>
-        {d.payments.length === 0 ? <p className="st-empty">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread lined"><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
+      <section className="panel">
+        <div className="panel-head"><h2>Payments</h2></div>
+        {d.payments.length === 0 ? <p className="muted">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread lined"><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
       </section>
 
       {canDecide && (
-        <section className="phone">
-          <div className="pf-head"><h2>Decision</h2></div>
+        <section className="panel">
+          <div className="panel-head"><h2>Decision</h2></div>
           {!paid && <Alert kind="red">No confirmed payment is recorded. Approval will be refused.</Alert>}
           <div className="row">
             <button className="btn" onClick={() => run(() => post(`/staff/applications/${id}/approve/`), "Approved. The member has been given a number and notified.")}>Approve and issue member number</button>

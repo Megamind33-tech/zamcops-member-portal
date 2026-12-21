@@ -40,7 +40,7 @@ function Move({ songs, onDone }: { songs: Song[]; onDone: () => void }) {
         ) : (
           <>
             <input className="input" placeholder="Name or member number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find publisher" />
-            {q.trim().length >= 3 && hits.map((h) => <button type="button" key={h.member_number} className="pf-item" onClick={() => setTo(h)}><span><b>{h.name}</b><small className="num">{h.member_number}</small></span></button>)}
+            {q.trim().length >= 3 && hits.map((h) => <button type="button" key={h.member_number} className="entry" onClick={() => setTo(h)}><span><b>{h.name}</b><small className="num">{h.member_number}</small></span></button>)}
           </>
         )}
       </div>
@@ -69,10 +69,10 @@ function Row({ t, reload }: { t: Transfer; reload: () => void }) {
   return (
     <section className="card gap">
       <div className="row spread">
-        <span><b>{t.direction === "out" ? "To" : "From"} {other.name}</b><br /><small className="muted num">{t.reference} · from {new Date(t.effective_date).toLocaleDateString()}</small></span>
+        <span><b>{t.direction === "out" ? "To" : "From"} {other.name}</b><br /><small className="muted num">{t.reference} · from {new Date(t.effective_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small></span>
         <Badge status={badge(t.status)} label={t.status_label} />
       </div>
-      <p className="small" style={{ margin: "8px 0" }}>{t.works.map((w) => w.title).join(" · ")}</p>
+      <p className="small">{t.works.map((w) => w.title).join(" · ")}</p>
       {t.decision_note && <p className="small muted">“{t.decision_note}”</p>}
       {err && <Alert kind="red">{err}</Alert>}
       {t.direction === "in" && t.status === "AWAITING_RECEIVER" && (
@@ -88,22 +88,22 @@ function Body() {
   const isPub = member?.category === "PUBLISHER";
   const { data, error, loading, reload } = useApi<Data>(isPub ? "/me/transfers/" : null);
   const [moving, setMoving] = useState(false);
-  if (!isPub) return <div className="phones"><section className="phone"><div className="st-card"><div className="row"><h1>Transfers</h1></div><div className="fig mn">For publishers</div></div></section></div>;
+  if (!isPub) return <div className="page"><section className="panel"><div className="top"><div className="row"><h1>Transfers</h1></div><div className="fig mn">For publishers</div></div></section></div>;
   if (loading) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const waiting = data.transfers.filter((t) => t.direction === "in" && t.status === "AWAITING_RECEIVER").length;
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>Transfers</h1></div>
           <div className="fig num">{data.songs.length}</div>
           <div className="s">{data.songs.length === 1 ? "song" : "songs"} you publish{waiting ? ` · ${waiting} offered to you` : ""}</div>
-          <button className="st-card-btn" disabled={data.songs.length === 0} onClick={() => setMoving(true)}>⇄ Move songs</button>
+          <button className="btn" disabled={data.songs.length === 0} onClick={() => setMoving(true)}>Move songs</button>
         </div>
         <p className="muted small">Move songs to another publisher with a signed agreement.</p>
       </section>
-      <section className="phone">
+      <section className="panel">
         {data.transfers.length === 0 ? <Empty title="No transfers yet">Songs you move to another publisher appear here.</Empty> : data.transfers.map((t) => <Row key={t.id} t={t} reload={reload} />)}
       </section>
       {moving && <SlideOver title="Move songs" eyebrow="Transfers" onClose={() => setMoving(false)}><Move songs={data.songs} onDone={() => { setMoving(false); reload(); }} /></SlideOver>}

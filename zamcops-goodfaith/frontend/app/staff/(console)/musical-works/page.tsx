@@ -42,9 +42,9 @@ export default function MusicalWorks() {
                 {data.results.map((w) => (
                   <tr key={w.id} className="click" onClick={() => router.push(`/staff/musical-works/${w.id}`)}>
                     <td data-label="Main ID" className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
-                    <td data-label="Title"><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
+                    <td data-label="Title" className="main-cell"><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
                     <td data-label="ISWC" className="mono">{w.iswc || <span className="muted">—</span>}</td>
-                    <td data-label="Rights owners">{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, fontWeight: h.member_id ? 600 : undefined }}>{h.holder} <span className="chip" title={ROLE[h.role] ?? ""}>{h.role || "—"}</span>{h.name_number ? <span className="muted mono small"> {h.name_number}</span> : null}</span>)}</td>
+                    <td data-label="Rights owners" className="two">{w.holders.map((h, i) => <span key={i} className={h.member_id ? "sub holder ours" : "sub holder"}>{h.holder} <span className="chip" title={ROLE[h.role] ?? ""}>{h.role || "—"}</span>{h.name_number ? <span className="muted mono small"> {h.name_number}</span> : null}</span>)}</td>
                     <td data-label="Registered" className="nowrap">{day(w.registration_date)}</td>
                     <td data-label="Status"><span className="stack-col">{w.status && <span className="dot">{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
                   </tr>

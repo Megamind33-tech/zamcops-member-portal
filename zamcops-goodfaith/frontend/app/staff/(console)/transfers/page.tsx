@@ -18,10 +18,10 @@ function Card({ t, reload }: { t: Transfer; reload: () => void }) {
   return (
     <section className="card gap">
       <div className="row spread"><b className="num">{t.reference}</b><Badge status={badge(t.status)} label={t.status_label} /></div>
-      <div className="kv-grid" style={{ margin: "10px 0" }}>
+      <div className="kv-grid">
         <KV k="From">{t.from.name} · {t.from.number}</KV>
         <KV k="To">{t.to.name} · {t.to.number}</KV>
-        <KV k="Effective">{new Date(t.effective_date).toLocaleDateString()}</KV>
+        <KV k="Effective">{new Date(t.effective_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</KV>
         <KV k="Songs">{t.works.length}</KV>
       </div>
       <p className="small">{t.works.map((w) => `${w.title} (${w.reference})`).join(" · ")}</p>
@@ -42,9 +42,9 @@ export default function Transfers() {
   const [status, setStatus] = useState("AWAITING_STAFF"); const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApi<Page<Transfer>>(`/staff/transfers/?status=${status}&page=${page}`);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>Transfers</h1></div>
           <div className="fig num">{status === "AWAITING_STAFF" && data ? data.total : "—"}</div>
           <div className="s">songs moving between publishers, waiting for you</div>
@@ -52,7 +52,7 @@ export default function Transfers() {
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["AWAITING_STAFF", "To approve"], ["AWAITING_RECEIVER", "With publisher"], ["APPROVED", "Done"], ["ALL", "All"]]} />
         <p className="muted small">Check the signed agreement before approving.</p>
       </section>
-      <section className="phone">
+      <section className="panel">
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <Empty title="Nothing here">No transfer is at this stage.</Empty>
         ) : <>{data.results.map((t) => <Card key={t.id} t={t} reload={reload} />)}<Pager page={data.page} pages={data.pages} onPage={setPage} /></>}

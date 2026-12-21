@@ -19,10 +19,10 @@ export function ActivationCard({ amount, deadline, lapsed }: { amount?: string |
     catch (x) { setErr(x instanceof Error ? x.message : "Could not start payment."); setBusy(false); }
   }
   return (
-    <div className="phones" style={{ marginBottom: 18 }}>
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>{lapsed ? "Registration window ended" : "Account activation"}</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="balance">
+          <div className="k">{lapsed ? "Registration window ended" : "Account activation"}</div>
           <div className="fig">{lapsed ? "Pay again to restart" : amount ? `K${Number(amount)}` : "Activation fee"}</div>
           <div className="s">{lapsed ? "The 3-month window ended before your registration was completed. The fee is non-refundable: pay it again to start a new 3-month window." : "The activation fee is non-refundable. To become a member, pay it and get your first work approved"}{!lapsed && deadline ? ` by ${deadline}.` : !lapsed ? " within 3 months." : ""}</div>
         </div>

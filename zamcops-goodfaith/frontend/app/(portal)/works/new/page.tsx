@@ -51,9 +51,9 @@ function Form() {
   }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <form onSubmit={submit} noValidate className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <form onSubmit={submit} noValidate className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>Step 1 of 4 · The work</b></div>
           <h1 className="fig mn">Register a work</h1>
           <div className="s">Name and covers.</div>
@@ -61,27 +61,27 @@ function Form() {
         <Alert>Releasing an album or EP of up to 10 tracks? <Link href="/albums"><b>Start an album</b></Link> instead: you add the front and back cover and the studio receipt once for all tracks.</Alert>
         {general && <Alert kind="red">{general}</Alert>}
       </section>
-      <section className="phone">
+      <section className="panel">
         <section className="card gap">
           <b>Cover art — front and back</b>
-          <p className="muted small" style={{ margin: "2px 0 12px" }}>Your real front and back covers.</p>
+          <p className="muted small">Your real front and back covers.</p>
           <div className="grid g2">
             {(["front", "back"] as const).map((side) => (
               <div key={side} className="cover-pick">
-                <div className="cover" style={{ background: preview[side] ? "transparent" : "var(--paper)", border: preview[side] ? 0 : "1.5px dashed #ffffff30" }}>
+                <div className={preview[side] ? "cover" : "cover blank"}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {preview[side] ? <img src={preview[side]!} alt={`Chosen ${side} cover`} /> : <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--ink-2)", fontSize: 12 }}>No {side} cover</span>}
+                  {preview[side] ? <img src={preview[side]!} alt={`Chosen ${side} cover`} /> : <span className="cover-none">No {side} cover</span>}
                 </div>
                 <div>
-                  <b style={{ textTransform: "capitalize" }}>{side} cover</b>
-                  <div style={{ marginTop: 8 }}><label className="btn ghost small">{preview[side] ? "Change picture" : "Choose picture"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={pick(side)} /></label></div>
+                  <b className="capitalize">{side} cover</b>
+                  <div><label className="btn ghost small">{preview[side] ? "Change picture" : "Choose picture"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={pick(side)} /></label></div>
                 </div>
               </div>
             ))}
           </div>
         </section>
       </section>
-      <section className="phone">
+      <section className="panel">
         <section className="card">
           <Field label="Title of the work" htmlFor="t" error={errs.title}><input id="t" className="input" value={f.title} onChange={set("title")} required autoFocus /></Field>
           <div className="grid g2">
@@ -99,20 +99,20 @@ function Form() {
               {!artistId && <MemberPicker label="Or a ZAMCOPS member" hint="Optional. Search for a registered member." value={onBehalf} onChange={setOnBehalf} />}
             </>
           )}
-          <Field label="▶ YouTube link" htmlFor="yt" error={errs.youtube_url}><input id="yt" className="input" type="url" inputMode="url" placeholder="Paste link (optional)" value={f.youtube_url} onChange={set("youtube_url")} /></Field>
-          <details style={{ marginBottom: 14 }}>
-            <summary style={{ cursor: "pointer", fontWeight: 600, padding: "6px 0" }}>More details (optional)</summary>
-            <div style={{ marginTop: 10 }}>
+          <Field label="YouTube link" htmlFor="yt" error={errs.youtube_url}><input id="yt" className="input" type="url" inputMode="url" placeholder="Paste link (optional)" value={f.youtube_url} onChange={set("youtube_url")} /></Field>
+          <details>
+            <summary>More details (optional)</summary>
+            <div>
               <div className="field">
                 <label>Other titles</label>
-                {alts.map((a, i) => <div key={i} className="row"><input className="input" style={{ flex: 1 }} aria-label={`Other title ${i + 1}`} value={a} onChange={(e) => setAlts(alts.map((x, j) => (j === i ? e.target.value : x)))} /><button type="button" className="btn small danger" onClick={() => setAlts(alts.filter((_, j) => j !== i))}>Remove</button></div>)}
+                {alts.map((a, i) => <div key={i} className="row"><input className="input flex-1 min-w-0" aria-label={`Other title ${i + 1}`} value={a} onChange={(e) => setAlts(alts.map((x, j) => (j === i ? e.target.value : x)))} /><button type="button" className="btn small danger" onClick={() => setAlts(alts.filter((_, j) => j !== i))}>Remove</button></div>)}
                 <div><button type="button" className="btn small ghost" onClick={() => setAlts([...alts, ""])}>Add another title</button></div>
               </div>
               <Field label="Existing society reference" htmlFor="cwr" hint="Only if already registered elsewhere" error={errs.existing_cwr_reference}><input id="cwr" className="input" value={f.existing_cwr_reference} onChange={set("existing_cwr_reference")} /></Field>
               <Field label="Lyrics" htmlFor="ly"><textarea id="ly" className="input" value={f.lyrics} onChange={set("lyrics")} /></Field>
             </div>
           </details>
-          <button className="btn" disabled={busy || !f.title.trim()} style={{ width: "100%" }}>{busy ? "Saving…" : "Save and add co-writers"}</button>
+          <button className="btn w-full" disabled={busy || !f.title.trim()}>{busy ? "Saving…" : "Save and add co-writers"}</button>
         </section>
       </section>
     </form>

@@ -54,12 +54,12 @@ function Representatives({ editable, onChange }: { editable: boolean; onChange: 
     catch (x) { setErr(x instanceof Error ? x.message : "Failed"); }
   }
   return (
-    <section className="card" style={{ marginTop: 18 }}>
+    <section className="card">
       <h2>Representatives</h2>
       <p className="muted small under">At least one person.</p>
       {(reps.data ?? []).map((x) => <div key={x.id} className="row spread lined"><div><b>{x.full_name}</b> <span className="muted">{x.position}</span></div>{x.is_authorised_signatory && <Badge status="VERIFIED" label="Signatory" />}</div>)}
       {editable && (
-        <form onSubmit={add} style={{ marginTop: 12 }}>
+        <form onSubmit={add}>
           {err && <Alert kind="red">{err}</Alert>}
           <div className="grid g2">
             <Field label="Full name" htmlFor="rn"><input id="rn" className="input" required value={r.full_name} onChange={(e) => setR({ ...r, full_name: e.target.value })} /></Field>
@@ -149,14 +149,14 @@ export default function Membership() {
   const issued = member.status === "ACTIVE" || member.status === "LAPSED" || member.status === "SUBMITTED";
   const dl = (path: string, name: string) => download(path, name).catch((e) => setMsg({ kind: "red", text: e.message }));
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>{member.category_label} membership</h1></div>
           <div className="fig mn num">{issued ? (member.member_number ?? "Pending approval") : "Not yet a member"}</div>
           <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Issued on approval.") : editable ? "Details, documents, then pay." : ""}</div>
         </div>
-        <div className="pf-stats">
+        <div className="stats">
           <div><span>Status</span><b><Badge status={member.status} label={member.status_label} /></b></div>
           {issued && member.registered_on && <div><span>Registered</span><b className="num">{date(member.registered_on)}</b></div>}
           {issued && member.expires_on && <div><span>Valid until</span><b className="num">{date(member.expires_on)}</b></div>}
@@ -165,42 +165,42 @@ export default function Membership() {
         {!member.has_signature && <Alert><b>Sign your application.</b> Draw your signature below. Your application form is only issued once it is signed, and it is signed onto your Deed of Assignment too.</Alert>}
         {member.status === "REJECTED" && <Alert kind="red"><b>Application not approved.</b> {member.rejection_reason || "Contact ZAMCOPS for details."}</Alert>}
         {issued && (
-          <div className="pf-tools above">
+          <div className="tools above">
             {member.status === "ACTIVE" && <button className="btn" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
             {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => dl("/me/certificate.pdf", "ZAMCOPS-certificate.pdf")}>Download certificate</button>}
             <button className="btn ghost" disabled={!member.has_signature} title={member.has_signature ? "" : "Sign first"} onClick={() => dl("/me/application.pdf", "ZAMCOPS-application-form.pdf")}>Application form</button>
             {canRenew && <button className="btn ghost" onClick={renew}>Renew membership</button>}
           </div>
         )}
-        {member.status === "SUBMITTED" && <p className="st-empty" style={{ marginTop: 12 }}>With ZAMCOPS for review.</p>}
+        {member.status === "SUBMITTED" && <p className="muted">With ZAMCOPS for review.</p>}
       </section>
 
-      <section className="phone">
-      <section className="card ipi-card" style={{ marginBottom: 18 }}>
-        <div className="eyebrow">IPI number</div>
+      <section className="panel">
+      <section className="card ipi-card">
+        <div className="kv-k">IPI number</div>
         {member.ipi_number ? <><b className="num">{member.ipi_number}</b><small className="muted">Issued by ZAMCOPS{member.ipi_issued_at ? ` · ${date(member.ipi_issued_at)}` : ""}</small></>
           : <small className="muted">ZAMCOPS issues your IPI number. It will show here.</small>}
       </section>
-      <section className="card" id="photo" style={{ marginBottom: 18 }}>
+      <section className="card" id="photo">
         <h2>Your ID card</h2>
         <p className="muted small under">{member.has_photo ? "This is how your card will look." : "Add a clear, front-facing photo of yourself. It is printed on your membership ID card."} Your photo is private: only you and ZAMCOPS staff can see it.</p>
-        <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div className="row gap-4.5 items-end">
           <MemberCard member={member} />
           <PhotoUpload member={member} onDone={refresh} />
         </div>
       </section>
-      <section className="card" id="signature" style={{ marginBottom: 18 }}>
+      <section className="card" id="signature">
         <h2>Your signature</h2>
         <p className="muted small under">Draw it once.</p>
         <SignaturePad has={member.has_signature} onDone={refresh} />
       </section>
       </section>
 
-      <section className="phone">
+      <section className="panel">
       <form onSubmit={save} className="card">
         <h2>Your details</h2>
         {member.missing.length > 0 && editable && <Alert>To apply you still need: <b>{member.missing.map(human).join(", ")}</b>.</Alert>}
-        <div className="grid g2" style={{ marginTop: 14 }}>
+        <div className="grid g2">
           {fields.map((f) => (
             <Field key={f.k} label={f.label} htmlFor={`f-${f.k}`} hint={f.hint} error={errs[f.k]}>
               {f.options ? (
@@ -219,7 +219,7 @@ export default function Membership() {
 
       </section>
 
-      <section className="phone">
+      <section className="panel">
       <section className="card">
         <h2>Supporting documents</h2>
         <p className="muted small under">PDF or photo. Private.</p>
@@ -228,10 +228,10 @@ export default function Membership() {
         )}
         {editable && (
           <div className="row above">
-            <select className="input" style={{ width: "auto" }} aria-label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>
+            <select className="input w-auto" aria-label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>
               {DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-            <label className="btn ghost" style={{ cursor: "pointer" }}>Choose file<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={addDoc} /></label>
+            <label className="btn ghost">Choose file<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={addDoc} /></label>
           </div>
         )}
       </section>
@@ -241,8 +241,8 @@ export default function Membership() {
       </section>
 
       {editable && (
-        <section className="phone">
-          <h2 className="st-h">Apply</h2>
+        <section className="panel">
+          <h2 className="panel-title">Apply</h2>
           <p className="muted">Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed.</p>
           {applyErr && <Alert kind="red">{applyErr}</Alert>}
           <button className="btn" onClick={apply} disabled={busy || member.missing.length > 0}>

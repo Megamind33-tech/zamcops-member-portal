@@ -51,14 +51,14 @@ function Form() {
       <h1 className="auth-h">Join ZAMCOPS</h1>
       <p className="auth-sub">Already have an account? <Link href="/login">Sign in</Link></p>
       {general && <Alert kind="red">{general}{/Sign in|Claim your account/.test(general) && <> <Link href="/login"><b>Sign in</b></Link> · <Link href="/claim"><b>Claim your account</b></Link></>}</Alert>}
-      <fieldset style={{ border: 0, padding: 0, margin: "16px 0" }}>
-        <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>I am a…</legend>
+      <fieldset className="field">
+        <legend className="small font-semibold">I am a…</legend>
         <div className="seg">
           {CATS.map((c) => (
             <label key={c.v}><input type="radio" name="cat" checked={f.category === c.v} onChange={() => set("category", c.v)} />{c.label}</label>
           ))}
         </div>
-        <p className="small muted" style={{ margin: "8px 0 0" }}>{CATS.find((c) => c.v === f.category)?.blurb}{fee && <> Registration fee: <b>{kwacha(fee)}</b>.</>}</p>
+        <p className="small muted">{CATS.find((c) => c.v === f.category)?.blurb}{fee && <> Registration fee: <b>{kwacha(fee)}</b>.</>}</p>
       </fieldset>
       <Field label={f.category === "PUBLISHER" ? "Registered publisher name" : "Full legal name"} htmlFor="n" error={errs.legal_name}><input id="n" className="input" autoComplete="name" value={f.legal_name} onChange={(e) => set("legal_name", e.target.value)} /></Field>
       <Field label="Email" htmlFor="e" error={errs.email}><input id="e" className="input" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>

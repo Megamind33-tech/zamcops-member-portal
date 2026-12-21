@@ -27,8 +27,8 @@ function Panel({ id, onClose }: { id: number; onClose: () => void }) {
             <dt>Photo</dt><dd>{d.has_photo ? "Uploaded" : "Missing"}</dd>
             <dt>Signature</dt><dd>{d.has_signature ? "Signed" : "Missing"}</dd>
           </dl>
-          <div><div className="eyebrow">Documents</div>{d.documents.length === 0 ? <p className="muted small">No documents uploaded.</p> : d.documents.map((x) => <div key={x.id} className="row spread lined"><span>{x.type_label}</span><Badge status={x.review} /></div>)}</div>
-          <div><div className="eyebrow">Payments</div>{d.payments.length === 0 ? <p className="muted small">No payments yet.</p> : d.payments.map((x) => <div key={x.reference} className="row spread lined"><span className="mono">{x.reference}</span><span className="num">K{x.amount}</span><Badge status={x.status} label={x.status_label} /></div>)}</div>
+          <div><div className="kv-k">Documents</div>{d.documents.length === 0 ? <p className="muted small">No documents uploaded.</p> : d.documents.map((x) => <div key={x.id} className="row spread lined"><span>{x.type_label}</span><Badge status={x.review} /></div>)}</div>
+          <div><div className="kv-k">Payments</div>{d.payments.length === 0 ? <p className="muted small">No payments yet.</p> : d.payments.map((x) => <div key={x.reference} className="row spread lined"><span className="mono">{x.reference}</span><span className="num">K{x.amount}</span><Badge status={x.status} label={x.status_label} /></div>)}</div>
           {d.missing.length > 0 && <p className="small muted">Still missing from the member: {d.missing.join(", ")}.</p>}
         </>
       )}
@@ -44,17 +44,17 @@ export default function Applications() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/applications/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const label = ({ SUBMITTED: "waiting for review", ACTIVE: "active members", REJECTED: "sent back", PENDING_PAYMENT: "not yet paid", ALL: "applications" } as Record<string, string>)[status];
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><h1>Applications</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
         </div>
-        <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />
       </section>
-      <section className="phone">
+      <section className="panel">
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
           <Empty title="Nothing waiting for review">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</Empty>
         ) : (

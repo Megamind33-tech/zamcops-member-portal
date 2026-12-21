@@ -35,7 +35,7 @@ function Form() {
         <span className="small">I agree to ZAMCOPS handling my personal data as set out in the privacy notice.</span>
       </label>
       <button className="btn wide" disabled={busy || !f.email || !f.phone || f.password.length < 12 || !f.consent}>{busy ? "Checking…" : "Claim account"}</button>
-      <div className="auth-or">OR</div>
+      <div className="auth-or">or</div>
       <Link href="/register" className="btn ghost wide">Not on the list? Register as a new member</Link>
     </form>
   );
