@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
 import { PrivateImage } from "@/components/Cover";
-import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { AlbumDetail } from "@/lib/types";
@@ -26,10 +26,18 @@ function Body({ id }: { id: string }) {
   };
   const full = a.tracks.length >= a.max_tracks;
   return (
-    <>
-      <PageHead eyebrow={`Album · ${a.reference}`} title={a.title} lead={`${a.track_count} of ${a.max_tracks} tracks`} actions={<><Link className="btn small ghost" href="/albums">← Albums</Link><Badge status={a.status} label={a.status_label} /></>} />
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+    <div className="phones" data-theme="dark">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b className="num">Album · {a.reference}</b></div>
+          <div className="fig mn">{a.title}</div>
+          <div className="s">{a.track_count} of {a.max_tracks} tracks</div>
+          <div className="pf-tools" style={{ marginTop: 12 }}><Badge status={a.status} label={a.status_label} /><Link className="btn small" href="/albums">← Albums</Link></div>
+        </div>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      </section>
 
+      <section className="phone">
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Front and back cover <span className="badge copper" style={{ verticalAlign: "middle" }}>Once for the whole album</span></h2>
         <p className="muted small" style={{ marginTop: -6 }}>The covers you will use to market this release. Generic or placeholder covers are not accepted. Tracks do not need their own.</p>
@@ -57,6 +65,9 @@ function Body({ id }: { id: string }) {
         </label>
       </section>
 
+      </section>
+
+      <section className="phone">
       <section className="card" style={{ marginBottom: 14 }}>
         <h2>Tracks</h2>
         {a.tracks.length === 0 && <p className="muted">No tracks yet. Add the first one below.</p>}
@@ -80,14 +91,16 @@ function Body({ id }: { id: string }) {
         ))}
       </section>
 
+      </section>
+
       {a.editable && (
-        <section className="card">
-          <h2>Submit the album</h2>
+        <section className="phone">
+          <h2 className="st-h">Submit the album</h2>
           {a.missing.length > 0 ? <Alert>Still needed: {a.missing.join(", ")}.</Alert> : <p>Everything is in place. Submitting sends all {a.track_count} tracks to ZAMCOPS for review, each one reviewed on its own.</p>}
           <button className="btn copper" disabled={!a.can_submit} onClick={() => run(() => post<AlbumDetail>(`/albums/${a.id}/submit/`), "Submitted. ZAMCOPS will review each track.")}>Submit album</button>
         </section>
       )}
-    </>
+    </div>
   );
 }
 export default function Page() { const { id } = useParams<{ id: string }>(); return <NeedsActive><Body id={id} /></NeedsActive>; }
