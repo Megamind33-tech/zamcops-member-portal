@@ -234,47 +234,74 @@ def staff_wipo_statement(request, pk):
     return Response({"holder": _name(w), "distributions": out})
 
 
-# ------------------------------------------------------------------ staff: WIPO Connect members, their works, corrections
-def _party_row(p):
-    names = getattr(p, "_names", None)
+# ------------------------------------------------------------------ staff: WIPO Connect rights owners, works, corrections
+def _size(request, default=50):
+    try:
+        n = int(request.query_params.get("size", default))
+    except ValueError:
+        n = default
+    return n if n in (25, 50, 100) else default
+
+
+def _paged(request, qs, size):
+    page = max(int(request.query_params.get("page", 1) or 1), 1)
+    total = qs.count()
+    pages = max((total + size - 1) // size, 1)
+    page = min(page, pages)
+    return page, pages, total, list(qs[(page - 1) * size: page * size])
+
+
+def _party_row(p, names=None, works=None, opens=None):
     if names is None:
         names = list(WipoName.objects.filter(party_id=p.party_id).select_related("member").order_by("id"))
     linked = next((n.member for n in names if n.match == WipoName.Match.CONFIRMED and n.member_id), None)
+    intl = [f"{i['type']}: {i['value']}" for i in p.identifiers if i["type"] in ("IPBN", "WIPOCOS")]
     return {"id": p.id, "party_id": p.party_id, "main_id": p.main_id, "name": p.sort_name or (names[0].full_name if names else f"Party {p.party_id}"),
-            "type": "Company" if p.party_type == "L" else "Person", "ipi": next((n.ipi for n in names if n.ipi), ""),
+            "type": "Company" if p.party_type == "L" else "Person", "type_code": p.party_type or "N",
+            "names": [{"full_name": n.full_name, "name_type": n.name_type, "main_id": n.main_id, "ipi": n.ipi} for n in names],
+            "ipi": next((n.ipi for n in names if n.ipi), ""), "international": intl, "birth_date": p.birth_date, "death_date": p.death_date,
             "society": p.society, "affiliation_start": p.affiliation_start, "status": p.status, "deceased": bool(p.death_date),
-            "works": getattr(p, "_works", None), "open_corrections": getattr(p, "_open", None),
+            "works": works, "open_corrections": opens,
             "member": {"id": linked.id, "name": linked.legal_name, "number": linked.member_number} if linked else None}
+
+
+PARTY_SORT = {"name": ("sort_name", "party_id"), "-name": ("-sort_name", "-party_id"), "main_id": ("main_id",), "-main_id": ("-main_id",),
+              "birth": ("birth_date", "sort_name"), "-birth": ("-birth_date", "sort_name"), "since": ("affiliation_start", "sort_name"), "-since": ("-affiliation_start", "sort_name")}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
 def staff_wipo_members(request):
     from apps.wipo.models import WipoCorrection, WipoParty, WipoShare
 
+    qp = request.query_params
     qs = WipoParty.objects.all()
-    t = request.query_params.get("type", "")
-    if t in ("N", "L"):
+    if (t := qp.get("type", "")) in ("N", "L"):
         qs = qs.filter(party_type=t)
-    if request.query_params.get("deceased") == "yes":
+    if st := qp.get("status", ""):
+        qs = qs.filter(status=st)
+    if qp.get("deceased") == "yes":
         qs = qs.filter(death_date__isnull=False)
-    if request.query_params.get("corrections") == "open":
+    if qp.get("corrections") == "open":
         qs = qs.filter(corrections__status=WipoCorrection.Status.OPEN).distinct()
-    if q := request.query_params.get("q", "").strip():
-        pids = WipoName.objects.filter(Q(name__icontains=q) | Q(first_name__icontains=q) | Q(ipi=q.replace(" ", ""))).values("party_id")
-        qs = qs.filter(Q(party_id__in=pids) | Q(sort_name__icontains=q) | Q(main_id__iexact=q) | Q(ipi_base__iexact=q))
-    qs = qs.order_by("sort_name", "party_id")
-    page = max(int(request.query_params.get("page", 1) or 1), 1)
-    total = qs.count()
-    chunk = list(qs[(page - 1) * 30: page * 30])
+    if (lk := qp.get("linked")) in ("yes", "no"):
+        lp = WipoName.objects.filter(match=WipoName.Match.CONFIRMED).values("party_id")
+        qs = qs.filter(party_id__in=lp) if lk == "yes" else qs.exclude(party_id__in=lp)
+    if q := qp.get("q", "").strip():
+        compact = q.replace(" ", "")
+        pids = WipoName.objects.filter(Q(name__icontains=q) | Q(first_name__icontains=q) | Q(ipi=compact) | Q(main_id__iexact=q)).values("party_id")
+        qs = qs.filter(Q(party_id__in=pids) | Q(sort_name__icontains=q) | Q(main_id__iexact=q) | Q(ipi_base__iexact=compact) | Q(search_text__contains=q.upper()))
+    qs = qs.order_by(*PARTY_SORT.get(qp.get("sort", "name"), PARTY_SORT["name"]))
+    size = _size(request)
+    page, pages, total, chunk = _paged(request, qs, size)
     pids = [p.party_id for p in chunk]
     names = {}
     for n in WipoName.objects.filter(party_id__in=pids).select_related("member").order_by("id"):
         names.setdefault(n.party_id, []).append(n)
     works = dict(WipoShare.objects.filter(party_id__in=pids).values("party_id").annotate(n=Count("work", distinct=True)).values_list("party_id", "n"))
     opens = dict(WipoCorrection.objects.filter(party__in=chunk, status=WipoCorrection.Status.OPEN).values("party").annotate(n=Count("id")).values_list("party", "n"))
-    for p in chunk:
-        p._names, p._works, p._open = names.get(p.party_id, []), works.get(p.party_id, 0), opens.get(p.id, 0)
-    return Response({"total": total, "page": page, "pages": max((total + 29) // 30, 1), "results": [_party_row(p) for p in chunk],
+    return Response({"total": total, "page": page, "pages": pages, "size": size,
+                     "results": [_party_row(p, names.get(p.party_id, []), works.get(p.party_id, 0), opens.get(p.id, 0)) for p in chunk],
+                     "statuses": sorted(x for x in WipoParty.objects.values_list("status", flat=True).distinct() if x),
                      "counts": {"members": WipoParty.objects.count(), "persons": WipoParty.objects.filter(party_type="N").count(),
                                 "companies": WipoParty.objects.filter(party_type="L").count(), "deceased": WipoParty.objects.filter(death_date__isnull=False).count(),
                                 "open_corrections": WipoCorrection.objects.filter(status=WipoCorrection.Status.OPEN).count()}})
@@ -294,42 +321,114 @@ def _correction(c):
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
 def staff_wipo_member(request, pk):
+    """A rights owner as WIPO Connect holds them: main details, names, affiliations, contacts, distribution history and corrections. Works: staff_wipo_works?party=."""
     from apps.wipo.models import WipoParty, WipoShare
     from apps.wipo.services import PARTY_FIELDS
 
     p = get_object_or_404(WipoParty, pk=pk)
     names = list(WipoName.objects.filter(party_id=p.party_id).select_related("member").order_by("id"))
-    shares = WipoShare.objects.filter(party_id=p.party_id).select_related("work").order_by("work__title", "work_id")
-    works = OrderedDict()
-    for s in shares:
-        w = works.setdefault(s.work_id, {"id": s.work.id, "work_id": s.work.work_id, "main_id": s.work.main_id, "title": s.work.title, "iswc": s.work.iswc,
-                                         "status": s.work.status, "roles": [], "shares": []})
-        if s.role and s.role not in w["roles"]:
-            w["roles"].append(s.role)
-        if s.share is not None:
-            w["shares"].append({"right_type": s.right_type, "share": f"{s.share:.2f}"})
-    stmt = StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(n=Count("id"), t=Sum("amount"))
+    hist = (StatementLine.objects.filter(wipo_name__party_id=p.party_id)
+            .values("distribution_id", "distribution__code", "distribution__name", "distribution__status", "distribution__closed_date")
+            .annotate(n=Count("id"), w=Count("work_id", distinct=True), t=Sum("amount")).order_by("-distribution__closed_date"))
+    history = [{"id": h["distribution_id"], "code": h["distribution__code"], "name": h["distribution__name"] or h["distribution__code"], "status": h["distribution__status"],
+                "closed_date": h["distribution__closed_date"], "lines": h["n"], "works": h["w"], "total": _k(h["t"] or 0)} for h in hist]
+    works = WipoShare.objects.filter(party_id=p.party_id).values("work").distinct().count()
     return Response({
-        **_party_row(p), "names": [{"id": n.id, "name_id": n.name_id, "full_name": n.full_name, "ipi": n.ipi, "match": n.match, "match_label": n.get_match_display()} for n in names],
-        "sex": p.sex, "birth_date": p.birth_date, "death_date": p.death_date, "birth_place": p.birth_place, "affiliation_end": p.affiliation_end,
-        "ipi_base": p.ipi_base, "addresses": p.addresses, "contacts": p.contacts, "identifiers": p.identifiers, "synced_at": p.synced_at,
-        "works_list": list(works.values()), "statement": {"lines": stmt["n"], "total": _k(stmt["t"] or 0), "name_id": names[0].id if names else None},
+        **_party_row(p, names, works),
+        "names": [{"id": n.id, "name_id": n.name_id, "full_name": n.full_name, "name": n.name, "first_name": n.first_name, "name_type": n.name_type,
+                   "main_id": n.main_id, "ipi": n.ipi, "match": n.match, "match_label": n.get_match_display()} for n in names],
+        "sex": p.sex, "birth_place": p.birth_place, "affiliation_end": p.affiliation_end, "ipi_base": p.ipi_base,
+        "addresses": p.addresses, "contacts": p.contacts, "identifiers": p.identifiers, "affiliations": p.affiliations, "synced_at": p.synced_at,
+        "history": history, "history_total": _k(sum((StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0, 0))),
+        "statement_name_id": names[0].id if names else None,
         "corrections": [_correction(c) for c in p.corrections.select_related("raised_by", "closed_by", "party", "work")],
         "fields": [{"code": k, "label": v} for k, v in PARTY_FIELDS.items()],
     })
 
 
+def _holders(w, members):
+    seen, out = set(), []
+    for s in w.shares.all():
+        key = (s.name_id, s.role)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"holder": s.holder or f"Name {s.name_id}", "name_number": s.name_number, "role": s.role, "is_publisher": s.is_publisher, "member_id": members.get(s.party_id)})
+    return out
+
+
+WORK_SORT = {"title": ("title", "work_id"), "-title": ("-title", "-work_id"), "main_id": ("main_id",), "-main_id": ("-main_id",),
+             "registered": ("registration_date", "title"), "-registered": ("-registration_date", "title")}
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+def staff_wipo_works(request):
+    """Works on which ZAMCOPS members hold shares. Search title, WIPO id, ISWC, any identifier or a rights owner's name; ?party= narrows to one member."""
+    from apps.wipo.models import WipoCorrection, WipoParty, WipoShare, WipoWork
+
+    qp = request.query_params
+    qs = WipoWork.objects.all()
+    if pk := qp.get("party"):
+        p = get_object_or_404(WipoParty, pk=pk)
+        qs = qs.filter(shares__party_id=p.party_id)
+        if role := qp.get("role", ""):
+            qs = qs.filter(shares__party_id=p.party_id, shares__role=role)
+    if st := qp.get("status", ""):
+        qs = qs.filter(status=st)
+    if qp.get("iswc") == "no":
+        qs = qs.filter(iswc="")
+    elif qp.get("iswc") == "yes":
+        qs = qs.exclude(iswc="")
+    if qp.get("corrections") == "open":
+        qs = qs.filter(corrections__status=WipoCorrection.Status.OPEN)
+    if q := qp.get("q", "").strip():
+        compact = q.replace(" ", "").replace("-", "").replace(".", "")
+        holders = WipoShare.objects.filter(Q(holder__icontains=q) | Q(name_number__iexact=q)).values("work_id")
+        qs = qs.filter(Q(title__icontains=q) | Q(main_id__iexact=q) | Q(iswc__iexact=compact) | Q(iswc__iexact=q)
+                       | Q(search_text__contains=q.upper()) | Q(id__in=holders) | (Q(work_id=int(q)) if q.isdigit() else Q()))
+    qs = qs.distinct().order_by(*WORK_SORT.get(qp.get("sort", "title"), WORK_SORT["title"]))
+    size = _size(request)
+    page, pages, total, chunk = _paged(request, qs, size)
+    from django.db.models import Prefetch
+
+    chunk = list(WipoWork.objects.filter(id__in=[w.id for w in chunk]).prefetch_related(Prefetch("shares", queryset=WipoShare.objects.order_by("is_publisher", "holder"))))
+    order = {w: i for i, w in enumerate([x.id for x in qs[(page - 1) * size: page * size]])}
+    chunk.sort(key=lambda w: order.get(w.id, 0))
+    members = dict(WipoParty.objects.filter(party_id__in=WipoShare.objects.filter(work__in=chunk).values("party_id")).values_list("party_id", "id"))
+    opens = dict(WipoCorrection.objects.filter(work__in=chunk, status=WipoCorrection.Status.OPEN).values("work").annotate(n=Count("id")).values_list("work", "n"))
+    rows = [{"id": w.id, "work_id": w.work_id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc,
+             "identifiers": w.identifiers, "status": w.status, "registration_date": w.registration_date, "holders": _holders(w, members),
+             "open_corrections": opens.get(w.id, 0)} for w in chunk]
+    return Response({"total": total, "page": page, "pages": pages, "size": size, "results": rows,
+                     "statuses": sorted(x for x in WipoWork.objects.values_list("status", flat=True).distinct() if x),
+                     "counts": {"works": WipoWork.objects.count(), "no_iswc": WipoWork.objects.filter(iswc="").count()}})
+
+
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
 def staff_wipo_work(request, pk):
+    """A work as WIPO Connect holds it: titles, identifiers, dates and the ownership view (each holder's share per right type)."""
     from apps.wipo.models import WipoParty, WipoWork
     from apps.wipo.services import WORK_FIELDS
 
     w = get_object_or_404(WipoWork, pk=pk)
-    members = dict(WipoParty.objects.filter(party_id__in=w.shares.values("party_id")).values_list("party_id", "id"))
+    shares = list(w.shares.order_by("is_publisher", "holder", "role"))
+    members = dict(WipoParty.objects.filter(party_id__in=[s.party_id for s in shares if s.party_id]).values_list("party_id", "id"))
+    rtypes, rows = [], OrderedDict()
+    for s in shares:
+        rt = s.right_type or "—"
+        if rt not in rtypes:
+            rtypes.append(rt)
+        r = rows.setdefault((s.name_id, s.role), {"holder": s.holder or f"Name {s.name_id}", "name_number": s.name_number, "role": s.role,
+                                                   "is_publisher": s.is_publisher, "member_id": members.get(s.party_id), "shares": {}})
+        if s.share is not None:
+            r["shares"][rt] = f"{s.share:.2f}"
+    totals = {rt: f"{sum(float(r['shares'].get(rt, 0)) for r in rows.values()):.2f}" for rt in rtypes}
+    stmt = StatementLine.objects.filter(work_id=w.work_id).values("distribution__code", "distribution__name", "distribution__closed_date").annotate(t=Sum("amount"), n=Count("id")).order_by("-distribution__closed_date")
     return Response({"id": w.id, "work_id": w.work_id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc,
-                     "status": w.status, "registration_date": w.registration_date, "synced_at": w.synced_at,
-                     "shares": [{"holder": s.holder, "name_id": s.name_id, "role": s.role, "is_publisher": s.is_publisher, "right_type": s.right_type,
-                                 "share": f"{s.share:.2f}" if s.share is not None else None, "member_id": members.get(s.party_id)} for s in w.shares.all()],
+                     "identifiers": w.identifiers, "dates": w.dates, "status": w.status, "registration_date": w.registration_date, "synced_at": w.synced_at,
+                     "right_types": rtypes, "ownership": list(rows.values()), "totals": totals,
+                     "history": [{"code": h["distribution__code"], "name": h["distribution__name"] or h["distribution__code"], "closed_date": h["distribution__closed_date"],
+                                  "lines": h["n"], "total": _k(h["t"] or 0)} for h in stmt],
                      "corrections": [_correction(c) for c in w.corrections.select_related("raised_by", "closed_by", "party", "work")],
                      "fields": [{"code": k, "label": v} for k, v in WORK_FIELDS.items()]})
 

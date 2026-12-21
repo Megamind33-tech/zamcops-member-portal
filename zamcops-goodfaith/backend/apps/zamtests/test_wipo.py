@@ -18,7 +18,9 @@ IPI_A = "00012345624"
 
 SCHEMA = """
 CREATE TABLE interested_party (id_interested_party INTEGER PRIMARY KEY, type TEXT, deleted INTEGER);
-CREATE TABLE name (id_name INTEGER PRIMARY KEY, fk_interested_party INTEGER, name TEXT, first_name TEXT, ipi_name_nr TEXT, deleted INTEGER);
+CREATE TABLE name (id_name INTEGER PRIMARY KEY, fk_interested_party INTEGER, name TEXT, first_name TEXT, ipi_name_nr TEXT, deleted INTEGER, main_id TEXT, name_type TEXT);
+CREATE TABLE work_date (fk_work INTEGER, code TEXT, date_value TEXT);
+INSERT INTO work_date VALUES (900,'DECLARATION_DATE','2019-08-20');
 CREATE TABLE distribution_status (id_distribution_status INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE distribution (id_distribution INTEGER PRIMARY KEY, fk_status INTEGER, code TEXT, name TEXT, start_date TEXT, end_date TEXT, closed_date TEXT);
 CREATE TABLE role (id_role INTEGER PRIMARY KEY, code TEXT);
@@ -27,7 +29,7 @@ CREATE TABLE identifier (id_identifier INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE work_identifier (fk_work INTEGER, fk_identifier INTEGER, value TEXT);
 CREATE TABLE title (id_title INTEGER PRIMARY KEY, fk_type INTEGER, fk_work INTEGER, description TEXT);
 CREATE TABLE cmo (id_cmo INTEGER PRIMARY KEY, name TEXT, code TEXT, ipd_code TEXT, acronym TEXT);
-CREATE TABLE affiliation (id_affiliation INTEGER PRIMARY KEY, fk_interested_party INTEGER, fk_cmo INTEGER, start_date TEXT, end_date TEXT);
+CREATE TABLE affiliation (id_affiliation INTEGER PRIMARY KEY, fk_interested_party INTEGER, fk_cmo INTEGER, start_date TEXT, end_date TEXT, signature_date TEXT, share_value REAL, territory_formula TEXT);
 CREATE TABLE interested_party_status (id_interested_party_status INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE address (id_address INTEGER PRIMARY KEY, line_1 TEXT, line_2 TEXT, line_3 TEXT, city TEXT, province TEXT, postcode TEXT, address_type TEXT);
 CREATE TABLE interested_party_address (fk_interested_party INTEGER, fk_address INTEGER);
@@ -41,7 +43,7 @@ CREATE TABLE ownership_view_name (id_ownership_view_name INTEGER PRIMARY KEY, fk
 CREATE TABLE ownership_view_name_share (id_ownership_view_name_share INTEGER PRIMARY KEY, fk_ownership_view_name INTEGER, fk_right_type INTEGER, share_value REAL);
 CREATE TABLE right_type (id_right_type INTEGER PRIMARY KEY, code TEXT);
 INSERT INTO cmo VALUES (101,'Zambia Music Copyright Protection Society','133','133','ZAMCOPS'),(75,'Other Society','052','052','OTH');
-INSERT INTO affiliation VALUES (1,10,101,'1996-05-01',NULL),(2,12,101,'2001-07-01',NULL),(3,11,75,'2005-02-10',NULL),(4,11,101,'2001-01-01','2020-01-01'),(5,13,101,'2001-01-01',NULL);
+INSERT INTO affiliation VALUES (1,10,101,'1996-05-01',NULL,'1996-05-01',100,'+2WL'),(2,12,101,'2001-07-01',NULL,NULL,100,'+2WL'),(3,11,75,'2005-02-10',NULL,NULL,100,'+2WL'),(4,11,101,'2001-01-01','2020-01-01',NULL,100,'+2WL'),(5,13,101,'2001-01-01',NULL,NULL,100,'+2WL');
 INSERT INTO interested_party_status VALUES (3,'VALID');
 INSERT INTO address VALUES (1,'Plot 12','Kabwata',NULL,'Lusaka',NULL,NULL,'Home');
 INSERT INTO interested_party_address VALUES (10,1);
@@ -59,7 +61,7 @@ INSERT INTO distribution_status VALUES (2,'CLOSED'),(3,'DELETED'),(8,'DONE');
 INSERT INTO role VALUES (1,'A'),(6,'C'),(8,'E');
 INSERT INTO identifier VALUES (25,'ISWC');
 INSERT INTO interested_party VALUES (10,'N',0),(11,'N',0),(12,'L',0),(13,'N',1);
-INSERT INTO name VALUES (100,10,'Composer','Chanda','00012345624',0),(101,10,'Chanda C','',NULL,0),(110,11,'Banda','Joseph',NULL,0),(120,12,'Copper Music Ltd','',NULL,0),(130,13,'Gone','X',NULL,0);
+INSERT INTO name VALUES (100,10,'Composer','Chanda','00012345624',0,'133-100-N','PA'),(101,10,'Chanda C','',NULL,0,'133-101-N','PG'),(110,11,'Banda','Joseph',NULL,0,'133-110-N','PA'),(120,12,'Copper Music Ltd','',NULL,0,'133-120-N','PA'),(130,13,'Gone','X',NULL,0,'133-130-N','PA');
 INSERT INTO distribution VALUES (15,2,'133-8-D','2024 PR','2023-05-01','2024-04-30','2024-07-03'),(16,2,'133-9-D','SEPTEMBER DISTRIBUTION','2023-04-26','2024-09-30','2025-01-13'),
   (4,3,'23 WL 2','deleted one','2023-09-22','2023-09-28',NULL),(22,8,'133-15-D','2026 APRIL','2025-10-01','2026-03-31',NULL);
 INSERT INTO work_allocation_share VALUES
@@ -254,18 +256,32 @@ class MembersAndWorksTests(TestCase):
 
         c = cl(self.fo)
         d = c.get(f"{S}/wipo/members/").data
-        self.assertEqual((d["total"], d["counts"]["companies"]), (2, 1))
+        self.assertEqual((d["total"], d["counts"]["companies"], d["size"]), (2, 1, 50))
         row = next(r for r in d["results"] if r["party_id"] == 10)
-        self.assertEqual((row["name"], row["ipi"], row["works"]), ("Composer Chanda", IPI_A, 3))
-        self.assertEqual(c.get(f"{S}/wipo/members/", {"q": "Copper"}).data["total"], 1)
-        self.assertEqual(c.get(f"{S}/wipo/members/", {"q": IPI_A}).data["total"], 1)
+        self.assertEqual((row["name"], row["ipi"], row["works"], row["international"]), ("Composer Chanda", IPI_A, 3, ["IPBN: I-000000001-1"]))
+        self.assertEqual([n["main_id"] for n in row["names"]], ["133-100-N", "133-101-N"])
+        for q in ("Copper", IPI_A, "133-101-N", "i-000000001-1", "0977000000"):
+            self.assertEqual(c.get(f"{S}/wipo/members/", {"q": q}).data["total"], 1, q)
+        self.assertEqual(c.get(f"{S}/wipo/members/", {"type": "L"}).data["results"][0]["party_id"], 12)
+        self.assertEqual(c.get(f"{S}/wipo/members/", {"sort": "-name"}).data["results"][0]["party_id"], 12)
         m = c.get(f"{S}/wipo/members/{row['id']}/").data
-        self.assertEqual([x["title"] for x in m["works_list"]], ["Copperbelt", "Lusaka", "Mwana Wanga"])
-        self.assertEqual(len(m["names"]), 2)
-        self.assertEqual(m["statement"]["total"], "425.75")
+        self.assertEqual((len(m["names"]), m["works"], m["history_total"]), (2, 3, "425.75"))
+        self.assertEqual([(h["code"], h["total"]) for h in m["history"]], [("133-9-D", "300.00"), ("133-8-D", "125.75")])
+        self.assertEqual(m["affiliations"][0], {"society": "ZAMCOPS", "start": "1996-05-01", "end": "", "signature": "1996-05-01", "share": "100.00", "territory": "+2WL"})
+        # works register
+        works = c.get(f"{S}/wipo/works/", {"party": row["id"]}).data
+        self.assertEqual([x["title"] for x in works["results"]], ["Copperbelt", "Lusaka", "Mwana Wanga"])
+        self.assertEqual(c.get(f"{S}/wipo/works/", {"party": row["id"], "role": "C"}).data["total"], 2)
+        for q, n in (("mwana", 1), ("Mwana (alt)", 1), ("133-1-W", 1), ("T1234567890", 1), ("Banda", 1), ("133-120-N", 1), ("nothing", 0)):
+            self.assertEqual(c.get(f"{S}/wipo/works/", {"q": q}).data["total"], n, q)
+        self.assertEqual(c.get(f"{S}/wipo/works/", {"iswc": "no"}).data["total"], 2)
         w = c.get(f"{S}/wipo/works/{WipoWork.objects.get(work_id=900).id}/").data
-        self.assertEqual(len(w["shares"]), 2)
-        self.assertEqual(next(s for s in w["shares"] if s["holder"] == "Chanda Composer")["member_id"], WipoParty.objects.get(party_id=10).id)
+        self.assertEqual((w["right_types"], w["totals"], w["dates"]), (["PER"], {"PER": "100.00"}, [{"type": "DECLARATION DATE", "date": "2019-08-20"}]))
+        own = {o["holder"]: o for o in w["ownership"]}
+        self.assertEqual((own["Chanda Composer"]["shares"], own["Chanda Composer"]["name_number"], own["Chanda Composer"]["member_id"]),
+                         ({"PER": "50.00"}, "133-100-N", WipoParty.objects.get(party_id=10).id))
+        self.assertIsNone(own["Joseph Banda"]["member_id"])
+        self.assertEqual([h["code"] for h in w["history"]], ["133-8-D"])
 
     def test_corrections_are_recorded_not_written_to_wipo(self):
         from apps.wipo.models import WipoCorrection, WipoParty, WipoWork

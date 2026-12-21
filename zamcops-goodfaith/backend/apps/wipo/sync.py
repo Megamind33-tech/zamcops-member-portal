@@ -16,7 +16,7 @@ from .source import Source
 NOT_DELETED = "COALESCE({t}.deleted, 0) = 0"
 
 NAMES_SQL = (
-    "SELECT n.id_name, n.fk_interested_party, ip.type, n.name, n.first_name, n.ipi_name_nr "
+    "SELECT n.id_name, n.fk_interested_party, ip.type, n.name, n.first_name, n.ipi_name_nr, n.main_id, n.name_type "
     "FROM name n JOIN interested_party ip ON ip.id_interested_party = n.fk_interested_party "
     f"WHERE {NOT_DELETED.format(t='n')} AND {NOT_DELETED.format(t='ip')}"
 )
@@ -104,7 +104,7 @@ def sync_names(src: Source) -> int:
     for r in rows:
         nid = int(r["id_name"])
         vals = dict(party_id=int(r["fk_interested_party"]), party_type=_s(r["type"])[:1], name=_s(r["name"])[:255],
-                    first_name=_s(r["first_name"])[:255], ipi=_ipi(r["ipi_name_nr"]))
+                    first_name=_s(r["first_name"])[:255], ipi=_ipi(r["ipi_name_nr"]), main_id=_s(r.get("main_id"))[:40], name_type=_s(r.get("name_type"))[:5])
         w = existing.get(nid)
         if w is None:
             new.append(WipoName(name_id=nid, **vals))
@@ -113,7 +113,7 @@ def sync_names(src: Source) -> int:
                 setattr(w, k, v)
             changed.append(w)
     WipoName.objects.bulk_create(new, batch_size=1000)
-    WipoName.objects.bulk_update(changed, ["party_id", "party_type", "name", "first_name", "ipi"], batch_size=1000)
+    WipoName.objects.bulk_update(changed, ["party_id", "party_type", "name", "first_name", "ipi", "main_id", "name_type"], batch_size=1000)
     return len(rows)
 
 
@@ -215,6 +215,11 @@ SHARES_SQL = (
     "LEFT JOIN role r ON r.id_role = ovn.fk_role WHERE ov.fk_work IN ({ids})"
 )
 RIGHT_TYPES_SQL = "SELECT * FROM right_type"
+PARTY_AFFILIATIONS_SQL = "SELECT fk_interested_party, fk_cmo, start_date, end_date, signature_date, share_value, territory_formula FROM affiliation WHERE fk_interested_party IN ({ids})"
+WORK_IDENTIFIERS_SQL = (
+    "SELECT wi.fk_work, i.code, wi.value FROM work_identifier wi JOIN identifier i ON i.id_identifier = wi.fk_identifier WHERE wi.fk_work IN ({ids})"
+)
+WORK_DATES_SQL = "SELECT fk_work, code, date_value FROM work_date WHERE fk_work IN ({ids})"
 ALL_TITLES_SQL = "SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, fk_type, id_title"
 
 
@@ -275,10 +280,7 @@ def sync_members(src: Source) -> tuple[int, int]:
         if cur is None or (start and (cur[0] is None or start < cur[0])):
             aff[pid] = (start, end, int(r["fk_cmo"]))
     statuses = {int(r["id_interested_party_status"]): _s(r["code"]) for r in src.rows(PARTY_STATUS_SQL)}
-    cmo_names = {}
-    for r in src.rows(CMO_SQL):
-        if int(r["id_cmo"]) in cmos:
-            cmo_names[int(r["id_cmo"])] = _first(r.get("acronym"), r.get("code"), r.get("name"))
+    cmo_names = {int(r["id_cmo"]): _first(r.get("acronym"), r.get("code"), r.get("name")) for r in src.rows(CMO_SQL)}
     parties = {}
     for r in _rows_in(src, PARTIES_SQL, aff):
         if _bool(r.get("deleted")) or _bool(r.get("dummy")):
@@ -298,6 +300,15 @@ def sync_members(src: Source) -> tuple[int, int]:
         if _s(r["value"]):
             idents[int(r["fk_interested_party"])].append({"type": _s(r["code"]), "value": _s(r["value"])})
 
+    affs = defaultdict(list)
+    for r in _rows_in(src, PARTY_AFFILIATIONS_SQL, pids):
+        sv = r.get("share_value")
+        affs[int(r["fk_interested_party"])].append({
+            "society": cmo_names.get(int(r["fk_cmo"]), str(r["fk_cmo"])) if r["fk_cmo"] is not None else "",
+            "start": str(_date(r["start_date"]) or ""), "end": str(_date(r["end_date"]) or ""), "signature": str(_date(r.get("signature_date")) or ""),
+            "share": f"{Decimal(str(sv)):.2f}" if sv is not None else "", "territory": _s(r.get("territory_formula"))})
+    for v in affs.values():
+        v.sort(key=lambda a: (a["start"] or "", a["society"]))
     names_by_party = defaultdict(list)
     for w in WipoName.objects.filter(party_id__in=pids).order_by("id"):
         names_by_party[w.party_id].append(w)
@@ -305,7 +316,7 @@ def sync_members(src: Source) -> tuple[int, int]:
     existing = {p.party_id: p for p in WipoParty.objects.all()}
     keep, new, changed = set(), [], []
     fields = ["party_type", "main_id", "status", "sex", "birth_date", "death_date", "birth_place", "society", "affiliation_start",
-              "affiliation_end", "ipi_base", "addresses", "contacts", "identifiers", "sort_name"]
+              "affiliation_end", "ipi_base", "addresses", "contacts", "identifiers", "affiliations", "search_text", "sort_name"]
     for pid, r in parties.items():
         ns = names_by_party.get(pid, [])
         main = ns[0] if ns else None
@@ -315,7 +326,8 @@ def sync_members(src: Source) -> tuple[int, int]:
         vals = dict(party_type=_s(r.get("type"))[:1], main_id=_s(r.get("main_id"))[:40], status=statuses.get(int(r["fk_status"]), "") if r.get("fk_status") else "",
                     sex=_s(r.get("sex"))[:10], birth_date=_date(r.get("birth_date")), death_date=_date(r.get("death_date")),
                     birth_place=_s(r.get("birth_place"))[:255], society=cmo_names.get(cmo, "")[:60], affiliation_start=start, affiliation_end=end,
-                    ipi_base=ipbn[:20], addresses=addrs[pid], contacts=conts[pid], identifiers=idents[pid], sort_name=sort[:255])
+                    ipi_base=ipbn[:20], addresses=addrs[pid], contacts=conts[pid], identifiers=idents[pid], affiliations=affs[pid], sort_name=sort[:255],
+                    search_text=" ".join([i["value"] for i in idents[pid]] + [c["value"] for c in conts[pid]]).upper())
         keep.add(pid)
         p = existing.get(pid)
         if p is None:
@@ -342,16 +354,27 @@ def sync_members(src: Source) -> tuple[int, int]:
         t = _s(r["description"])
         if t and t not in titles[int(r["fk_work"])]:
             titles[int(r["fk_work"])].append(t)
-    iswcs = {}
-    for r in _rows_in(src, ISWC_SQL, works):
-        iswcs.setdefault(int(r["fk_work"]), _s(r["value"])[:15])
+    iswcs, widents, wdates = {}, defaultdict(list), defaultdict(list)
+    for r in _rows_in(src, WORK_IDENTIFIERS_SQL, works):
+        code, val = _s(r["code"]), _s(r["value"])
+        if not val:
+            continue
+        if code == "ISWC":
+            iswcs.setdefault(int(r["fk_work"]), val[:15])
+        widents[int(r["fk_work"])].append({"type": code, "value": val})
+    for r in _rows_in(src, WORK_DATES_SQL, works):
+        d = _date(r["date_value"])
+        if d:
+            wdates[int(r["fk_work"])].append({"type": _s(r["code"]).replace("_", " "), "date": str(d)})
 
     wexisting = {w.work_id: w for w in WipoWork.objects.all()}
     wnew, wchanged = [], []
-    wfields = ["main_id", "title", "other_titles", "iswc", "status", "registration_date"]
+    wfields = ["main_id", "title", "other_titles", "identifiers", "dates", "search_text", "iswc", "status", "registration_date"]
     for wid, r in works.items():
         ts = titles.get(wid, [])
         vals = dict(main_id=_s(r.get("main_id"))[:40], title=(ts[0] if ts else "")[:255], other_titles=ts[1:], iswc=iswcs.get(wid, ""),
+                    identifiers=widents.get(wid, []), dates=sorted(wdates.get(wid, []), key=lambda x: x["date"]),
+                    search_text=" ".join(ts[1:] + [i["value"] for i in widents.get(wid, [])]).upper(),
                     status=wstatus.get(int(r["fk_status"]), "") if r.get("fk_status") else "", registration_date=_date(r.get("registration_date")))
         w = wexisting.get(wid)
         if w is None:
@@ -373,7 +396,7 @@ def sync_members(src: Source) -> tuple[int, int]:
     except Exception:
         rtypes = {}
     pk_of = dict(WipoWork.objects.filter(work_id__in=works).values_list("work_id", "id"))
-    nm = {w.name_id: w for w in WipoName.objects.all().only("name_id", "party_id", "name", "first_name")}
+    nm = {w.name_id: w for w in WipoName.objects.all().only("name_id", "party_id", "name", "first_name", "main_id")}
     WipoShare.objects.filter(work_id__in=pk_of.values()).delete()
     shares, seen = [], set()
     for r in _rows_in(src, SHARES_SQL, works):
@@ -387,7 +410,7 @@ def sync_members(src: Source) -> tuple[int, int]:
             continue
         seen.add(key)
         sv = r.get("share_value")
-        shares.append(WipoShare(work_id=pk_of[wid], name_id=int(r["fk_name"]), party_id=n.party_id if n else None, holder=(n.full_name if n else "")[:255],
+        shares.append(WipoShare(work_id=pk_of[wid], name_id=int(r["fk_name"]), party_id=n.party_id if n else None, holder=(n.full_name if n else "")[:255], name_number=(n.main_id if n else "")[:40],
                                 role=_s(r["role"])[:10], is_publisher=_bool(r.get("is_publisher")),
                                 right_type=(rtypes.get(int(rt), str(rt)) if rt is not None else "")[:30],
                                 share=Decimal(str(sv)).quantize(Decimal("0.0001")) if sv is not None else None))
