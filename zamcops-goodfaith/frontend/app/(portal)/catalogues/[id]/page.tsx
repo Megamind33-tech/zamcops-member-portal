@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, Loading, LoadError, PageHead } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { download, post, upload } from "@/lib/api";
 import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -38,19 +38,27 @@ function Body({ id }: { id: string }) {
   const outstanding = Number(c.fee_outstanding) > 0;
 
   return (
-    <>
-      <PageHead eyebrow="Catalogue" title={c.name} actions={<Badge status={c.status} label={c.status_label} />} />
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      <div className="grid g3" style={{ marginBottom: 16 }}>
-        <div className="card stat"><div className="v num">{c.song_count}</div><div className="l">Songs in this catalogue</div></div>
-        <div className="card stat"><div className="v num">{kwacha(c.fee_total)}</div><div className="l">{c.calculation}</div></div>
-        <div className="card stat"><div className="v num">{kwacha(c.fee_outstanding)}</div><div className="l">Still to pay ({kwacha(c.paid_total)} paid)</div></div>
-      </div>
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Upload songs</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>CSV or Excel, up to 5 MB. Rows with problems are skipped and listed so you can fix and re-upload them.</p>
-        <div className="row">
-          <label className="btn copper" style={{ cursor: "pointer" }}>{busy ? "Importing…" : "Choose file"}<input type="file" hidden disabled={busy} accept=".csv,.xlsx" onChange={onFile} /></label>
+    <div className="phones" data-theme="dark">
+      <section className="phone">
+        <div className="st-card">
+          <div className="row"><b>Catalogue</b><Badge status={c.status} label={c.status_label} /></div>
+          <div className="fig mn">{c.name}</div>
+          <div className="s">{c.song_count} song{c.song_count === 1 ? "" : "s"} · {c.calculation}</div>
+          {outstanding && <button className="st-card-btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
+        </div>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <div className="pf-stats">
+          <div><span>Songs</span><b className="num">{c.song_count}</b></div>
+          <div><span>Fee</span><b className="num">{kwacha(c.fee_total)}</b></div>
+          <div><span>Paid</span><b className="num">{kwacha(c.paid_total)}</b></div>
+          <div><span>To pay</span><b className="num">{kwacha(c.fee_outstanding)}</b></div>
+        </div>
+      </section>
+      <section className="phone">
+        <div className="pf-head"><h2>Upload songs</h2></div>
+        <p className="st-empty">CSV or Excel, up to 5 MB. Rows with problems are skipped and listed so you can fix and re-upload them.</p>
+        <div className="pf-tools">
+          <label className="btn" style={{ cursor: "pointer" }}>{busy ? "Importing…" : "Choose file"}<input type="file" hidden disabled={busy} accept=".csv,.xlsx" onChange={onFile} /></label>
           <button className="btn ghost" onClick={() => dl("/catalogues/template.csv", "template.csv")}>Download template</button>
           {(problems.length > 0 || c.has_import_errors) && <button className="btn ghost" onClick={() => dl(`/catalogues/${id}/errors.csv`, "import-problems.csv")}>Download problem rows</button>}
           {c.song_count > 0 && <button className="btn ghost" onClick={() => dl(`/catalogues/${id}/report.csv`, "catalogue-report.csv")}>Download report</button>}
@@ -60,21 +68,23 @@ function Body({ id }: { id: string }) {
             {problems.slice(0, 50).map((p, i) => <tr key={i}><td data-label="Row" className="num">{p.row}</td><td data-label="Title">{p.title || "—"}</td><td data-label="Problem">{p.problem}</td></tr>)}
           </tbody></table>
         )}
-      </section>
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2>Submit</h2>
-        {outstanding ? <><p>Paying {kwacha(c.fee_outstanding)} submits these songs to ZAMCOPS. Each work is still reviewed individually.</p><button className="btn copper" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button></> : <p className="muted">{c.song_count === 0 ? "Upload songs to see the fee." : "Nothing left to pay."}</p>}
+        <div className="pf-head"><h2>Submit</h2></div>
+        {outstanding ? <><p className="st-empty">Paying {kwacha(c.fee_outstanding)} submits these songs to ZAMCOPS. Each work is still reviewed individually.</p><div className="pf-tools"><button className="btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button></div></> : <p className="st-empty">{c.song_count === 0 ? "Upload songs to see the fee." : "Nothing left to pay."}</p>}
       </section>
       {c.works.length > 0 && (
-        <section className="card">
-          <h2>Songs</h2>
-          <table className="table"><thead><tr><th>Title</th><th>Reference</th><th>Status</th></tr></thead><tbody>
-            {c.works.slice(0, 200).map((w) => <tr key={w.id}><td data-label="Title"><Link className="rowlink" href={`/works/${w.id}`}>{w.title}</Link></td><td data-label="Reference" className="num">{w.reference}</td><td data-label="Status"><Badge status={w.status} label={w.status_label} /></td></tr>)}
-          </tbody></table>
-          {c.works.length > 200 && <p className="muted small">Showing 200 of {c.song_count}. Download the report for the full list.</p>}
+        <section className="phone">
+          <div className="pf-head"><h2>Songs</h2></div>
+          {c.works.slice(0, 200).map((w) => (
+            <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
+              <span className="pf-thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>
+              <span><b>{w.title}</b><small className="num">{w.reference}</small></span>
+              <Badge status={w.status} label={w.status_label} />
+            </Link>
+          ))}
+          {c.works.length > 200 && <p className="st-empty">Showing 200 of {c.song_count}. Download the report for the full list.</p>}
         </section>
       )}
-    </>
+    </div>
   );
 }
 export default function Page() { const { id } = useParams<{ id: string }>(); return <NeedsActive><Body id={id} /></NeedsActive>; }
