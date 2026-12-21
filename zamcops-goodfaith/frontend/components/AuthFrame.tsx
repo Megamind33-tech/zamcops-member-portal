@@ -6,7 +6,7 @@ import { kwacha } from "@/lib/format";
 import type { Tariffs } from "@/lib/types";
 
 /** Sign-in and registration, laid out like Handhold's: the form on the left, a live-music photo on the right with what membership gives you. */
-export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society", blurb, facts = true, home = "/login", children }: {
+export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society", blurb, facts = true, home = "/", children }: {
   title: string; kicker?: string; blurb?: string; facts?: boolean; home?: string; children: ReactNode;
 }) {
   const { data: t } = useApi<Tariffs>("/tariffs/");

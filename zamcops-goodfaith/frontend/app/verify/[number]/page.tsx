@@ -13,7 +13,7 @@ export default function VerifyMember() {
   const { data, loading } = useApi<V>(`/verify/${encodeURIComponent(number)}/`);
   if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
   return (
-    <PublicFrame home="/login">
+    <PublicFrame>
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>ZAMCOPS · Membership check</b></div>

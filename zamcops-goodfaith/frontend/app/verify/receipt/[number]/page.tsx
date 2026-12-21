@@ -12,7 +12,7 @@ export default function VerifyReceipt() {
   const { data, loading } = useApi<V>(`/verify/receipt/${encodeURIComponent(number)}/`);
   if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
   return (
-    <PublicFrame home="/login">
+    <PublicFrame>
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>ZAMCOPS · Receipt check</b></div>

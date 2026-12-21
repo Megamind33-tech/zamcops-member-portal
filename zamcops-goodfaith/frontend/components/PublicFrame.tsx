@@ -1,9 +1,8 @@
-"use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-/** Standalone screens (public checks, test payment, staff 2FA): a Handhold-style top nav, then one column of sections. */
-export function PublicFrame({ home = "/login", nav = true, children }: { home?: string; nav?: boolean; children: ReactNode }) {
+/** Standalone screens (public checks, test payment, staff 2FA): a Handhold-style top nav, then one column of sections. `wide` leaves the layout to the page. */
+export function PublicFrame({ home = "/", nav = true, wide, children }: { home?: string; nav?: boolean; wide?: boolean; children: ReactNode }) {
   return (
     <div className="pubpage">
       <header className="pubnav">
@@ -18,7 +17,7 @@ export function PublicFrame({ home = "/login", nav = true, children }: { home?: 
           </nav>
         )}
       </header>
-      <div className="pubwrap"><div className="phones">{children}</div></div>
+      {wide ? children : <div className="pubwrap"><div className="phones">{children}</div></div>}
     </div>
   );
 }

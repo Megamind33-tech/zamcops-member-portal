@@ -13,7 +13,7 @@ export default function VerifyClearance() {
   if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
   const ok = !!(data?.found && data.valid);
   return (
-    <PublicFrame home="/login">
+    <PublicFrame>
       <section className="phone">
         <div className="st-card">
           <div className="row"><b>ZAMCOPS · Letter of clearance check</b></div>
