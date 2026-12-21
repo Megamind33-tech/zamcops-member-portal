@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { download, post } from "@/lib/api";
 import { dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -56,10 +56,7 @@ function Body() {
       <section className="phone">
         <div className="pf-head"><h2>History</h2></div>
         {data.length === 0 ? (
-          <div className="pf-empty">
-            <h2 className="st-h">No payments yet</h2>
-            <p className="st-empty">No payments yet.</p>
-          </div>
+          <Empty title="No payments yet">Fees you pay to ZAMCOPS appear here with their receipts.</Empty>
         ) : data.map((p) => (
           <div key={p.reference} className="pf-item pay">
             <span className="pf-thumb coin" aria-hidden>K</span>

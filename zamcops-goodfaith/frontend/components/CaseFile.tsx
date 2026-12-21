@@ -49,7 +49,7 @@ export function CaseFile({ d, postTo, onChange, addLabel = "Add to the case" }: 
           {d.claims.map((c) => (
             <div key={c.id} className="rec-row">
               <span><b>{c.holder}</b><small className="muted">{c.kind_label} · {c.rights_category.toLowerCase()}{c.holder_ipi ? ` · IPI ${c.holder_ipi}` : ""}</small></span>
-              <span className="row" style={{ gap: 6 }}><b className="num">{c.percentage}%</b><Badge status={c.verification} label={c.verification.toLowerCase()} /></span>
+              <span className="row tight"><b className="num">{c.percentage}%</b><Badge status={c.verification} label={c.verification.toLowerCase()} /></span>
             </div>
           ))}
         </>

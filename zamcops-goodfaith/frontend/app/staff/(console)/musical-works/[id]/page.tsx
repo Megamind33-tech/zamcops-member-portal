@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { EditRow, RecordHeader, Section, type Editable } from "@/components/Record";
-import { LoadError } from "@/components/ui";
+import { LoadError, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 import { day, money } from "@/components/WipoBrowse";
@@ -21,7 +21,7 @@ export default function MusicalWork() {
   const can = !!me?.areas.wipo_names;
   const [tab, setTab] = useState("main"); const [note, setNote] = useState("");
   const { data: w, error, loading, reload } = useApi<Work>(`/staff/wipo/works/${id}/`);
-  if (loading && !w) return <p className="st-empty">One moment…</p>;
+  if (loading && !w) return <Loading />;
   if (error || !w) return <LoadError message={error ?? "Could not load this work."} retry={reload} />;
   const open = w.corrections.filter((c) => c.status === "OPEN").length;
   const saved = (msg: string) => { setNote(msg); reload(); };

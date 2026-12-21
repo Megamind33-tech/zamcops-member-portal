@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -87,7 +87,7 @@ function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Rol
   const current = picked ?? d?.roles.map((r) => r.code).filter((c) => c !== "SUPER_ADMIN") ?? [];
   return (
     <SlideOver title={d?.name ?? "User"} eyebrow={d ? (d.kind === "staff" ? "Staff" : d.kind === "member" ? "Member" : "Account") : "User"} onClose={onClose}>
-      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+      {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <div className="stack">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
           {pw && <Secret email={d.email} pw={pw} onDone={() => setPw(null)} />}
@@ -156,8 +156,8 @@ export default function Users() {
         <div className="pf-search"><input className="input" type="search" placeholder="Search name, email or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No one here</h2></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No one here">No account fits this filter or search.</Empty>
         ) : (
           <>
             {data.results.map((u) => (

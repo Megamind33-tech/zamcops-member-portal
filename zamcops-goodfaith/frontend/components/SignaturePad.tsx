@@ -39,7 +39,7 @@ export function SignaturePad({ has, onDone }: { has: boolean; onDone: () => unkn
       {err && <Alert kind="red">{err}</Alert>}
       <canvas ref={ref} width={900} height={300} aria-label="Signature pad" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
         style={{ width: "100%", maxWidth: 480, aspectRatio: "3 / 1", background: "#fff", border: "1.5px dashed #b9b2a0", borderRadius: 10, touchAction: "none", cursor: "crosshair" }} />
-      <div className="row" style={{ marginTop: 8 }}>
+      <div className="row above">
         <button type="button" className="btn" disabled={!ink || busy} onClick={save}>{busy ? "Saving…" : "Save signature"}</button>
         <button type="button" className="btn ghost" onClick={clear}>Clear</button>
         {has && <button type="button" className="btn ghost" onClick={() => setRedo(false)}>Cancel</button>}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { EditRow, RecordHeader, Section, initialsOf, type Editable } from "@/components/Record";
-import { LoadError } from "@/components/ui";
+import { Empty, LoadError, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 import { GroupChips, GroupsSection, type Group } from "@/components/Groups";
@@ -40,14 +40,13 @@ function Works({ owner }: { owner: Owner }) {
         <select className="input" aria-label="ISWC" value={iswc} onChange={(e) => reset(setIswc)(e.target.value)}><option value="">Any ISWC</option><option value="yes">Has ISWC</option><option value="no">No ISWC</option></select>
         <select className="input" aria-label="Sort by" value={sort} onChange={(e) => reset(setSort)(e.target.value)}><option value="title">Title A–Z</option><option value="-title">Title Z–A</option><option value="main_id">Main ID</option><option value="-main_id">Main ID, newest</option><option value="registered">Registered first</option><option value="-registered">Registered last</option></select>
       </div>
-      {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <p className="st-empty">One moment…</p> : (
+      {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <Loading /> : data.total === 0 ? <Empty title="No work matches">Try part of the title, or clear a filter.</Empty> : (
         <>
           <DeskPager page={data.page} pages={data.pages} total={data.total} size={data.size} onPage={setPage} onSize={reset(setSize)} />
-          <div className="desk-scroll" style={{ opacity: loading ? 0.6 : 1 }}>
+          <div className="desk-scroll" aria-busy={loading}>
             <table className="table">
               <thead><tr><SortTh label="Main ID" field="main_id" sort={sort} onSort={reset(setSort)} /><SortTh label="Title" field="title" sort={sort} onSort={reset(setSort)} /><th>ISWC</th><th>Rights owners</th><SortTh label="Registered" field="registered" sort={sort} onSort={reset(setSort)} /><th>Status</th></tr></thead>
               <tbody>
-                {data.results.length === 0 && <tr><td colSpan={6} className="muted">No work matches.</td></tr>}
                 {data.results.map((w) => (
                   <tr key={w.id} className="click" onClick={() => router.push(`/staff/musical-works/${w.id}`)}>
                     <td data-label="Main ID" className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
@@ -74,7 +73,7 @@ export default function RightsOwner() {
   const [note, setNote] = useState("");
   const [tab, setTab] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab")) || "main"); const [stmt, setStmt] = useState<number | undefined | null>(null);
   const { data: o, error, loading, reload } = useApi<Owner>(`/staff/wipo/members/${id}/`);
-  if (loading && !o) return <p className="st-empty">One moment…</p>;
+  if (loading && !o) return <Loading />;
   if (error || !o) return <LoadError message={error ?? "Could not load this record."} retry={reload} />;
   const open = o.corrections.filter((c) => c.status === "OPEN").length;
   const person = o.type_code !== "L";

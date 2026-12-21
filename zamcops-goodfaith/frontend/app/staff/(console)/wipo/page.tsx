@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { api, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useStaff, type Page } from "@/lib/staff";
@@ -64,7 +64,7 @@ function Names() {
     <div className="stack">
       <Tabs value={tab} onChange={(t) => { setTab(t); setPage(1); }} items={[["SUGGESTED", "Suggested"], ["WITH_MONEY", "Unmatched with money"], ["CONFIRMED", "Linked"], ["ALL", "All"]]} />
       <input className="input" placeholder="Search name or IPI" aria-label="Search WIPO Connect names" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
-      {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <div className="pf-empty"><h2 className="st-h">Nothing here</h2></div> : (
+      {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <Empty title="Nothing here">No name fits this list or search.</Empty> : (
         <>
           {data.results.map((n) => (
             <button key={n.id} className="pf-item" onClick={() => setOpen(n)}>
@@ -89,7 +89,7 @@ function Claims() {
   return (
     <div className="stack">
       <Tabs value={tab} onChange={(t) => { setTab(t); setPage(1); }} items={[["OPEN", "Waiting"], ["ACCEPTED", "Credited"], ["DECLINED", "Declined"]]} />
-      {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <div className="pf-empty"><h2 className="st-h">No claims</h2></div> : (
+      {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? <Empty title="No claims">Payments that members say they never received appear here.</Empty> : (
         <>
           {data.results.map((c) => (
             <button key={c.id} className="pf-item" onClick={() => { setOpen(c); setErr(""); }}>
@@ -139,7 +139,7 @@ export default function Wipo() {
   return (
     <div className="phones">
       <section className="phone stack">
-        {loading ? <p className="st-empty">One moment…</p> : error || !s ? <LoadError message={error} retry={reload} /> : (
+        {loading ? <Loading /> : error || !s ? <LoadError message={error} retry={reload} /> : (
           <>
             <div className="st-card">
               <div className="row"><h1>WIPO Connect</h1></div>

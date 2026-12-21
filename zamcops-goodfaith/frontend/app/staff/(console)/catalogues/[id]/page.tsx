@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Badge, Loading, LoadError } from "@/components/ui";
+import { Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
 import { download } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -37,7 +37,7 @@ export default function CatalogueReview() {
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", `Submitted (${c.SUBMITTED})`], ["APPROVED", `Registered (${c.APPROVED})`], ["REJECTED", `Sent back (${c.REJECTED})`], ["ALL", `All (${c.ALL})`]]} />
       </section>
       <section className="phone">
-        {data.results.length === 0 ? <div className="pf-empty"><h2 className="st-h">Nothing here</h2><p className="st-empty">No songs in this list.</p></div> : (
+        {data.results.length === 0 ? <Empty title="Nothing here">No songs in this list.</Empty> : (
           <>
             <table className="table">
               <thead><tr><th>Song</th><th>Status</th><th>Ownership</th><th>Flags</th></tr></thead>

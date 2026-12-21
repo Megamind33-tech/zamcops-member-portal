@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CaseFile, caseBadge, Due } from "@/components/CaseFile";
 import { Pager, SlideOver, Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -70,7 +70,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
   const open = d && (d.status === "OPEN" || d.status === "UNDER_REVIEW");
   return (
     <SlideOver title={d?.reference ?? "Case"} eyebrow="Dispute" onClose={onClose}>
-      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+      {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <div className="stack">
           {err && <Alert kind="red">{err}</Alert>}
           <div className="row">
@@ -86,7 +86,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
 }
 
 export default function Disputes() {
-  return <Suspense fallback={<p className="st-empty">One moment…</p>}><Body /></Suspense>;
+  return <Suspense fallback={<Loading />}><Body /></Suspense>;
 }
 
 function Body() {
@@ -106,8 +106,8 @@ function Body() {
         <div className="pf-search"><input className="input" type="search" placeholder="Case, song title or reference" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No cases here</h2></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No cases here">No case fits this filter or search.</Empty>
         ) : (
           <>
             {data.results.map((d) => (

@@ -112,9 +112,9 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
 
   return (
     <>
-      <section className="card" style={{ marginBottom: 14 }}>
+      <section className="card gap">
         <h2>Who worked on it?</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Everyone who wrote it, and their share.</p>
+        <p className="muted small under">Everyone who wrote it, and their share.</p>
 
         <div className="person" style={{ borderTop: 0, gridTemplateColumns: "44px 1fr" }}>
           <div className="avatar" aria-hidden>{initial(w.contributions.find((c) => c.party_id === w.me_party_id)?.name ?? "Y")}</div>
@@ -189,7 +189,7 @@ function Publisher({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
     <details className="card" style={{ marginTop: 14 }} open={member?.category === "PUBLISHER" || extra.length > 0}>
       <summary style={{ cursor: "pointer", fontWeight: 600 }}>Publisher or administrator? (optional)</summary>
       <p className="muted small">Only if a publisher owns part.</p>
-      {extra.map((x) => <div key={x.id} className="row spread" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}><span><b>{x.holder}</b> · {x.kind_label} · {x.percentage}% · {x.rights_category.toLowerCase()}</span>{x.verification !== "VERIFIED" && <button type="button" className="btn small danger" onClick={() => api<WorkDetail>(`/works/${w.id}/claims/${x.id}/`, { method: "DELETE" }).then(setW).catch((e) => say("red", e.message))}>Remove</button>}</div>)}
+      {extra.map((x) => <div key={x.id} className="row spread lined"><span><b>{x.holder}</b> · {x.kind_label} · {x.percentage}% · {x.rights_category.toLowerCase()}</span>{x.verification !== "VERIFIED" && <button type="button" className="btn small danger" onClick={() => api<WorkDetail>(`/works/${w.id}/claims/${x.id}/`, { method: "DELETE" }).then(setW).catch((e) => say("red", e.message))}>Remove</button>}</div>)}
       <form onSubmit={(e) => { e.preventDefault(); post<WorkDetail>(`/works/${w.id}/claims/`, k).then(() => api<WorkDetail>(`/works/${w.id}/`)).then((r) => { setW(r); setK({ ...k, holder: "", percentage: "" }); }).catch((x) => say("red", x.message)); }} style={{ marginTop: 10 }}>
         <div className="grid g3">
           <Field label="Publisher / holder" htmlFor="kh"><input id="kh" className="input" required value={k.holder} onChange={(e) => setK({ ...k, holder: e.target.value })} /></Field>
@@ -234,7 +234,7 @@ function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => 
   };
   const remove = (rid: number) => post<WorkDetail>(`/works/${w.id}/isrc/${rid}/remove/`).then(setW).catch((x) => say("red", x.message));
   return (
-    <section className="card" style={{ marginBottom: 14 }}>
+    <section className="card gap">
       <h2>Recordings</h2>
       {w.isrc_recordings.length === 0 && !open && <p className="muted small">Released it? Add the ISRC from your distributor.</p>}
       {w.isrc_recordings.map((r) => (
@@ -244,10 +244,10 @@ function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => 
         </div>
       ))}
       {open ? (
-        <form onSubmit={add} className="stack" style={{ marginTop: 10 }}>
+        <form onSubmit={add} className="stack above">
           <label className="field"><span>ISRC</span><input className="input num" required placeholder="ZM-A01-25-00001" value={f.isrc} onChange={set("isrc")} autoCapitalize="characters" /></label>
           <label className="field"><span>Performed by</span><input className="input" required value={f.performer} onChange={set("performer")} /></label>
-          <div className="row" style={{ gap: 10 }}>
+          <div className="row">
             <label className="field" style={{ flex: 1 }}><span>Year</span><input className="input" inputMode="numeric" placeholder="2025" value={f.release_year} onChange={set("release_year")} /></label>
             <label className="field" style={{ flex: 2 }}><span>Label</span><input className="input" placeholder="Optional" value={f.label} onChange={set("label")} /></label>
           </div>
@@ -261,7 +261,7 @@ function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => 
 function Cases({ w }: { w: WorkDetail }) {
   if (!w.disputes.length) return null;
   return (
-    <section className="card" style={{ marginBottom: 14 }}>
+    <section className="card gap">
       <h2>Disputes</h2>
       {w.disputes.map((d) => (
         <Link key={d.id} href={`/disputes?case=${d.id}`} className="rec-row">
@@ -300,9 +300,9 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   }
   return (
     <>
-      <section className="card" style={{ marginBottom: 14 }}>
-        <h2>Front and back cover {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Your real release covers.</p>
+      <section className="card gap">
+        <h2>Front and back cover {w.needs_receipt && <span className="badge copper">Required</span>}</h2>
+        <p className="muted small under">Your real release covers.</p>
         <div className="grid g2">
           {(["front", "back"] as const).map((which) => {
             const has = which === "front" ? w.has_artwork : w.has_artwork_back;
@@ -319,9 +319,9 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       </section>
       <YouTube w={w} setW={setW} say={say} />
       <Recordings w={w} setW={setW} say={say} />
-      <section className="card" style={{ marginBottom: 14 }}>
-        <h2>Studio receipt {w.needs_receipt && <span className="badge copper" style={{ verticalAlign: "middle" }}>Required</span>}</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Photo of the studio receipt.</p>
+      <section className="card gap">
+        <h2>Studio receipt {w.needs_receipt && <span className="badge copper">Required</span>}</h2>
+        <p className="muted small under">Photo of the studio receipt.</p>
         <label className={`upload-drop ${w.studio_receipt ? "ok" : ""}`}>
           <b>{w.studio_receipt ? "✓ Studio receipt attached" : "Tap to add your studio receipt"}</b>
           <span className="small muted">{w.studio_receipt ? "Tap to add another page" : "PDF, JPG or PNG"}</span>
@@ -330,9 +330,9 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       </section>
       <details className="card">
         <summary style={{ cursor: "pointer", fontWeight: 600 }}>Anything else? (optional)</summary>
-        <div className="row" style={{ marginTop: 10 }}>
-          <label className="btn ghost small" style={{ cursor: "pointer" }}>Add lyric sheet<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={up(`/works/${w.id}/documents/`, { doc_type: "LYRICS" }, "Lyric sheet added.")} /></label>
-          <label className="btn ghost small" style={{ cursor: "pointer" }}>Add a recording<input type="file" hidden accept="audio/*,.mp3,.wav,.m4a" onChange={up(`/works/${w.id}/recordings/`, {}, "Recording added.")} /></label>
+        <div className="row above">
+          <label className="btn ghost small">Add lyric sheet<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={up(`/works/${w.id}/documents/`, { doc_type: "LYRICS" }, "Lyric sheet added.")} /></label>
+          <label className="btn ghost small">Add a recording<input type="file" hidden accept="audio/*,.mp3,.wav,.m4a" onChange={up(`/works/${w.id}/recordings/`, {}, "Recording added.")} /></label>
         </div>
         {w.documents.filter((d) => d.doc_type !== "STUDIO_RECEIPT").length + w.recordings.length > 0 && <p className="small muted">Attached: {[...w.documents.filter((d) => d.doc_type !== "STUDIO_RECEIPT").map((d) => d.doc_type.toLowerCase()), ...w.recordings.map(() => "recording")].join(", ")}</p>}
       </details>
@@ -353,7 +353,7 @@ function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean; receipt: bool
       <h2>Check and submit</h2>
       <ul className="checklist">{items.map(([done, t]) => <li key={t}><span className={`tick ${done ? "ok" : ""}`}>{done ? "✓" : "!"}</span><span>{t}</span></li>)}</ul>
       <div style={{ marginTop: 14 }}>
-        {w.contributions.map((c) => <div key={c.id} className="row spread" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}><span><b>{c.name}</b> <span className="muted small">{c.role_label}</span></span><b className="num">{Number(c.share)}%</b></div>)}
+        {w.contributions.map((c) => <div key={c.id} className="row spread lined"><span><b>{c.name}</b> <span className="muted small">{c.role_label}</span></span><b className="num">{Number(c.share)}%</b></div>)}
       </div>
       {w.contributions.some((c) => !c.is_member) && <Alert>Some co-writers are not members yet. You can submit now; they can join and claim their share later.</Alert>}
     </section>
@@ -391,7 +391,7 @@ function Body({ id }: { id: string }) {
       <div style={{ minWidth: 0 }}>
         <div className="row"><b className="num">{w.reference}</b></div>
         <h1 className="fig mn">{w.title}</h1>
-        <div className="pf-tools" style={{ marginTop: 10 }}>
+        <div className="pf-tools above">
           <Badge status={w.status} label={w.status_label} />
           {w.status === "APPROVED" && <button type="button" className="btn small" onClick={() => download(`/works/${w.id}/clearance.pdf`, `ZAMCOPS-clearance-${w.reference}.pdf`).catch((e) => say("red", e.message))}>Download clearance letter</button>}
           {w.editable && !w.album && <label className="small" style={{ cursor: "pointer", textDecoration: "underline" }}>{w.has_artwork ? "Change cover" : "Add cover"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={cover} /></label>}
@@ -410,7 +410,7 @@ function Body({ id }: { id: string }) {
         {w.duplicate_flag && <Alert>This title looks similar to another registered work. ZAMCOPS will check before approving.</Alert>}
         </section>
         <section className="phone">
-        <section className="card" style={{ marginBottom: 14 }}>
+        <section className="card gap">
           <h2>Writers and shares</h2>
           {w.contributions.map((c) => <Person key={c.id} c={c} mine={c.party_id === w.me_party_id} editable={false} onRemove={() => {}} />)}
           <div className="row spread small muted" style={{ marginTop: 8 }}><span>Ownership</span><Badge status={w.ownership.status} label={w.ownership.status} /></div>
@@ -422,7 +422,7 @@ function Body({ id }: { id: string }) {
             <h2>ISWC</h2>
             {w.iswc?.iswc ? <p className="serif num" style={{ fontSize: 28, margin: 0 }}>{w.iswc.iswc}</p> : <p className="muted">{w.iswc ? w.iswc.state_label : "No ISWC recorded for this work."}</p>}
             {!w.iswc?.iswc && (
-              <div className="row" style={{ marginTop: 10 }}>
+              <div className="row above">
                 <input className="input" style={{ maxWidth: 260 }} placeholder="T-034.524.680-1" aria-label="Existing ISWC" value={iswc} onChange={(e) => setIswc(e.target.value)} />
                 <button className="btn ghost" onClick={() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "declare", iswc }).then((r) => { setW(r); say("green", "ISWC recorded."); }).catch((e) => say("red", e.message))}>I already have an ISWC</button>
                 {w.iswc?.state !== "PENDING" && <button className="btn ghost" onClick={() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "request" }).then((r) => { setW(r); say("green", "ISWC request sent to ZAMCOPS."); }).catch((e) => say("red", e.message))}>Request one</button>}

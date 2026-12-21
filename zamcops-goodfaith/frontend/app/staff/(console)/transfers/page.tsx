@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { KV, Pager, ReasonButton, Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -16,7 +16,7 @@ function Card({ t, reload }: { t: Transfer; reload: () => void }) {
     catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." }); }
   };
   return (
-    <section className="card" style={{ marginBottom: 12 }}>
+    <section className="card gap">
       <div className="row spread"><b className="num">{t.reference}</b><Badge status={badge(t.status)} label={t.status_label} /></div>
       <div className="kv-grid" style={{ margin: "10px 0" }}>
         <KV k="From">{t.from.name} · {t.from.number}</KV>
@@ -53,8 +53,8 @@ export default function Transfers() {
         <p className="muted small">Check the signed agreement before approving.</p>
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nothing here</h2></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="Nothing here">No transfer is at this stage.</Empty>
         ) : <>{data.results.map((t) => <Card key={t.id} t={t} reload={reload} />)}<Pager page={data.page} pages={data.pages} onPage={setPage} /></>}
       </section>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
 import { post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
@@ -47,14 +47,14 @@ function Inner() {
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["", "All"], ["PENDING", "Pending"], ["SUCCEEDED", "Paid"], ["FAILED", "Failed"], ["REFUNDED", "Refunded"]]} />
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No payments</h2><p className="st-empty">Nothing matches.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No payments">Nothing matches.</Empty>
         ) : (
           <>
             {data.results.map((r) => (
-              <div key={r.reference} className="row spread" style={{ padding: "14px 0", borderTop: "1px solid var(--line)" }}>
+              <div key={r.reference} className="row spread lined">
                 <div><b>{r.member}</b> <span className="muted">{r.member_number}</span><div className="small muted">{r.purpose} · <span className="num">{r.reference}</span> · {date(r.created_at)}{r.receipt ? ` · receipt ${r.receipt}` : ""}</div>{r.failure_reason && <div className="small">{r.failure_reason}</div>}</div>
-                <div className="row" style={{ gap: 8 }}><span className="num">{kwacha(r.amount)}</span><Badge status={r.status} label={r.status_label} /></div>
+                <div className="row tight"><span className="num">{kwacha(r.amount)}</span><Badge status={r.status} label={r.status_label} /></div>
                 {(r.status === "PENDING" || r.status === "FAILED") && <button className="btn small ghost" onClick={async () => { try { await post(`/staff/payments/${r.reference}/verify/`); setMsg(`Asked the provider about ${r.reference}.`); await reload(); } catch (e) { setMsg(e instanceof Error ? e.message : "Failed"); } }}>Check with provider</button>}
                 {Number(r.refundable) > 0 && <Refund r={r} done={reload} />}
               </div>))}

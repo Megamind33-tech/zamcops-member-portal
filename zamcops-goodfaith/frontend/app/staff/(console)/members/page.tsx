@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Pager, Tabs } from "@/components/StaffUi";
-import { Badge, LoadError } from "@/components/ui";
+import { Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { download } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -57,8 +57,8 @@ export default function Members() {
       </section>
       <section className="phone">
         {source === "wipo" ? <p><Link className="btn" href="/staff/rights-owners">Open the rights owners register</Link></p> : source === "names" ? <WipoRegister /> : <>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No members</h2><p className="st-empty">{q ? `No member matches “${q}”.` : "No member fits these filters."}</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No members">{q ? `No member matches “${q}”.` : "No member fits these filters."}</Empty>
         ) : (
           <>
             <table className="table">

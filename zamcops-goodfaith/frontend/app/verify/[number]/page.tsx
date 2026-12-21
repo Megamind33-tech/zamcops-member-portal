@@ -1,7 +1,7 @@
 "use client";
 import { useParams } from "next/navigation";
 import { PublicFrame } from "@/components/PublicFrame";
-import { Badge, Loading } from "@/components/ui";
+import { Badge, Loading, LoadError } from "@/components/ui";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
@@ -10,8 +10,9 @@ type V = { found: boolean; valid: boolean; name: string; category: string; membe
 /** Public. Shows name, category and validity only — nothing else about a member is ever exposed here. */
 export default function VerifyMember() {
   const { number } = useParams<{ number: string }>();
-  const { data, loading } = useApi<V>(`/verify/${encodeURIComponent(number)}/`);
+  const { data, error, notFound, loading, reload } = useApi<V>(`/verify/${encodeURIComponent(number)}/`);
   if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
+  if (error && !notFound) return <PublicFrame><section className="phone"><h1 className="st-h">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
   return (
     <PublicFrame>
       <section className="phone">

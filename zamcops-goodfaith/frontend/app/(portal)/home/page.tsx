@@ -115,7 +115,7 @@ export default function Home() {
         </section>
 
         <section className="phone" aria-label="Statistics">
-          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b><span aria-hidden>⋯</span></div>
+          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b></div>
           <h2 className="st-h">Payments due</h2>
           {d.outstanding_payments.count === 0 ? <p className="st-empty">You are all paid up. Nothing is waiting on you.</p> : d.outstanding_payments.items.map((p) => (
             <div key={p.reference} className="pf-item">
@@ -127,7 +127,7 @@ export default function Home() {
           {roy ? (
             <>
               <div className="st-card">
-                <div className="row spread"><b>Royalties</b><span aria-hidden>⋯</span></div>
+                <div className="row spread"><b>Royalties</b></div>
                 <div className="fig num">{kwacha(roy.earned)}</div>
                 <div className="s">{Number(roy.available) > 0 ? `${kwacha(roy.available)} available to collect` : "Nothing to collect yet"} · {kwacha(roy.collected)} paid out</div>
                 {roy.can_request && <Link href="/royalties#request" className="st-card-btn">Request payout</Link>}
@@ -154,7 +154,7 @@ export default function Home() {
         <section className="phone" aria-label="Also to do">
           <div className="pf-head"><h2>Also to do</h2></div>
           {more.map((a) => (
-            <div key={a.code} className="row spread" style={{ padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
+            <div key={a.code} className="row spread lined">
               <div><b>{a.label}</b>{a.missing && a.missing.length > 0 && <div className="small muted">Still needed: {a.missing.map(words).join(", ")}</div>}</div>
               <LinkBtn href={ACTION_LINK[a.code] ?? "/home"} kind="small ghost">Open</LinkBtn>
             </div>

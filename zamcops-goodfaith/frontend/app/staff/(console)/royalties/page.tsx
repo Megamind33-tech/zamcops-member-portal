@@ -75,7 +75,7 @@ function PostEntry({ done }: { done: (m: string) => void }) {
         <input id="rm" className="input" value={pick ? `${pick.name} · ${pick.member_number}` : q} onChange={(e) => void search(e.target.value)} autoComplete="off" />
       </Field>
       {!pick && hits.length > 0 && <ul style={{ listStyle: "none", margin: "-6px 0 12px", padding: 0 }}>{hits.map((h) => <li key={h.member_number}><button type="button" className="btn small ghost" style={{ width: "100%", justifyContent: "space-between" }} onClick={() => setPick(h)}>{h.name} · {h.member_number} · {h.category}</button></li>)}</ul>}
-      {pick && <p className="small muted" style={{ marginTop: -6 }}>Currently available to them: <b className="num">{kwacha(pick.available)}</b></p>}
+      {pick && <p className="muted small under">Currently available to them: <b className="num">{kwacha(pick.available)}</b></p>}
       <div className="grid g3">
         <Field label="Year" htmlFor="ry"><input id="ry" className="input num" inputMode="numeric" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })} /></Field>
         <Field label="Quarter" htmlFor="rq"><select id="rq" className="input" value={f.quarter} onChange={(e) => setF({ ...f, quarter: e.target.value })}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>Q{n}</option>)}</select></Field>
@@ -104,7 +104,7 @@ function ImportCsv({ done }: { done: (m: string) => void }) {
   return (
     <div>
       <div className="pf-head"><h2>Import a statement (CSV)</h2></div>
-      <p className="muted small" style={{ marginTop: -6 }}>One row per member per quarter.</p>
+      <p className="muted small under">One row per member per quarter.</p>
       {err && <Alert kind="red">{err}</Alert>}
       {res && res.problems.length > 0 && (
         <Alert kind="red"><b>Nothing was posted.</b> Fix these rows and upload again:
@@ -148,9 +148,9 @@ export default function Page() {
       <section className="phone"><ImportCsv done={done} /></section>
       <section className="phone">
         <div className="pf-head"><h2>Recent postings</h2></div>
-        {data.recent_entries.length === 0 ? <p className="st-empty">None yet.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.recent_entries.map((e) => <li key={e.id} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}><div><b>{e.member_name}</b> <span className="muted num">{e.member_number}</span><div className="small muted">{e.period} · {e.description || "Royalties"} · {date(e.posted_at)}</div></div><b className="num">{kwacha(e.amount)}</b></li>)}</ul>}
+        {data.recent_entries.length === 0 ? <p className="st-empty">None yet.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.recent_entries.map((e) => <li key={e.id} className="row spread lined"><div><b>{e.member_name}</b> <span className="muted num">{e.member_number}</span><div className="small muted">{e.period} · {e.description || "Royalties"} · {date(e.posted_at)}</div></div><b className="num">{kwacha(e.amount)}</b></li>)}</ul>}
         <div className="pf-head"><h2>Recently settled</h2></div>
-        {data.recent_payouts.length === 0 ? <p className="st-empty">None yet.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.recent_payouts.map((p) => <li key={p.id} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}><div><b>{p.member_name}</b> <Badge status={p.status === "PAID" ? "ACTIVE" : "REJECTED"} label={p.status_label} /><div className="small muted">{p.status === "PAID" ? `Ref ${p.reference}` : p.reject_reason} · {date(p.processed_at)}</div></div><b className="num">{kwacha(p.amount)}</b></li>)}</ul>}
+        {data.recent_payouts.length === 0 ? <p className="st-empty">None yet.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{data.recent_payouts.map((p) => <li key={p.id} className="row spread lined"><div><b>{p.member_name}</b> <Badge status={p.status === "PAID" ? "ACTIVE" : "REJECTED"} label={p.status_label} /><div className="small muted">{p.status === "PAID" ? `Ref ${p.reference}` : p.reject_reason} · {date(p.processed_at)}</div></div><b className="num">{kwacha(p.amount)}</b></li>)}</ul>}
       </section>
     </div>
   );

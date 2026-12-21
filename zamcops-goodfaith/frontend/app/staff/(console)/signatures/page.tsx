@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Alert, LoadError } from "@/components/ui";
+import { Alert, LoadError, Loading } from "@/components/ui";
 import { post } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -33,8 +33,8 @@ export default function Signatures() {
       </section>
       <section className="phone">
         <div className="pf-head"><h2>On file</h2></div>
-        {list.loading ? <p className="st-empty">One moment…</p> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.length === 0 ? <p className="st-empty">No signatures yet.</p> :
-          list.data.map((r) => <div key={r.office} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}><div><b>{r.office_label}</b> — {r.officer_name}{r.officer_title && ` (${r.officer_title})`}</div><span className="small muted">{dateTime(r.updated_at)} · {r.updated_by}</span></div>)}
+        {list.loading ? <Loading /> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.length === 0 ? <p className="st-empty">No signatures yet.</p> :
+          list.data.map((r) => <div key={r.office} className="row spread lined"><div><b>{r.office_label}</b> — {r.officer_name}{r.officer_title && ` (${r.officer_title})`}</div><span className="small muted">{dateTime(r.updated_at)} · {r.updated_by}</span></div>)}
       </section>
       <section className="phone">
         <form onSubmit={save}>

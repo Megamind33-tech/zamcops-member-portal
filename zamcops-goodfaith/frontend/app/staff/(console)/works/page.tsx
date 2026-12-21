@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, LoadError } from "@/components/ui";
+import { Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
 import { download } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -29,8 +29,8 @@ export default function Works() {
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["ALL", "All"]]} />
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nothing here</h2><p className="st-empty">No works match.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="Nothing here">No works match.</Empty>
         ) : (
           <>
             <table className="table">

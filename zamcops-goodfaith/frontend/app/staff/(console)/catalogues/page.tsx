@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, LoadError } from "@/components/ui";
+import { Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { Pager } from "@/components/StaffUi";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -23,8 +23,8 @@ export default function Catalogues() {
         <div className="pf-search"><input className="input" type="search" placeholder="Catalogue, publisher or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No catalogues</h2><p className="st-empty">Nothing matches.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No catalogues">Nothing matches.</Empty>
         ) : (
           <>
             <table className="table">

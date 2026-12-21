@@ -54,7 +54,7 @@ function Connect({ pending, onDone }: { pending: boolean; onDone: () => void }) 
         <div className="rec-cols">
           <Section title="Enter one of your codes" hint="Any one of them is enough">
             {to ? (
-              <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
+              <form onSubmit={send} className="stack pad-y">
                 {err && <Alert kind="red">{err}</Alert>}
                 <p>We sent a 6-digit code to <b>{to}</b>, the email ZAMCOPS holds on your record. It works for 15 minutes.</p>
                 <label className="field"><span>Code from the email</span>
@@ -63,7 +63,7 @@ function Connect({ pending, onDone }: { pending: boolean; onDone: () => void }) 
                 <button type="button" className="btn ghost" onClick={() => { setTo(""); setOtp(""); setErr(""); }}>Didn&apos;t get it? Start again</button>
               </form>
             ) : (
-            <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
+            <form onSubmit={send} className="stack pad-y">
               {err && <Alert kind="red">{err}</Alert>}
               <label className="field"><span>Your code</span>
                 <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. 01382281056 or 133-10793-N" autoComplete="off" required /></label>
@@ -95,7 +95,7 @@ function Correct({ fields, onDone }: { fields: { code: string; label: string }[]
     catch (x) { setErr(x instanceof Error ? x.message : "Could not send."); } finally { setBusy(false); }
   };
   return (
-    <form onSubmit={send} className="stack" style={{ padding: "12px 0" }}>
+    <form onSubmit={send} className="stack pad-y">
       {err && <Alert kind="red">{err}</Alert>}
       {ok && <p className="toast-ok" role="status">Sent. ZAMCOPS will check it and update WIPO Connect.</p>}
       <label className="field"><span>What is wrong</span><select className="input" value={field} onChange={(e) => setField(e.target.value)}>{fields.map((f) => <option key={f.code} value={f.code}>{f.label}</option>)}</select></label>
@@ -148,9 +148,9 @@ function Body() {
               </tbody>
             </table></div>
             {data.works.pages > 1 && (
-              <div className="row" style={{ justifyContent: "space-between", padding: 12 }}>
+              <div className="row spread pad">
                 <span className="small muted">Page {data.works.page} of {data.works.pages}</span>
-                <span className="row" style={{ gap: 6 }}><button className="btn small ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn small ghost" disabled={page >= data.works.pages} onClick={() => setPage(page + 1)}>Next</button></span>
+                <span className="row tight"><button className="btn small ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn small ghost" disabled={page >= data.works.pages} onClick={() => setPage(page + 1)}>Next</button></span>
               </div>
             )}
           </Section>

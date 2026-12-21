@@ -41,10 +41,10 @@ function Credits() {
                 disputing === c.id ? (
                   <div>
                     <textarea className="input" aria-label="What is wrong" placeholder="What is wrong? e.g. I did not write this." value={note} onChange={(e) => setNote(e.target.value)} />
-                    <div className="row" style={{ marginTop: 8 }}><button className="btn small danger" disabled={!note.trim()} onClick={() => respond(c.id, "dispute")}>Send dispute</button><button className="btn small ghost" onClick={() => setDisputing(null)}>Cancel</button></div>
+                    <div className="row above"><button className="btn small danger" disabled={!note.trim()} onClick={() => respond(c.id, "dispute")}>Send dispute</button><button className="btn small ghost" onClick={() => setDisputing(null)}>Cancel</button></div>
                   </div>
                 ) : (
-                  <div className="row" style={{ marginTop: 8 }}><button className="btn small copper" onClick={() => respond(c.id, "confirm")}>{c.needs_match ? "Yes, that is me" : "Confirm"}</button>{c.needs_match ? <button className="btn small ghost" onClick={() => hide(c.id)}>Not me</button> : <button className="btn small ghost" onClick={() => setDisputing(c.id)}>Dispute</button>}</div>
+                  <div className="row above"><button className="btn small copper" onClick={() => respond(c.id, "confirm")}>{c.needs_match ? "Yes, that is me" : "Confirm"}</button>{c.needs_match ? <button className="btn small ghost" onClick={() => hide(c.id)}>Not me</button> : <button className="btn small ghost" onClick={() => setDisputing(c.id)}>Dispute</button>}</div>
                 )
               ) : <Badge status={c.confirmation === "CONFIRMED" ? "VERIFIED" : "REJECTED"} label={c.confirmation_label} />}
             </div>

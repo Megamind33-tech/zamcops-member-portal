@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { CaseFile, caseBadge, Due } from "@/components/CaseFile";
 import { NeedsActive } from "@/components/NeedsActive";
 import { SlideOver } from "@/components/StaffUi";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Dispute, DisputeDetail } from "@/lib/types";
@@ -72,7 +72,7 @@ function Body() {
       </section>
       <section className="phone">
         {data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No disputes</h2><p className="muted">If a credit or share is wrong, open a case.</p></div>
+          <Empty title="No disputes">If a credit or share is wrong, open a case.</Empty>
         ) : data.map((d) => (
           <button key={d.id} className="pf-item" onClick={() => show(d.id)}>
             <span className="pf-thumb coin" aria-hidden>⚖</span>

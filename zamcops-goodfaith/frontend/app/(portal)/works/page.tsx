@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Cover } from "@/components/Cover";
-import { Badge, Loading, LoadError } from "@/components/ui";
+import { Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import type { Work } from "@/lib/types";
 
@@ -43,12 +43,8 @@ function List() {
         <div className="pills pf-filters" role="group" aria-label="Filter by status">
           {FILTERS.map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
         </div>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty">
-            <h2 className="st-h">{filtered ? "No works match" : "Nothing registered yet"}</h2>
-            <p className="st-empty">{filtered ? "Try a different filter or search." : "Registered works appear here once you save them."}</p>
-            {!filtered && <Link href="/works/new" className="pf-btn primary">Register your first work</Link>}
-          </div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
+          <Empty title={filtered ? "No works match" : "Nothing registered yet"} action={!filtered && <Link href="/works/new" className="pf-btn primary">Register your first work</Link>}>{filtered ? "Try a different filter or search." : "Registered works appear here once you save them."}</Empty>
         ) : data.map((w) => (
           <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
             <span className="pf-thumb"><Cover workId={w.id} title={w.title} has={w.has_artwork} /></span>

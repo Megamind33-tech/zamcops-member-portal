@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { MemberPicker } from "@/components/MemberPicker";
-import { Alert, Field, LoadError } from "@/components/ui";
+import { Alert, Field, LoadError, Loading, Empty } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -26,7 +26,7 @@ function AddArtist({ done }: { done: () => void }) {
   return (
     <form onSubmit={submit} className="card" noValidate>
       <div className="pf-head" style={{ marginTop: 0 }}><h2>Add an artist</h2></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Members or not.</p>
+      <p className="muted small under">Members or not.</p>
       {err && <Alert kind="red">{err}</Alert>}
       <MemberPicker label="Already a ZAMCOPS member?" hint="Search by name to link their member record. Leave empty for someone who is not a member." value={link} onChange={setLink} />
       <div className="grid g2">
@@ -64,8 +64,8 @@ function Body() {
       </section>
       <section className="phone">
         <div className="pf-head"><h2>Your roster</h2></div>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No artists on your roster yet</h2><p className="st-empty">No artists yet.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
+          <Empty title="No artists on your roster yet">Add your first artist below.</Empty>
         ) : data.map((a) => (
           <Link key={a.id} href={`/artists/${a.id}`} className="pf-item">
             <span className="pf-thumb coin" aria-hidden>{a.display_name.charAt(0).toUpperCase()}</span>

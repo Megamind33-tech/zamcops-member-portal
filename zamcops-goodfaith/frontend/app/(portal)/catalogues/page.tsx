@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -46,8 +46,8 @@ function Body() {
       </section>
       <section className="phone">
         <div className="pf-head"><h2>Your catalogues</h2></div>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No catalogues yet</h2><p className="st-empty">Create one, then upload a CSV or Excel list of your works.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
+          <Empty title="No catalogues yet">Create one, then upload a CSV or Excel list of your works.</Empty>
         ) : data.map((c) => (
           <Link key={c.id} href={`/catalogues/${c.id}`} className="pf-item">
             <span className="pf-thumb coin" aria-hidden>{c.name.charAt(0).toUpperCase()}</span>

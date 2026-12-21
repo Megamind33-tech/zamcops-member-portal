@@ -1,7 +1,7 @@
 "use client";
 import { useParams } from "next/navigation";
 import { PublicFrame } from "@/components/PublicFrame";
-import { Loading } from "@/components/ui";
+import { Loading, LoadError } from "@/components/ui";
 import { dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
@@ -9,8 +9,9 @@ type V = { found: boolean; number: string; issued_at: string; amount: string; cu
 
 export default function VerifyReceipt() {
   const { number } = useParams<{ number: string }>();
-  const { data, loading } = useApi<V>(`/verify/receipt/${encodeURIComponent(number)}/`);
+  const { data, error, notFound, loading, reload } = useApi<V>(`/verify/receipt/${encodeURIComponent(number)}/`);
   if (loading) return <PublicFrame><section className="phone"><Loading /></section></PublicFrame>;
+  if (error && !notFound) return <PublicFrame><section className="phone"><h1 className="st-h">We could not check this</h1><LoadError message={error} retry={reload} /></section></PublicFrame>;
   return (
     <PublicFrame>
       <section className="phone">

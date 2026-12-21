@@ -40,7 +40,7 @@ export function GroupsSection({ groups, base, canEdit, mine, onChanged }: { grou
       <label className="field"><span>The group today</span>
         <select className="input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <label className="field"><span>Note (optional)</span><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={200} placeholder="e.g. lead vocals; disbanded in 2015" /></label>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row tight">
         <button className="btn small" disabled={busy}>{busy ? "Saving…" : "Save group"}</button>
         <button type="button" className="btn small ghost" onClick={() => setEdit(null)}>Cancel</button>
         {id && <button type="button" className="btn small ghost" disabled={busy} onClick={() => { if (confirm(`Remove ${f.name} from this record?`)) send({ delete: true }, id); }}>Remove</button>}

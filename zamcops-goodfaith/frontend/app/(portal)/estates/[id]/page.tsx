@@ -64,8 +64,8 @@ export default function EstateRecord() {
         <div className="desk-scroll"><table className="table"><thead><tr><th>Title</th><th>ISWC</th><th>Their part</th></tr></thead>
           <tbody>{w.results.map((x) => <tr key={x.id}><td data-label="Title"><b>{x.title || "(untitled)"}</b><div className="small muted mono">{x.main_id}</div></td><td data-label="ISWC" className="mono">{x.iswc || "—"}</td>
             <td data-label="Their part">{Object.entries(x.shares).map(([k, v]) => `${k} ${v}%`).join(" · ") || x.roles.join(", ")}</td></tr>)}</tbody></table></div>
-        {w.pages > 1 && <div className="row" style={{ justifyContent: "space-between", padding: 12 }}><span className="small muted">Page {w.page} of {w.pages}</span>
-          <span className="row" style={{ gap: 6 }}><button className="btn small ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn small ghost" disabled={page >= w.pages} onClick={() => setPage(page + 1)}>Next</button></span></div>}
+        {w.pages > 1 && <div className="row spread pad"><span className="small muted">Page {w.page} of {w.pages}</span>
+          <span className="row tight"><button className="btn small ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="btn small ghost" disabled={page >= w.pages} onClick={() => setPage(page + 1)}>Next</button></span></div>}
       </Section>
       <p className="small muted">Royalties for this estate are paid to the heirs by ZAMCOPS finance. Contact ZAMCOPS to change heirs or shares.</p>
     </div>

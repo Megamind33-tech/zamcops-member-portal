@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
 import { ReasonButton, SlideOver } from "@/components/StaffUi";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { api, post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -67,7 +67,7 @@ function Row({ t, reload }: { t: Transfer; reload: () => void }) {
   const act = (a: string, body?: unknown) => post(`/me/transfers/${t.id}/${a}/`, body).then(reload).catch((x) => setErr(x.message));
   const other = t.direction === "out" ? t.to : t.from;
   return (
-    <section className="card" style={{ marginBottom: 12 }}>
+    <section className="card gap">
       <div className="row spread">
         <span><b>{t.direction === "out" ? "To" : "From"} {other.name}</b><br /><small className="muted num">{t.reference} · from {new Date(t.effective_date).toLocaleDateString()}</small></span>
         <Badge status={badge(t.status)} label={t.status_label} />
@@ -104,7 +104,7 @@ function Body() {
         <p className="muted small">Move songs to another publisher with a signed agreement.</p>
       </section>
       <section className="phone">
-        {data.transfers.length === 0 ? <div className="pf-empty"><h2 className="st-h">No transfers yet</h2></div> : data.transfers.map((t) => <Row key={t.id} t={t} reload={reload} />)}
+        {data.transfers.length === 0 ? <Empty title="No transfers yet">Songs you move to another publisher appear here.</Empty> : data.transfers.map((t) => <Row key={t.id} t={t} reload={reload} />)}
       </section>
       {moving && <SlideOver title="Move songs" eyebrow="Transfers" onClose={() => setMoving(false)}><Move songs={data.songs} onDone={() => { setMoving(false); reload(); }} /></SlideOver>}
     </div>

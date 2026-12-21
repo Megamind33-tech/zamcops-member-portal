@@ -32,15 +32,15 @@ function Body({ id }: { id: string }) {
           <div className="row"><b className="num">Album · {a.reference}</b></div>
           <h1 className="fig mn">{a.title}</h1>
           <div className="s">{a.track_count} of {a.max_tracks} tracks</div>
-          <div className="pf-tools" style={{ marginTop: 12 }}><Badge status={a.status} label={a.status_label} /><Link className="btn small" href="/albums">← Albums</Link></div>
+          <div className="pf-tools above"><Badge status={a.status} label={a.status_label} /><Link className="btn small" href="/albums">← Albums</Link></div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </section>
 
       <section className="phone">
-      <section className="card" style={{ marginBottom: 14 }}>
-        <h2>Front and back cover <span className="badge copper" style={{ verticalAlign: "middle" }}>Once for the whole album</span></h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Once for the whole album.</p>
+      <section className="card gap">
+        <h2>Front and back cover</h2>
+        <p className="muted small under">Once for the whole album.</p>
         <div className="grid g2">
           {(["front", "back"] as const).map((side) => {
             const has = side === "front" ? a.has_artwork : a.has_artwork_back;
@@ -56,9 +56,9 @@ function Body({ id }: { id: string }) {
         </div>
       </section>
 
-      <section className="card" style={{ marginBottom: 14 }}>
-        <h2>Studio receipt <span className="badge copper" style={{ verticalAlign: "middle" }}>Once for the whole album</span></h2>
-        <p className="muted small" style={{ marginTop: -6 }}>From the recording studio.</p>
+      <section className="card gap">
+        <h2>Studio receipt</h2>
+        <p className="muted small under">From the recording studio. Once for the whole album.</p>
         <label className={`upload-drop ${a.has_receipt ? "ok" : ""}`}>
           <b>{a.has_receipt ? "✓ Studio receipt attached" : "Tap to add the studio receipt"}</b><span className="small muted">PDF, JPG or PNG</span>
           {a.editable && <input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={file(`/albums/${a.id}/receipt/`, {}, "Studio receipt added.")} />}
@@ -68,13 +68,13 @@ function Body({ id }: { id: string }) {
       </section>
 
       <section className="phone">
-      <section className="card" style={{ marginBottom: 14 }}>
+      <section className="card gap">
         <h2>Tracks</h2>
         {a.tracks.length === 0 && <p className="muted">No tracks yet. Add the first one below.</p>}
         {a.tracks.map((w, i) => (
-          <div key={w.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+          <div key={w.id} className="row spread lined">
             <div><span className="muted num">{i + 1}.</span> <Link className="rowlink" href={`/works/${w.id}`}><b>{w.title}</b></Link><div className="small muted">{w.writers ? `${w.writers} writer${w.writers > 1 ? "s" : ""}` : "No writers yet"}{w.language ? ` · ${w.language}` : ""}</div></div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row tight">
               <Badge status={w.status} label={w.status_label} />
               <Link className="btn small ghost" href={`/works/${w.id}?step=2`}>Writers &amp; shares</Link>
               {a.editable && <button className="btn small danger" onClick={() => run(() => post<AlbumDetail>(`/albums/${a.id}/tracks/${w.id}/remove/`), "Track removed.")}>Remove</button>}

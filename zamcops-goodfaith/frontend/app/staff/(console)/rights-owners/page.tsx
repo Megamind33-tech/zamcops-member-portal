@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LoadError } from "@/components/ui";
+import { Empty, LoadError, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { day } from "@/components/WipoBrowse";
 import { DeskPager, NAME_TYPE, SortTh, useStored } from "@/components/WipoMembers";
@@ -29,7 +29,7 @@ export default function RightsOwners() {
       <div className="desk-head">
         <div><h1>Rights owners</h1>
           <div className="sub">ZAMCOPS members in WIPO Connect{c ? ` · ${c.members.toLocaleString()} in all · ${c.persons.toLocaleString()} people · ${c.companies.toLocaleString()} companies · ${c.deceased.toLocaleString()} deceased` : ""}</div></div>
-        <div className="row" style={{ gap: 8 }}><Link className="btn small ghost" href="/staff/musical-works">Musical works</Link><Link className="btn small ghost" href="/staff/wipo-corrections">Corrections{c?.open_corrections ? ` (${c.open_corrections})` : ""}</Link></div>
+        <div className="row tight"><Link className="btn small ghost" href="/staff/musical-works">Musical works</Link><Link className="btn small ghost" href="/staff/wipo-corrections">Corrections{c?.open_corrections ? ` (${c.open_corrections})` : ""}</Link></div>
       </div>
       <div className="desk-panel desk-tools">
         <input className="input grow" type="search" placeholder="Name, IPI name number, IPI base, WIPOCOS, main ID (133-…-R), name number (133-…-N), phone" aria-label="Search rights owners" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
@@ -44,10 +44,10 @@ export default function RightsOwners() {
         </select>
         {(q || type || status || flag) && <button className="btn small ghost" onClick={() => { setQ(""); setType(""); setStatus(""); setFlag(""); setPage(1); }}>Clear</button>}
       </div>
-      {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <p className="st-empty">One moment…</p> : (
+      {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <Loading /> : data.total === 0 ? <Empty title="Nobody matches">Try part of the name, or the number without spaces.</Empty> : (
         <>
           <DeskPager page={data.page} pages={data.pages} total={data.total} size={data.size} onPage={setPage} onSize={reset(setSize)} />
-          <div className="desk-scroll" style={{ opacity: loading ? 0.6 : 1 }}>
+          <div className="desk-scroll" aria-busy={loading}>
             <table className="table">
               <thead><tr>
                 <SortTh label="Rights owner" field="name" sort={sort} onSort={reset(setSort)} />
@@ -58,7 +58,6 @@ export default function RightsOwners() {
                 <th className="num">Works</th><th>Status</th>
               </tr></thead>
               <tbody>
-                {data.results.length === 0 && <tr><td colSpan={7} className="muted">Nobody matches. {q && "Try part of the name, or the number without spaces."}</td></tr>}
                 {data.results.map((r) => {
                   const main = r.names[0]; const company = r.type_code === "L";
                   const label = (main?.full_name || r.name || "?").trim();

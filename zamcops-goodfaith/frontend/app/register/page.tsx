@@ -72,9 +72,9 @@ function Form() {
         {errs.consent && <span className="err" role="alert">{errs.consent}</span>}
       </div>
       <button className="btn wide" disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
-      <p className="muted small" style={{ marginTop: 20 }}>Prefer paper? Download the printable form:{" "}
-        {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l], i) => (
-          <span key={k}>{i > 0 && " · "}<a href="#" onClick={(e) => { e.preventDefault(); download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}><b>{l}</b></a></span>))}
+      <p className="muted small forms">Prefer paper? Download the printable form:{" "}
+        {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => { download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}>{l}</button>))}
       </p>
     </form>
   );

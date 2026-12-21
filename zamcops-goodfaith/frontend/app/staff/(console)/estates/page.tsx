@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { KV, Pager, SlideOver } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { api, openFile, post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useStaff, type Page } from "@/lib/staff";
@@ -68,7 +68,7 @@ function AddHeir({ id, left, onDone }: { id: number; left: number; onDone: (d: D
       <h3 style={{ margin: 0 }}>Add heir <small className="muted">· {left}% left</small></h3>
       {err && <Alert kind="red">{err}</Alert>}
       <label className="field"><span>Full name</span><input name="name" className="input" required /></label>
-      <div className="row" style={{ gap: 10 }}>
+      <div className="row">
         <label className="field" style={{ flex: 2 }}><span>Relationship</span><input name="relationship" className="input" required placeholder="Wife, son…" /></label>
         <label className="field" style={{ flex: 1 }}><span>Share %</span><input name="share" className="input" required inputMode="decimal" defaultValue={left || ""} /></label>
       </div>
@@ -88,7 +88,7 @@ function Pay({ id, heir, onDone }: { id: number; heir: Heir; onDone: (d: Detail)
     <div className="stack card" style={{ padding: 14 }}>
       <h3 style={{ margin: 0 }}>Record payment to {heir.name}</h3>
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="row" style={{ gap: 10 }}>
+      <div className="row">
         <label className="field" style={{ flex: 1 }}><span>Amount (K)</span><input className="input num" inputMode="decimal" value={f.amount} onChange={set("amount")} /></label>
         <label className="field" style={{ flex: 1 }}><span>Sent by</span><select className="input" value={f.method} onChange={set("method")}>{METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </div>
@@ -114,7 +114,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
   const left = d ? Math.max(0, 100 - Number(d.heirs_total)) : 0;
   return (
     <SlideOver title={d ? d.member.name : "Estate"} eyebrow="Estate" onClose={onClose}>
-      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+      {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <div className="stack">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
           <div className="kv-grid">
@@ -134,7 +134,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
           {d.heirs.map((h) => (
             <div key={h.id} className="rec-row">
               <span><b>{h.name}</b><small className="muted">{h.relationship}{h.phone ? ` · ${h.phone}` : ""} · paid K{h.paid}</small></span>
-              <span className="row" style={{ gap: 6 }}>
+              <span className="row tight">
                 <b className="num">{h.share}%</b>
                 {h.proof && <button className="btn small ghost" aria-label={`Proof for ${h.name}`} onClick={() => view(h.proof!)}>📎</button>}
                 {finance && Number(d.balance.available) > 0 && <button className="btn small" onClick={() => setPaying(h)}>Pay</button>}
@@ -182,8 +182,8 @@ export default function Estates() {
         <p className="small"><a href="/staff/estate-claims">Successor claims from KYC and the portal →</a></p>
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No estates</h2></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No estates">Record a death to open one.</Empty>
         ) : (
           <>
             {data.results.map((e) => (

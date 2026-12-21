@@ -59,7 +59,7 @@ export default function Account() {
 
       <section className="phone">
         <div className="pf-head"><h2>Notifications</h2></div>
-        {notes.loading ? <p className="st-empty">One moment…</p> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="st-empty">Nothing new.</p> : (
+        {notes.loading ? <Loading /> : notes.error ? <LoadError message={notes.error} retry={notes.reload} /> : (notes.data ?? []).length === 0 ? <p className="st-empty">Nothing new.</p> : (
           <ul className="feed">{notes.data!.map((n) => <li key={n.id}><span className="dot" /><div><b>{n.title}</b><div className="small muted">{n.body}</div></div><span className="small muted">{dateTime(n.created_at)}</span></li>)}</ul>
         )}
       </section>

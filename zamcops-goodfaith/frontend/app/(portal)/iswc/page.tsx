@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import type { Tariffs, Work } from "@/lib/types";
 
@@ -24,7 +24,7 @@ function Body() {
       <section className="phone">
         <div className="pf-head"><h2>Approved works</h2></div>
         {data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No approved works yet</h2><p className="st-empty">ISWC requests open once ZAMCOPS has approved a work.</p></div>
+          <Empty title="No approved works yet">ISWC requests open once ZAMCOPS has approved a work.</Empty>
         ) : data.map((w) => (
           <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
             <span className="pf-thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>

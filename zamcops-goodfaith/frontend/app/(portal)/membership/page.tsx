@@ -56,8 +56,8 @@ function Representatives({ editable, onChange }: { editable: boolean; onChange: 
   return (
     <section className="card" style={{ marginTop: 18 }}>
       <h2>Representatives</h2>
-      <p className="muted small" style={{ marginTop: -6 }}>At least one person.</p>
-      {(reps.data ?? []).map((x) => <div key={x.id} className="row spread" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}><div><b>{x.full_name}</b> <span className="muted">{x.position}</span></div>{x.is_authorised_signatory && <Badge status="VERIFIED" label="Signatory" />}</div>)}
+      <p className="muted small under">At least one person.</p>
+      {(reps.data ?? []).map((x) => <div key={x.id} className="row spread lined"><div><b>{x.full_name}</b> <span className="muted">{x.position}</span></div>{x.is_authorised_signatory && <Badge status="VERIFIED" label="Signatory" />}</div>)}
       {editable && (
         <form onSubmit={add} style={{ marginTop: 12 }}>
           {err && <Alert kind="red">{err}</Alert>}
@@ -165,7 +165,7 @@ export default function Membership() {
         {!member.has_signature && <Alert><b>Sign your application.</b> Draw your signature below. Your application form is only issued once it is signed, and it is signed onto your Deed of Assignment too.</Alert>}
         {member.status === "REJECTED" && <Alert kind="red"><b>Application not approved.</b> {member.rejection_reason || "Contact ZAMCOPS for details."}</Alert>}
         {issued && (
-          <div className="pf-tools" style={{ marginTop: 16 }}>
+          <div className="pf-tools above">
             {member.status === "ACTIVE" && <button className="btn" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
             {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => dl("/me/certificate.pdf", "ZAMCOPS-certificate.pdf")}>Download certificate</button>}
             <button className="btn ghost" disabled={!member.has_signature} title={member.has_signature ? "" : "Sign first"} onClick={() => dl("/me/application.pdf", "ZAMCOPS-application-form.pdf")}>Application form</button>
@@ -183,7 +183,7 @@ export default function Membership() {
       </section>
       <section className="card" id="photo" style={{ marginBottom: 18 }}>
         <h2>Your ID card</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>{member.has_photo ? "This is how your card will look." : "Add a clear, front-facing photo of yourself. It is printed on your membership ID card."} Your photo is private: only you and ZAMCOPS staff can see it.</p>
+        <p className="muted small under">{member.has_photo ? "This is how your card will look." : "Add a clear, front-facing photo of yourself. It is printed on your membership ID card."} Your photo is private: only you and ZAMCOPS staff can see it.</p>
         <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
           <MemberCard member={member} />
           <PhotoUpload member={member} onDone={refresh} />
@@ -191,7 +191,7 @@ export default function Membership() {
       </section>
       <section className="card" id="signature" style={{ marginBottom: 18 }}>
         <h2>Your signature</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Draw it once.</p>
+        <p className="muted small under">Draw it once.</p>
         <SignaturePad has={member.has_signature} onDone={refresh} />
       </section>
       </section>
@@ -222,12 +222,12 @@ export default function Membership() {
       <section className="phone">
       <section className="card">
         <h2>Supporting documents</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>PDF or photo. Private.</p>
+        <p className="muted small under">PDF or photo. Private.</p>
         {docs.loading ? <Loading /> : docs.error ? <LoadError message={docs.error} retry={docs.reload} /> : (docs.data ?? []).length === 0 ? <p className="muted">Nothing uploaded yet.</p> : (
           <ul className="feed">{docs.data!.map((d) => <li key={d.id}><span className="dot" /><div><b>{d.doc_type_label}</b><div className="small muted">{date(d.uploaded_at)}</div></div><Badge status={d.review} /></li>)}</ul>
         )}
         {editable && (
-          <div className="row" style={{ marginTop: 10 }}>
+          <div className="row above">
             <select className="input" style={{ width: "auto" }} aria-label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>
               {DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>

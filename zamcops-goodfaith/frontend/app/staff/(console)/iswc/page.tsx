@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { Pager, ReasonButton, Tabs } from "@/components/StaffUi";
 import { post } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -40,14 +40,14 @@ export default function Iswc() {
         <Tabs value={state} onChange={(v) => { setState(v); setPage(1); }} items={[["PENDING", "Waiting"], ["ASSIGNED", "Assigned"], ["REJECTED", "Rejected"], ["ALL", "All"]]} />
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nothing here</h2><p className="st-empty">No requests.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="Nothing here">No requests.</Empty>
         ) : (
           <>
             {data.results.map((r) => (
-              <div key={r.id} className="row spread" style={{ padding: "14px 0", borderTop: "1px solid var(--line)" }}>
+              <div key={r.id} className="row spread lined">
                 <div><b>{r.title}</b> <span className="muted num">{r.reference}</span><div className="small muted">{r.submitted_by} · requested {date(r.requested_at)}</div></div>
-                <div className="row" style={{ gap: 6 }}>{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}<Badge status={r.state} label={r.state_label} />{r.iswc && <span className="num">{r.iswc}</span>}</div>
+                <div className="row tight">{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}<Badge status={r.state} label={r.state_label} />{r.iswc && <span className="num">{r.iswc}</span>}</div>
                 {r.state === "PENDING" && <>
                   {r.payload && <details style={{ flexBasis: "100%" }}><summary>Data to submit to the agency</summary><pre className="small" style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(r.payload, null, 2)}</pre></details>}
                   <Assign r={r} done={reload} />

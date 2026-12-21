@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, SlideOver, Tabs } from "@/components/StaffUi";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -27,8 +27,8 @@ function Panel({ id, onClose }: { id: number; onClose: () => void }) {
             <dt>Photo</dt><dd>{d.has_photo ? "Uploaded" : "Missing"}</dd>
             <dt>Signature</dt><dd>{d.has_signature ? "Signed" : "Missing"}</dd>
           </dl>
-          <div><div className="eyebrow">Documents</div>{d.documents.length === 0 ? <p className="muted small">No documents uploaded.</p> : d.documents.map((x) => <div key={x.id} className="row spread" style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}><span>{x.type_label}</span><Badge status={x.review} /></div>)}</div>
-          <div><div className="eyebrow">Payments</div>{d.payments.length === 0 ? <p className="muted small">No payments yet.</p> : d.payments.map((x) => <div key={x.reference} className="row spread" style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}><span className="mono">{x.reference}</span><span className="num">K{x.amount}</span><Badge status={x.status} label={x.status_label} /></div>)}</div>
+          <div><div className="eyebrow">Documents</div>{d.documents.length === 0 ? <p className="muted small">No documents uploaded.</p> : d.documents.map((x) => <div key={x.id} className="row spread lined"><span>{x.type_label}</span><Badge status={x.review} /></div>)}</div>
+          <div><div className="eyebrow">Payments</div>{d.payments.length === 0 ? <p className="muted small">No payments yet.</p> : d.payments.map((x) => <div key={x.reference} className="row spread lined"><span className="mono">{x.reference}</span><span className="num">K{x.amount}</span><Badge status={x.status} label={x.status_label} /></div>)}</div>
           {d.missing.length > 0 && <p className="small muted">Still missing from the member: {d.missing.join(", ")}.</p>}
         </>
       )}
@@ -55,8 +55,8 @@ export default function Applications() {
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nothing waiting for review</h2><p className="st-empty">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="Nothing waiting for review">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</Empty>
         ) : (
           <>
             <table className="table">

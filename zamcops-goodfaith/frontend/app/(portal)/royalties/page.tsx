@@ -80,9 +80,9 @@ export default function RoyaltiesPage() {
       {err && <Alert kind="red">{err}</Alert>}
       <div className="phones">
         <section className="phone" aria-label="Statistic">
-          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b><span aria-hidden>⋯</span></div>
+          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b></div>
           <div className="st-card" style={{ marginTop: 10 }}>
-            <div className="row spread"><b>Available to collect</b><span aria-hidden>⋯</span></div>
+            <div className="row spread"><b>Available to collect</b></div>
             <div className="fig num">{kwacha(r.available)}</div>
             <div className="s">{Number(r.available) > 0 ? "Ready to collect." : "Nothing yet."}</div>
             {r.can_request && <a href="#request" className="st-card-btn">Request payout</a>}
@@ -96,7 +96,7 @@ export default function RoyaltiesPage() {
         </section>
 
         <section className="phone" aria-label="Statements and payouts">
-          <div className="st-top"><span aria-hidden>‹</span><b>Statements</b><span aria-hidden>⋯</span></div>
+          <div className="st-top"><span aria-hidden>‹</span><b>Statements</b></div>
           <h2 className="st-h">Statements</h2>
           {r.entries.length === 0 ? <p className="st-empty">No royalties yet.</p> : r.entries.map((e) => (
             <div key={e.id} className="pf-item">

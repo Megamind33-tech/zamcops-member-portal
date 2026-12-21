@@ -33,7 +33,7 @@ function Body() {
           <div className="row"><b>Artist</b></div>
           <h1 className="fig mn">{a.display_name}</h1>
           <div className="s">{a.is_member ? `ZAMCOPS member ${a.member_number}` : "Not a ZAMCOPS member"}{a.name !== a.display_name ? ` · ${a.name}` : ""} · on your roster since {date(a.added)}</div>
-          <div className="pf-tools" style={{ marginTop: 12 }}>
+          <div className="pf-tools above">
             <Link className="st-card-btn" style={{ marginTop: 0 }} href={`/works/new?artist=${a.party_id}`}>Register a work for them</Link>
             <Link className="btn small" href="/artists">← All artists</Link>
           </div>
@@ -71,7 +71,7 @@ function Body() {
               {!a.is_member && <div><dt className="eyebrow">Email</dt><dd style={{ margin: 0 }}>{a.email || "Not given"}</dd></div>}
               <div><dt className="eyebrow">Notes</dt><dd style={{ margin: 0 }}>{a.notes || "None"}</dd></div>
             </dl>
-            <div className="pf-tools" style={{ marginTop: 16 }}>
+            <div className="pf-tools above">
               <button className="btn ghost small" onClick={() => setEdit({ stage_name: a.stage_name, phone: a.phone, notes: a.notes })}>Edit</button>
               <button className="btn danger small" onClick={() => void remove()}>Remove from roster</button>
             </div>

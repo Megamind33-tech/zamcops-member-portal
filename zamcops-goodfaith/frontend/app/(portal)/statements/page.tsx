@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
 import { SlideOver } from "@/components/StaffUi";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 
@@ -43,7 +43,7 @@ function LineRow({ l, onChange, onClaim }: { l: Line; onChange: (l: Line) => voi
         {l.claim && l.claim.status !== "OPEN" && <small className="muted">{l.claim.status_label}{l.claim.decision_note ? `: ${l.claim.decision_note}` : ""}</small>}
         {err && <small className="err">{err}</small>}
       </span>
-      <span className="row" style={{ gap: 6 }}>
+      <span className="row tight">
         <b className="num">{money(l.amount)}</b>
         {l.state === "OPEN" && <><button className="btn small" onClick={() => act("received")}>✓ Received</button><button className="btn small ghost" onClick={() => onClaim(l)}>Claim</button></>}
         {l.state === "RECEIVED" && <><Badge status="VERIFIED" label="Received" />{!l.claim || l.claim.status !== "ACCEPTED" ? <button className="btn small ghost" aria-label="Undo received" onClick={() => act("undo")}>Undo</button> : null}</>}
@@ -75,9 +75,9 @@ function Body() {
       </section>
       <section className="phone">
         {!data.linked ? (
-          <div className="pf-empty"><h2 className="st-h">Not linked yet</h2><p className="muted">Connect your WIPO Connect record with your IPI or ZAMCOPS name number, and your past statements appear here.</p><Link className="btn" href="/wipo">Connect my record</Link></div>
+          <Empty title="Not linked yet" action={<Link className="btn" href="/wipo">Connect my record</Link>}>Connect your WIPO Connect record with your IPI or ZAMCOPS name number, and your past statements appear here.</Empty>
         ) : data.distributions.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No past statements</h2><p className="muted">No closed distribution paid your songs.</p></div>
+          <Empty title="No past statements">No closed distribution paid your songs.</Empty>
         ) : data.distributions.map((d) => (
           <button key={d.id} className="pf-item" onClick={() => setOpen(d.id)}>
             <span className="pf-thumb coin" aria-hidden>K</span>

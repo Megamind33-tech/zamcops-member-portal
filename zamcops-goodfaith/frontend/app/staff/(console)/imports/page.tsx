@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { Pager } from "@/components/StaffUi";
 import { download, post, upload } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -73,8 +73,8 @@ export default function Imports() {
           <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Name, email or phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         </div>
         {note && <Alert kind="green">{note}</Alert>}
-        {list.loading ? <p className="st-empty">One moment…</p> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nobody here</h2><p className="st-empty">No imported members match.</p></div>
+        {list.loading ? <Loading /> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.results.length === 0 ? (
+          <Empty title="Nobody here">No imported members match.</Empty>
         ) : (
           <>
             <table className="table">

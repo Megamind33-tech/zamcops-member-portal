@@ -62,7 +62,7 @@ function Form() {
         {general && <Alert kind="red">{general}</Alert>}
       </section>
       <section className="phone">
-        <section className="card" style={{ marginBottom: 14 }}>
+        <section className="card gap">
           <b>Cover art — front and back</b>
           <p className="muted small" style={{ margin: "2px 0 12px" }}>Your real front and back covers.</p>
           <div className="grid g2">
@@ -74,7 +74,7 @@ function Form() {
                 </div>
                 <div>
                   <b style={{ textTransform: "capitalize" }}>{side} cover</b>
-                  <div style={{ marginTop: 8 }}><label className="btn ghost small" style={{ cursor: "pointer" }}>{preview[side] ? "Change picture" : "Choose picture"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={pick(side)} /></label></div>
+                  <div style={{ marginTop: 8 }}><label className="btn ghost small">{preview[side] ? "Change picture" : "Choose picture"}<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={pick(side)} /></label></div>
                 </div>
               </div>
             ))}

@@ -14,7 +14,7 @@ export function ReasonButton({ label, kind = "danger", prompt, required = true, 
       {err && <Alert kind="red">{err}</Alert>}
       <label className="small" style={{ fontWeight: 600 }} htmlFor={`r-${label}`}>{prompt}</label>
       <textarea id={`r-${label}`} className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="row" style={{ marginTop: 8 }}>
+      <div className="row above">
         <button className={`btn small ${kind === "danger" ? "" : kind}`} disabled={busy || (required && !text.trim())} onClick={async () => { setBusy(true); setErr(""); try { await onSubmit(text); setOpen(false); setText(""); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); } }}>{busy ? "Saving…" : `Confirm: ${label}`}</button>
         <button className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>
       </div>

@@ -26,7 +26,7 @@ function Ipi({ partyId, value, onSaved, onError }: { partyId: number; value: str
   const [open, setOpen] = useState(false); const [v, setV] = useState(value);
   if (!open) return <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>{value ? "Edit IPI" : "Add IPI"}</button>;
   return (
-    <span className="row" style={{ gap: 6 }}>
+    <span className="row tight">
       <input className="input num" style={{ width: 150 }} aria-label="IPI name number" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
       <button type="button" className="btn small" onClick={() => post(`/staff/parties/${partyId}/ipi/`, { ipi_number: v }).then(() => { setOpen(false); onSaved(); }).catch((x) => onError(x.message))}>Save</button>
       <button type="button" className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>
@@ -52,7 +52,7 @@ export default function WorkReview() {
           <div className="row"><b>Work · {d.reference}</b><Badge status={d.status} label={d.status_label} /></div>
           <h1 className="fig mn">{d.title}</h1>
           <div className="s">{`${d.album ? `Track on “${d.album.title}” · ` : ""}${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`}</div>
-          <div className="pf-tools" style={{ marginTop: 12 }}>
+          <div className="pf-tools above">
             {d.status === "APPROVED" && <button className="st-card-btn" style={{ marginTop: 0 }} onClick={() => run(() => download(`/staff/works/${id}/clearance.pdf`, `ZAMCOPS-clearance-${d.reference}.pdf`), "Clearance letter downloaded.")}>Clearance letter</button>}
             <Link className="btn small" href="/staff/works">← All works</Link>
           </div>
@@ -67,9 +67,9 @@ export default function WorkReview() {
         <div className="pf-head"><h2>Writers and shares</h2></div>
         {d.contributions.length === 0 && <p className="st-empty">No writers recorded yet.</p>}
         {d.contributions.map((c) => (
-          <div key={c.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+          <div key={c.id} className="row spread lined">
             <div><b>{c.name}</b> <span className="muted">· {c.role_label}</span><div className="small muted">{c.is_member ? "ZAMCOPS member" : "Not a member"}{c.ipi ? ` · IPI ${c.ipi}` : ""}{c.dispute_note ? ` · “${c.dispute_note}”` : ""}</div></div>
-            <div className="row" style={{ gap: 8 }}><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /><Ipi partyId={c.party_id} value={c.ipi} onSaved={() => { setMsg({ kind: "green", text: "IPI saved." }); void reload(); }} onError={(t) => setMsg({ kind: "red", text: t })} /></div>
+            <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /><Ipi partyId={c.party_id} value={c.ipi} onSaved={() => { setMsg({ kind: "green", text: "IPI saved." }); void reload(); }} onError={(t) => setMsg({ kind: "red", text: t })} /></div>
           </div>))}
       </section>
 
@@ -80,7 +80,7 @@ export default function WorkReview() {
         {d.claims.map((c) => (
           <div key={c.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", opacity: c.current ? 1 : 0.5 }}>
             <div><b>{c.holder}</b> <span className="muted">· {c.kind_label} · {c.rights_category} · {c.territory}{c.holder_ipi ? ` · IPI ${c.holder_ipi}` : ""}</span>{c.dispute_note && <div className="small">“{c.dispute_note}”</div>}</div>
-            <div className="row" style={{ gap: 6 }}>
+            <div className="row tight">
               <span className="num">{c.percentage}%</span><Badge status={c.verification} />
               {waiting && c.current && <>
                 <button className="btn small ghost" onClick={() => run(() => post(`/staff/claims/${c.id}/verify/`), "Claim verified.")}>Verify</button>
@@ -103,9 +103,9 @@ export default function WorkReview() {
       <section className="phone">
         <div className="pf-head"><h2>Files</h2></div>
         {d.documents.length + d.recordings.length === 0 && !d.album_receipt && <p className="muted">No files.</p>}
-        {d.album && d.album_receipt && <div className="row spread" style={{ padding: "6px 0" }}><span><b>Studio receipt</b> <span className="muted">once for the album “{d.album.title}”</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/album-receipt/${d.album!.id}/`), "Opened in a new tab (logged).")}>View</button></div>}
-        {d.documents.map((x) => <div key={`d${x.id}`} className="row spread" style={{ padding: "6px 0" }}><span><b>{x.label}</b> <span className="muted">{x.description}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/work-document/${x.id}/`), "Opened in a new tab (logged).")}>View</button></div>)}
-        {d.recordings.map((x) => <div key={`r${x.id}`} className="row spread" style={{ padding: "6px 0" }}><span><b>Recording</b> <span className="muted">{x.format}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/recording/${x.id}/`), "Opened in a new tab (logged).")}>Open</button></div>)}
+        {d.album && d.album_receipt && <div className="row spread lined"><span><b>Studio receipt</b> <span className="muted">once for the album “{d.album.title}”</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/album-receipt/${d.album!.id}/`), "Opened in a new tab (logged).")}>View</button></div>}
+        {d.documents.map((x) => <div key={`d${x.id}`} className="row spread lined"><span><b>{x.label}</b> <span className="muted">{x.description}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/work-document/${x.id}/`), "Opened in a new tab (logged).")}>View</button></div>)}
+        {d.recordings.map((x) => <div key={`r${x.id}`} className="row spread lined"><span><b>Recording</b> <span className="muted">{x.format}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/recording/${x.id}/`), "Opened in a new tab (logged).")}>Open</button></div>)}
         {d.youtube_url && <p><a className="yt-link" href={d.youtube_url} target="_blank" rel="noopener noreferrer">▶ Play on YouTube</a></p>}
         {d.lyrics && <details style={{ marginTop: 8 }}><summary>Lyrics</summary><pre style={{ whiteSpace: "pre-wrap" }}>{d.lyrics}</pre></details>}
       </section>
@@ -135,7 +135,7 @@ export default function WorkReview() {
           <div className="pf-head"><h2>Decision</h2></div>
           {blocked && <Alert kind="red">Approval is blocked while ownership is {own.status}. Resolve it, or reject the work.</Alert>}
           {own.status === "incomplete" && <><Alert>Ownership is incomplete. You may still approve, but you must record why.</Alert><label className="small" htmlFor="note" style={{ fontWeight: 600 }}>Approval note</label><textarea id="note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></>}
-          <div className="row" style={{ marginTop: 10 }}>
+          <div className="row above">
             <button className="btn" disabled={blocked || (own.status === "incomplete" && !note.trim())} onClick={() => run(() => post(`/staff/works/${id}/approve/`, { note }), "Approved. The work is now registered.")}>Approve work</button>
             <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/works/${id}/reject/`, { reason }), "Work sent back with your reason.")} />
           </div>

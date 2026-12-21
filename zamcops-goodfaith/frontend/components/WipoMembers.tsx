@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ReasonButton, Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { day } from "@/components/WipoBrowse";
@@ -90,7 +90,7 @@ export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows
   const [err, setErr] = useState("");
   const apply = async (id: number) => { setErr(""); try { await post(`/staff/wipo/corrections/${id}/apply/`); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } };
   const act = async (id: number, a: "done" | "reject", note: string) => { setErr(""); try { await post(`/staff/wipo/corrections/${id}/${a}/`, { note }); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); throw e; } };
-  if (!rows.length) return <p className="muted small">No corrections recorded.</p>;
+  if (!rows.length) return <Empty title="No corrections">Corrections recorded on a rights owner or a work appear here.</Empty>;
   return (
     <>
       {err && <Alert kind="red">{err}</Alert>}
@@ -106,11 +106,11 @@ export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows
               <td data-label="Should be"><b>{c.proposed_value}</b></td>
               <td data-label="Reason">{c.reason || <span className="muted">—</span>}</td>
               <td data-label="Recorded">{day(c.raised_at)}<span className="sub">{c.raised_by}</span></td>
-              <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
-              {canAct && <td>{c.status === "OPEN" && <div className="stack" style={{ gap: 6 }}>
-                {c.writable && <button className="btn small" onClick={() => window.confirm(`Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c.id)}>Write into WIPO Connect</button>}
-                <ReasonButton label="Made in WIPO Connect" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c.id, "done", t)} />
-                <ReasonButton label="Not making it" prompt="Why is this correction not being made?" onSubmit={(t) => act(c.id, "reject", t)} /></div>}</td>}
+              <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status === "OPEN" ? "To make" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
+              {canAct && <td>{c.status === "OPEN" && <div className="stack tight">
+                {c.writable && <button className="btn small" onClick={() => window.confirm(`Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c.id)}>Write it now</button>}
+                <ReasonButton label="Mark made" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c.id, "done", t)} />
+                <ReasonButton label="Reject" prompt="Why is this correction not being made?" onSubmit={(t) => act(c.id, "reject", t)} /></div>}</td>}
             </tr>))}</tbody>
         </table>
       </div>
@@ -123,8 +123,8 @@ export function CorrectionsQueue() {
   const { data, error, loading, reload } = useApi<{ total: number; results: Correction[] }>(`/staff/wipo/corrections/?status=OPEN`);
   return (
     <div className="stack">
-      {loading && !data ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-        <div className="pf-empty"><h2 className="st-h">Nothing waiting</h2><p className="st-empty">Record a correction from a rights owner or a work.</p></div>
+      {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+        <Empty title="Nothing waiting">Record a correction from a rights owner or a work.</Empty>
       ) : (
         <>
           <p className="muted small">{data.total} correction(s) to make in WIPO Connect</p>
@@ -149,7 +149,7 @@ export function CorrectionsDesk({ canAct }: { canAct: boolean }) {
     <div className="desk">
       <div className="desk-head"><div><h1>Corrections</h1><div className="sub">What officers found wrong in WIPO Connect. Make each change in WIPO Connect, then mark it made.</div></div></div>
       <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["OPEN", "To make in WIPO Connect"], ["DONE", "Made"], ["REJECTED", "Not made"], ["ALL", "All"]]} />
-      {loading && !data ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : (
+      {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : (
         <>
           <CorrectionsTable rows={data.results} canAct={canAct} onChanged={reload} showTarget />
           {data.pages > 1 && <DeskPager page={data.page} pages={data.pages} total={data.total} size={30} onPage={setPage} />}

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { DeskPager } from "@/components/WipoMembers";
 import { day } from "@/components/WipoBrowse";
 import { post, upload } from "@/lib/api";
@@ -87,8 +87,8 @@ export default function Kyc() {
           <span className="small muted">Updates every member below in the portal and WIPO Connect at once. Members who need checking stay in the other tabs.</span>
         </div>
       )}
-      {loading && !data ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-        <div className="pf-empty"><h2 className="st-h">Nothing here</h2><p className="st-empty">{data.total === 0 && !q && status === "MATCHED" ? "Import the KYC responses file to begin." : "No responses match."}</p></div>
+      {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+        <Empty title="Nothing here">{data.total === 0 && !q && status === "MATCHED" ? "Import the KYC responses file to begin." : "No responses match."}</Empty>
       ) : (
         <>
           <div className="desk-scroll">
@@ -158,7 +158,7 @@ function KycRow({ r, finance, canAct, open, onToggle, onDone, onError }: {
             <div style={{ marginTop: 12 }}>
               {r.kind.toLowerCase().includes("successor") && <div className="small" style={{ marginBottom: 6 }}>This person answered as a <b>successor</b>. Enter the deceased artist&apos;s WIPO ID and press <b>Successor of this owner</b>: the artist&apos;s own details are kept.</div>}
               {r.candidates.length > 0 && <div className="small muted" style={{ marginBottom: 6 }}>Possible owners — check the date of birth before choosing:</div>}
-              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <div className="row tight">
                 {r.candidates.map((p) => (
                   <button key={p.id} className="btn small ghost" disabled={busy} onClick={() => act(String(p.id))}>{p.name} · <span className="mono">{p.main_id}</span> · born {day(p.birth_date)}</button>))}
               </div>

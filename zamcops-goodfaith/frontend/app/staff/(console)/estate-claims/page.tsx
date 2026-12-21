@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { DOCS, type Claim } from "@/lib/estateClaims";
@@ -44,13 +44,13 @@ function Detail({ c: first, canDecide, onDone }: { c: Row; canDecide: boolean; o
         <KV k="Note">{c.note || "—"}</KV>
         {c.kyc && <KV k="On the KYC form">{[c.kyc.kind, c.kyc.stage_name && `stage name ${c.kyc.stage_name}`, c.kyc.group_name && `group ${c.kyc.group_name}`, c.kyc.address].filter(Boolean).join(" · ")}</KV>}
       </div>
-      <div className="stack" style={{ gap: 6 }}>
+      <div className="stack tight">
         {DOCS.map(([k, l]) => (
           <div key={k} className="row spread"><span className="small">{l}</span>
             {c.documents[k] ? <button className="btn small ghost" onClick={() => openFile(`/staff/estate-claims/${c.id}/file/${k}/`)}>Open</button> : <span className="small muted">Not sent</span>}</div>))}
       </div>
       {c.status === "PENDING" && canDecide && (
-        <form onSubmit={setOwner} className="stack" style={{ gap: 6 }}>
+        <form onSubmit={setOwner} className="stack tight">
           <label className="field"><span>{c.owner ? "Change the late artist" : "Late artist's WIPO ID or IPI number"}</span>
             <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. 133-11267-N" /></label>
           <button className="btn small ghost" disabled={busy || !code.trim()}>Save late artist</button>
@@ -85,8 +85,8 @@ export default function EstateClaims() {
       </section>
       <section className="phone">
         <input className="input" type="search" placeholder="Search successor, late artist or phone" aria-label="Search claims" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} style={{ marginBottom: 12 }} />
-        {loading && !data ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No claims here</h2></div>
+        {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No claims here">Claims come from the KYC form or a member&apos;s own account.</Empty>
         ) : (
           <>
             {data.results.map((c) => (

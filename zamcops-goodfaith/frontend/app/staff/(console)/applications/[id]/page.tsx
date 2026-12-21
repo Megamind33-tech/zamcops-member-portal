@@ -23,7 +23,7 @@ function IssueIpi({ id, current, onDone, onError }: { id: number; current: strin
   if (!open) return <div className="row spread"><span><b className="num">{current}</b> <span className="muted">issued</span></span><button className="btn small ghost" onClick={() => setOpen(true)}>Replace</button></div>;
   return (
     <div className="stack">
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row tight">
         <input className="input num" style={{ maxWidth: 200 }} aria-label="IPI number to issue" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
         <button className="btn small" disabled={!v.trim() || (!!current && !reason.trim())} onClick={() => post(`/staff/members/${id}/ipi/`, { ipi_number: v, reason }).then(() => { setOpen(false); setV(""); onDone("IPI number issued. The member has been told."); }).catch((x) => onError(x.message))}>{current ? "Replace IPI" : "Issue IPI"}</button>
         {current && <button className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>}
@@ -92,12 +92,12 @@ export default function Application() {
 
       <section className="phone">
         <div className="pf-head"><h2>Documents</h2></div>
-        <div className="row spread" style={{ padding: "6px 0" }}><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-photo/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
-        <div className="row spread" style={{ padding: "6px 0" }}><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-signature/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
+        <div className="row spread lined"><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-photo/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
+        <div className="row spread lined"><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-signature/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
         {d.documents.length === 0 ? <Alert kind="red">No documents uploaded.</Alert> : d.documents.map((x) => (
-          <div key={x.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+          <div key={x.id} className="row spread lined">
             <div><b>{x.type_label}</b><div className="small muted">Uploaded {date(x.uploaded_at)}</div></div>
-            <div className="row" style={{ gap: 6 }}>
+            <div className="row tight">
               <Badge status={x.review} />
               <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-document/${x.id}/`), "Opened in a new tab (this view is logged).")}>View</button>
               {canDecide && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
@@ -109,7 +109,7 @@ export default function Application() {
 
       <section className="phone">
         <div className="pf-head"><h2>Payments</h2></div>
-        {d.payments.length === 0 ? <p className="st-empty">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread" style={{ padding: "6px 0" }}><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
+        {d.payments.length === 0 ? <p className="st-empty">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread lined"><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
       </section>
 
       {canDecide && (

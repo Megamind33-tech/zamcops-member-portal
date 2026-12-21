@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, Field, LoadError } from "@/components/ui";
+import { Alert, Badge, Field, LoadError, Loading, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Album, AlbumDetail } from "@/lib/types";
@@ -33,11 +33,8 @@ function Body() {
       </section>
       <section className="phone">
         <div className="pf-head"><h2>Your albums</h2></div>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty">
-            <h2 className="st-h">No albums yet</h2>
-            <p className="st-empty">No albums yet.</p>
-          </div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
+          <Empty title="No albums yet">Start one above, then add its tracks.</Empty>
         ) : data.map((a) => (
           <Link key={a.id} href={`/albums/${a.id}`} className="pf-item">
             <span className="pf-thumb coin" aria-hidden>{a.title.trim().charAt(0).toUpperCase()}</span>

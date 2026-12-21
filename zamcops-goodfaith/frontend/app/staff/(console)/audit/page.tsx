@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { LoadError } from "@/components/ui";
+import { LoadError, Loading, Empty } from "@/components/ui";
 import { Pager } from "@/components/StaffUi";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -24,8 +24,8 @@ export default function Audit() {
         </select>
       </section>
       <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No entries</h2><p className="st-empty">Nothing matches.</p></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No entries">Nothing matches.</Empty>
         ) : (
           <>
             <table className="table">
