@@ -324,8 +324,8 @@ def staff_party_ipi(request, pk):
     p.ipi_number = ipi
     p.save(update_fields=["ipi_number"])
     if p.member_id:
-        p.member.ipi_number = ipi
-        p.member.save(update_fields=["ipi_number"])
+        p.member.ipi_number, p.member.ipi_issued_at, p.member.ipi_issued_by = ipi, timezone.now() if ipi else None, request.user if ipi else None
+        p.member.save(update_fields=["ipi_number", "ipi_issued_at", "ipi_issued_by"])
     audit.log(request.user, "party.ipi", p, f"{p.name}: {old or '—'} → {ipi or '—'}", request)
     return Response({"id": p.id, "name": p.name, "ipi_number": p.ipi_number})
 
@@ -422,3 +422,36 @@ def staff_estate_file(request, pk, which):
         raise Http404
     return _send(request, f, e.member)
 
+
+
+# ------------------------------------------------------------------ staff: issue a member's IPI number
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+def staff_member_ipi(request, pk):
+    """ZAMCOPS issues IPI numbers. Any officer (or a super admin) records the number for a member;
+    replacing one that was already issued needs a written reason."""
+    from apps.zcore.models import Notification
+
+    m = get_object_or_404(Member, pk=pk)
+    if request.method == "GET":
+        return Response({"ipi_number": m.ipi_number, "ipi_issued_at": m.ipi_issued_at})
+    try:
+        ipi = clean_ipi(str(request.data.get("ipi_number") or ""))
+    except DjangoValidationError as e:
+        return bad("; ".join(e.messages), 400)
+    if not ipi:
+        return bad("Enter the IPI number to issue.", 400)
+    reason = str(request.data.get("reason") or "").strip()
+    if m.ipi_number and m.ipi_number != ipi and not reason:
+        return bad("This member already has an IPI number. Say why it is being replaced.", 409)
+    party = svc.party_for_member(m)
+    clash = Party.objects.filter(ipi_number=ipi).exclude(pk=party.pk).first() or Member.objects.filter(ipi_number=ipi).exclude(pk=m.pk).first()
+    if clash:
+        return bad(f"IPI {ipi} already belongs to {getattr(clash, 'name', None) or clash.legal_name}. One IPI number is one person or company.", 409)
+    old = m.ipi_number
+    m.ipi_number, m.ipi_issued_at, m.ipi_issued_by = ipi, timezone.now(), request.user
+    m.save(update_fields=["ipi_number", "ipi_issued_at", "ipi_issued_by"])
+    party.ipi_number = ipi
+    party.save(update_fields=["ipi_number"])
+    audit.log(request.user, "member.ipi_issue", m, f"{m.member_number or m.legal_name}: {old or '—'} → {ipi}" + (f" ({reason})" if reason else ""), request)
+    Notification.objects.create(user=m.user, title="Your IPI number", body=f"ZAMCOPS has issued your IPI name number: {ipi}. It identifies you on every song, here and abroad.", url="/membership")
+    return Response({"ipi_number": m.ipi_number, "ipi_issued_at": m.ipi_issued_at})

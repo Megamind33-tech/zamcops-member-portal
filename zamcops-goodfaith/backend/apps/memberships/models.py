@@ -104,6 +104,8 @@ class Member(models.Model):
     photo = models.FileField(storage=private_storage, upload_to="photos/", blank=True, validators=[validator_for("image")])
     signature = models.FileField(storage=private_storage, upload_to="signatures/", blank=True, validators=[validator_for("image")])
     ipi_number = models.CharField("IPI name number", max_length=11, blank=True)
+    ipi_issued_at = models.DateTimeField(null=True, blank=True, help_text="When ZAMCOPS issued the IPI number.")
+    ipi_issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     # Author-specific
     author_category = models.CharField(

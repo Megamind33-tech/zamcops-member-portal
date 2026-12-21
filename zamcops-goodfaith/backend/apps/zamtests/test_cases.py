@@ -251,3 +251,24 @@ class EstateTests(Base):
         r = fo.post(f"{S}/estates/{eid}/pay_heir/", pay, format="json")
         self.assertEqual((r.status_code, r.data["balance"]["available"]), (200, "400.00"))
         self.assertEqual(fo.get(f"{S}/estates/{eid}/file/certificate/").status_code, 200)
+
+
+class IpiIssueTests(Base):
+    def test_only_zamcops_issues_ipi_numbers(self):
+        c = cl(self.composer.user)
+        c.patch(f"{API}/me/", {"ipi_number": IPI_A}, format="json")
+        self.composer.refresh_from_db()
+        self.assertEqual(self.composer.ipi_number, "")  # a member cannot set their own
+        self.assertEqual(cl(self.other.user).post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_A}, format="json").status_code, 403)
+        mo = cl(officer("MEMBERSHIP_OFFICER"))
+        self.assertEqual(mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": "00012345625"}, format="json").status_code, 400)  # bad check digit
+        r = mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_A}, format="json")
+        self.assertEqual((r.status_code, r.data["ipi_number"]), (200, IPI_A))
+        self.composer.refresh_from_db()
+        self.cp.refresh_from_db()
+        self.assertEqual((self.composer.ipi_number, self.cp.ipi_number, bool(self.composer.ipi_issued_at)), (IPI_A, IPI_A, True))
+        self.assertEqual(c.get(f"{API}/me/").data["ipi_number"], IPI_A)  # the member sees it
+        self.assertEqual(mo.post(f"{S}/members/{self.other.id}/ipi/", {"ipi_number": IPI_A}, format="json").status_code, 409)  # one IPI, one person
+        self.assertEqual(mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_B}, format="json").status_code, 409)  # replacing needs a reason
+        self.assertEqual(mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_B, "reason": "Typo at issue"}, format="json").status_code, 200)
+        self.assertEqual(cl(self.ro).post(f"{S}/members/{self.other.id}/ipi/", {"ipi_number": IPI_A}, format="json").status_code, 200)  # any officer may issue

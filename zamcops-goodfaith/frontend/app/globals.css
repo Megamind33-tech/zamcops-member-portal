@@ -867,3 +867,5 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .decision { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
 .decision.on { border-color: var(--green, #1f7a4d); background: color-mix(in srgb, var(--green, #1f7a4d) 8%, transparent); }
 .decision p { margin: 4px 0; white-space: pre-wrap; }
+.ipi-card { display: grid; gap: 4px; }
+.ipi-card b { font-size: 22px; letter-spacing: .04em; }

@@ -93,6 +93,7 @@ urlpatterns = [
     path("staff/transfers/<int:pk>/agreement/", cs.staff_transfer_agreement),
     path("staff/transfers/<int:pk>/<str:action>/", cs.staff_transfer_action),
     path("staff/parties/<int:pk>/ipi/", cs.staff_party_ipi),
+    path("staff/members/<int:pk>/ipi/", cs.staff_member_ipi),
     path("staff/estates/", cs.staff_estates),
     path("staff/estates/<int:pk>/", cs.staff_estate),
     path("staff/estates/<int:pk>/file/<str:which>/", cs.staff_estate_file),

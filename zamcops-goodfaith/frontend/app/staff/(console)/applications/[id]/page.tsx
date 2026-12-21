@@ -16,6 +16,22 @@ type D = {
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
 };
 
+/** ZAMCOPS issues IPI numbers; members never type their own. Replacing an issued number needs a reason. */
+function IssueIpi({ id, current, onDone, onError }: { id: number; current: string; onDone: (t: string) => void; onError: (t: string) => void }) {
+  const [v, setV] = useState(""); const [reason, setReason] = useState(""); const [open, setOpen] = useState(!current);
+  if (!open) return <div className="row spread"><span><b className="num">{current}</b> <span className="muted">issued</span></span><button className="btn small ghost" onClick={() => setOpen(true)}>Replace</button></div>;
+  return (
+    <div className="stack">
+      <div className="row" style={{ gap: 8 }}>
+        <input className="input num" style={{ maxWidth: 200 }} aria-label="IPI number to issue" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
+        <button className="btn small" disabled={!v.trim() || (!!current && !reason.trim())} onClick={() => post(`/staff/members/${id}/ipi/`, { ipi_number: v, reason }).then(() => { setOpen(false); setV(""); onDone("IPI number issued. The member has been told."); }).catch((x) => onError(x.message))}>{current ? "Replace IPI" : "Issue IPI"}</button>
+        {current && <button className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>}
+      </div>
+      {current && <input className="input" aria-label="Reason for replacing" placeholder="Why is it being replaced?" value={reason} onChange={(e) => setReason(e.target.value)} />}
+    </div>
+  );
+}
+
 export default function Application() {
   const { id } = useParams<{ id: string }>();
   const { data: d, error, loading, reload } = useApi<D>(`/staff/applications/${id}/`);
@@ -50,9 +66,14 @@ export default function Application() {
           {!person && <KV k="Registration number">{d.registration_number}</KV>}
           {!person && <KV k="Contact person">{d.contact_person}</KV>}
           <KV k="Phone">{d.phone}</KV><KV k="Email">{d.email}</KV><KV k="Nationality">{d.nationality}</KV>
-          <KV k="Address">{d.physical_address}</KV>{d.stage_name && <KV k="Stage name">{d.stage_name}</KV>}{d.ipi_number && <KV k="IPI">{d.ipi_number}</KV>}
+          <KV k="Address">{d.physical_address}</KV>{d.stage_name && <KV k="Stage name">{d.stage_name}</KV>}
           {d.author_category && <KV k="Writes">{d.author_category}</KV>}
         </div>
+      </section>
+
+      <section className="phone">
+        <div className="pf-head"><h2>IPI number</h2></div>
+        <IssueIpi id={Number(id)} current={d.ipi_number} onDone={(t) => run(async () => {}, t)} onError={(t) => setMsg({ kind: "red", text: t })} />
       </section>
 
       <section className="phone">
