@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { QuarterBars, RoyaltyCards } from "@/components/Royalties";
-import { Alert, Badge, Empty, Field, Loading, LoadError, PageHead } from "@/components/ui";
+import { RoyaltyLine } from "@/components/Royalties";
+import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -51,15 +51,16 @@ function RequestForm({ r, done }: { r: Royalties; done: (msg: string) => void })
 
 function PayoutRow({ p, onCancel }: { p: Payout; onCancel: () => void }) {
   return (
-    <li style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 12, padding: "12px 0", borderTop: "1px solid var(--line)", alignItems: "start" }}>
-      <div>
-        <b className="num">{kwacha(p.amount)}</b> <Badge status={p.status === "PAID" ? "ACTIVE" : p.status === "REJECTED" ? "REJECTED" : "PENDING"} label={p.status_label} />
-        <div className="small muted">{p.method_label} · {p.account_name} · {p.account_hint} · asked {date(p.requested_at)}</div>
-        {p.status === "PAID" && <div className="small">Paid {date(p.processed_at)} · reference <b className="num">{p.reference}</b></div>}
-        {p.status === "REJECTED" && <div className="small" style={{ color: "var(--red)" }}>Declined: {p.reject_reason}</div>}
-      </div>
-      {p.status === "REQUESTED" && <button className="btn small ghost" onClick={onCancel}>Cancel</button>}
-    </li>
+    <div className="pf-item">
+      <span className="pf-thumb coin" aria-hidden>K</span>
+      <span>
+        <b className="num">{kwacha(p.amount)}</b>
+        <small>{p.method_label} · {p.account_hint} · asked {date(p.requested_at)}</small>
+        {p.status === "PAID" && <small>Paid{p.processed_at ? ` ${date(p.processed_at)}` : ""}{p.reference ? " · ref " : ""}<span className="num">{p.reference}</span></small>}
+        {p.status === "REJECTED" && <small className="pf-bad">Declined: {p.reject_reason}</small>}
+      </span>
+      {p.status === "REQUESTED" ? <button className="pf-buy mute" onClick={onCancel}>Cancel</button> : <Badge status={p.status === "PAID" ? "ACTIVE" : p.status === "REJECTED" ? "REJECTED" : "PENDING"} label={p.status_label} />}
+    </div>
   );
 }
 
@@ -77,34 +78,42 @@ export default function RoyaltiesPage() {
       <PageHead title="Royalties" lead="What ZAMCOPS has collected for you, what you have been paid, and what you can ask for now." />
       {msg && <Alert kind="green">{msg}</Alert>}
       {err && <Alert kind="red">{err}</Alert>}
-      <RoyaltyCards r={r} />
-      <section className="card" style={{ marginTop: 18 }} id="request">
+      <div className="phones">
+        <section className="phone" aria-label="Statistic">
+          <div className="st-top"><span aria-hidden>‹</span><b>Statistic</b><span aria-hidden>⋯</span></div>
+          <div className="st-card" style={{ marginTop: 10 }}>
+            <div className="row spread"><b>Available to collect</b><span aria-hidden>⋯</span></div>
+            <div className="fig num">{kwacha(r.available)}</div>
+            <div className="s">{Number(r.available) > 0 ? "Collected for you by ZAMCOPS and ready to be paid." : "Nothing yet. When ZAMCOPS collects royalties for you, they appear here."}</div>
+            {r.can_request && <a href="#request" className="st-card-btn">Request payout</a>}
+          </div>
+          <div className="pf-stats" style={{ margin: "4px 0 18px" }}>
+            <div><span>Paid out</span><b className="num">{kwacha(r.collected)}</b></div>
+            <div><span>{r.this_quarter.label}</span><b className="num">{kwacha(r.this_quarter.amount)}</b></div>
+            {Number(r.requested) > 0 && <div><span>On its way</span><b className="num">{kwacha(r.requested)}</b></div>}
+          </div>
+          <RoyaltyLine quarters={r.quarters} />
+        </section>
+
+        <section className="phone" aria-label="Statements and payouts">
+          <div className="st-top"><span aria-hidden>‹</span><b>Statements</b><span aria-hidden>⋯</span></div>
+          <h2 className="st-h">Statements</h2>
+          {r.entries.length === 0 ? <p className="st-empty">No royalties posted yet. When ZAMCOPS collects royalties for your works, each posting is listed here with its quarter.</p> : r.entries.map((e) => (
+            <div key={e.id} className="pf-item">
+              <span className="pf-thumb coin" aria-hidden>K</span>
+              <span><b>{e.period}</b><small>{e.description || "Royalties collected"} · posted {date(e.posted_at)}</small></span>
+              <b className={`pf-amt num ${Number(e.amount) < 0 ? "neg" : ""}`}>{kwacha(e.amount)}</b>
+            </div>
+          ))}
+          <h2 className="st-h" style={{ marginTop: 26 }}>Payout requests</h2>
+          {r.payouts.length === 0 ? <p className="st-empty">Requests you make appear here, with their status.</p> : r.payouts.map((p) => <PayoutRow key={p.id} p={p} onCancel={() => void cancel(p.id)} />)}
+        </section>
+      </div>
+
+      <section className="card" style={{ marginTop: 26 }} id="request">
         <h2>Request a payout</h2>
         {r.can_request ? <RequestForm r={r} done={(m) => { setMsg(m); void reload(); }} /> : <p className="muted" style={{ marginBottom: 0 }}>{r.cannot_request_reason}</p>}
       </section>
-      <section className="card" style={{ marginTop: 18 }}>
-        <div className="row spread"><h2 style={{ margin: 0 }}>Earned by quarter</h2><span className="small muted">Last six quarters</span></div>
-        <QuarterBars quarters={r.quarters} />
-      </section>
-      <div className="grid g2" style={{ marginTop: 18, alignItems: "start" }}>
-        <section className="card">
-          <h2>Payout requests</h2>
-          {r.payouts.length === 0 ? <p className="muted" style={{ marginBottom: 0 }}>Requests you make appear here, with their status.</p> : <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{r.payouts.map((p) => <PayoutRow key={p.id} p={p} onCancel={() => void cancel(p.id)} />)}</ul>}
-        </section>
-        <section className="card">
-          <h2>Statements</h2>
-          {r.entries.length === 0 ? <Empty title="No royalties posted yet">When ZAMCOPS collects royalties for your works, each posting is listed here with its quarter.</Empty> : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {r.entries.map((e) => (
-                <li key={e.id} className="row spread" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
-                  <div><b>{e.period}</b><div className="small muted">{e.description || "Royalties collected"} · posted {date(e.posted_at)}</div></div>
-                  <b className="num" style={{ color: Number(e.amount) < 0 ? "var(--red)" : undefined }}>{kwacha(e.amount)}</b>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
     </>
   );
 }

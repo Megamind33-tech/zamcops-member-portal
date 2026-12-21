@@ -488,3 +488,7 @@ textarea.input { min-height: 96px; }
 .phone .linechart .gl { stroke: #ffffff26; } .phone .linechart .yl, .phone .linechart .xl { fill: #a9c8b6; } .phone .linechart .dot { fill: #06140d; }
 @media (max-width: 960px) { .phones { grid-template-columns: 1fr; } }
 .pf-link { display: inline-block; margin: 8px 14px 0 0; padding: 0; background: none; border: 0; color: #8fe0b4; font-size: var(--t-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pf-amt { font-size: var(--t-3); font-weight: 600; color: #fff; }
+.pf-amt.neg, .pf-bad { color: #f0968c; }
+.pf-buy.mute { background: #14291f; color: #e6f2ea; }
+.pf-item small + small { margin-top: 2px; }
