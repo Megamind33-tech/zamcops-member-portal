@@ -283,3 +283,27 @@ class KycRecord(models.Model):
     @property
     def full_name(self) -> str:
         return " ".join(p for p in [self.first_name, self.last_name] if p).strip()
+
+
+class GroupMembership(models.Model):
+    """A group (band, choir, duo…) a rights owner belongs to. ZAMCOPS does not administer performers' related rights;
+    this is so staff and the member can see which groups someone is part of, since when, and whether the group still exists."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "ACTIVE", "Active"
+        LEFT = "LEFT", "Has left"
+        DISBANDED = "DISBANDED", "Disbanded"
+        UNKNOWN = "UNKNOWN", "Not confirmed"
+
+    party = models.ForeignKey(WipoParty, on_delete=models.CASCADE, related_name="groups")
+    name = models.CharField(max_length=200)
+    joined_on = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.UNKNOWN)
+    source = models.CharField(max_length=10, default="STAFF", help_text="KYC, STAFF or MEMBER: who added it.")
+    note = models.CharField(max_length=200, blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["party", "name"], name="wipo_group_once_per_owner")]

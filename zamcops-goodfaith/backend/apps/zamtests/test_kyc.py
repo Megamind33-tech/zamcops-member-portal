@@ -166,3 +166,31 @@ class SuccessorTests(KycTests):
         self.assertEqual(cl(officer("FINANCE_OFFICER")).get(f"{S}/wipo/members/{p.id}/").data["successors"][0]["bank"], "Zanaco · 1234567890 · Cairo Road")
         kyc.import_rows([])  # a re-import does not undo it
         self.assertEqual(KycRecord.objects.get().status, "SUCCESSOR")
+
+
+class GroupTests(KycTests):
+    def test_kyc_group_staff_and_member_edits(self):
+        p = WipoParty.objects.get(party_id=10)
+        r = row("Composer", "Chanda", datetime(1980, 5, 1), "a@mail.com")
+        r[22] = "  Mafken Band. "
+        kyc.import_rows(kyc.read(xlsx([r])))
+        rec = kyc.apply(KycRecord.objects.get(), self.mo)
+        self.assertIn({"where": "portal", "field": "group", "old": "", "new": "Mafken Band"}, rec.changes)
+        c = cl(self.mo)
+        g = c.get(f"{S}/wipo/members/{p.id}/").data["groups"]
+        self.assertEqual((g[0]["name"], g[0]["status"], g[0]["source"]), ("Mafken Band", "UNKNOWN", "KYC"))
+        # staff complete it, and add a second group
+        r = c.post(f"{S}/wipo/members/{p.id}/groups/{g[0]['id']}/", {"status": "DISBANDED", "joined_on": "2004-03-01"}, format="json")
+        self.assertEqual((r.data["groups"][0]["status"], str(r.data["groups"][0]["joined_on"])), ("DISBANDED", "2004-03-01"), r.data)
+        self.assertEqual(c.post(f"{S}/wipo/members/{p.id}/groups/", {"name": "mafken band"}, format="json").status_code, 400)  # already there
+        self.assertEqual(c.post(f"{S}/wipo/members/{p.id}/groups/", {"name": "Choir", "joined_on": "2999-01-01"}, format="json").status_code, 400)
+        self.assertEqual(len(c.post(f"{S}/wipo/members/{p.id}/groups/", {"name": "Lusaka Choir"}, format="json").data["groups"]), 2)
+        # the linked member sees them and can change their own
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Chanda Composer"))
+        WipoName.objects.filter(party_id=10).update(member=m, match=WipoName.Match.CONFIRMED)
+        mc = cl(m.user)
+        self.assertEqual([x["name"] for x in mc.get("/api/zam/me/wipo/").data["groups"]], ["Lusaka Choir", "Mafken Band"])
+        gid = mc.get("/api/zam/me/wipo/").data["groups"][0]["id"]
+        self.assertEqual(mc.post(f"/api/zam/me/wipo/groups/{gid}/", {"delete": True}, format="json").data["groups"][0]["name"], "Mafken Band")
+        other = activate(make_member("COMPOSER", Member.Status.DRAFT, legal_name="Someone Else"))
+        self.assertEqual(cl(other.user).post("/api/zam/me/wipo/groups/", {"name": "X"}, format="json").status_code, 409)

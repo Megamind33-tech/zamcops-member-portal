@@ -998,3 +998,7 @@ button.pf-item { width: 100%; text-align: left; background: none; border-left: 0
 .desk-tabs button[aria-selected="true"] { background: var(--card); border-bottom-width: 3px; }
 .sec .desk-scroll { border: 0; border-radius: 0; }
 .sec .desk-scroll .table { min-width: 0; }
+.grp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 14px; padding: 10px 0; align-items: end; }
+.grp-form .field { margin-bottom: 0; }
+.grp-form .field > span { font-size: 13px; font-weight: 600; }
+.grp-form .row { grid-column: 1 / -1; }

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from apps.memberships.models import Member
 from apps.zcore import audit
+from apps.wipo import groups as _groups
 from apps.wipo import services as ws
 from apps.wipo import sync
 from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName, WipoParty
@@ -362,6 +363,7 @@ def staff_wipo_member(request, pk):
         "statement_name_id": names[0].id if names else None,
         "corrections": [_correction(c) for c in p.corrections.select_related("raised_by", "closed_by", "party", "work")],
         "successors": _successors(request, p),
+        "groups": _groups.for_party(p),
         "fields": [{"code": k, "label": v} for k, v in PARTY_FIELDS.items()], **_edit_meta("PARTY", p),
     })
 
@@ -545,7 +547,7 @@ def my_wipo(request):
             for w in works.order_by("title")[(page - 1) * 25: page * 25]]
     earned = StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0
     mine = p.corrections.filter(raised_by=request.user).select_related("raised_by", "closed_by", "party", "work")
-    return Response({"status": "linked", "record": {
+    return Response({"status": "linked", "groups": _groups.for_party(p), "record": {
         "main_id": p.main_id, "type": "Legal entity" if p.party_type == "L" else "Natural person", "status": p.status, "society": p.society,
         "member_since": p.affiliation_start, "birth_date": p.birth_date, "death_date": p.death_date, "birth_place": p.birth_place, "ipi_base": p.ipi_base,
         "names": [{"full_name": n.full_name, "name_type": n.name_type, "main_id": n.main_id, "ipi": n.ipi} for n in names],
@@ -719,3 +721,33 @@ def staff_kyc_action(request, pk):
         return bad(str(e))
     parties = {}
     return Response(_kyc(r, has_staff_role(request.user, FINANCE), parties))
+
+
+# ------------------------------------------------------------------ groups an owner belongs to
+def _group_response(fn):
+    try:
+        fn()
+    except _groups.GroupError as e:
+        return bad(str(e))
+    return None
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
+def staff_wipo_groups(request, pk, gid=None):
+    """POST {name, joined_on, status, note} adds a group to this owner; with gid changes it; {delete: true} removes it."""
+    if request.method != "POST":
+        return bad("POST only.", 405)
+    p = get_object_or_404(WipoParty, pk=pk)
+    err = _group_response(lambda: _groups.save(p, request.user, request.data, gid, "STAFF", request))
+    return err or Response({"groups": _groups.for_party(p)})
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def my_wipo_groups(request, gid=None):
+    """The member adds, changes or removes a group on their own linked record."""
+    p = _my_party(_member(request))
+    if not p:
+        return bad("Link your WIPO Connect record first.", 409)
+    err = _group_response(lambda: _groups.save(p, request.user, request.data, gid, "MEMBER", request))
+    return err or Response({"groups": _groups.for_party(p)})

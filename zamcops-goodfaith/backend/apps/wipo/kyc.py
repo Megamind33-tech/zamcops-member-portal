@@ -309,6 +309,12 @@ def apply(rec: KycRecord, actor=None, session=None, request=None) -> KycRecord:
                 src.close()
     if not errors or any(c["where"] == "wipo" for c in changes):
         _local_snapshot(party, rec)
+    if rec.group_name:
+        from .groups import from_kyc
+
+        g = from_kyc(party, rec.group_name)
+        if g and g.source == "KYC" and not any(c["field"] == "group" for c in changes):
+            changes.append({"where": "portal", "field": "group", "old": "", "new": g.name})
     rec.status, rec.changes, rec.applied_at, rec.applied_by = KycRecord.Status.APPLIED, changes, timezone.now(), actor if getattr(actor, "pk", None) else None
     rec.wipo_error = "; ".join(errors)[:2000]
     rec.save(update_fields=["status", "changes", "applied_at", "applied_by", "wipo_error"])

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { RecordHeader, Section, initialsOf } from "@/components/Record";
+import { GroupChips, GroupsSection, type Group } from "@/components/Groups";
 import { Alert, Loading, LoadError } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -15,7 +16,7 @@ type Rec = {
   affiliations: { society: string; start: string; end: string; share: string; territory: string }[]; synced_at: string;
 };
 type Data = { status: "none" | "pending" } | {
-  status: "linked"; record: Rec; earned: string; works: { total: number; page: number; pages: number; results: Work[] }; corrections: Corr[]; fields: { code: string; label: string }[];
+  status: "linked"; groups: Group[]; record: Rec; earned: string; works: { total: number; page: number; pages: number; results: Work[] }; corrections: Corr[]; fields: { code: string; label: string }[];
 };
 
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -118,7 +119,7 @@ function Body() {
         initials={initialsOf(main?.full_name || "")} tone={r.type === "Legal entity" ? "blue" : "copper"}
         eyebrow={<>WIPO Connect · <span className="mono">{r.main_id}</span></>}
         title={main?.full_name || "My record"}
-        chips={<><span className="dot ok">Connected</span><span className="dot">{r.type}</span>{r.status && <span className="dot">{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>}</>}
+        chips={<><span className="dot ok">Connected</span><span className="dot">{r.type}</span>{r.status && <span className="dot">{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>}<GroupChips groups={data.groups} /></>}
         facts={[
           { label: "IPI name number", value: main?.ipi, mono: true },
           { label: "Name number", value: main?.main_id, mono: true },
@@ -159,6 +160,7 @@ function Body() {
           </Section>
         </div>
         <div>
+          <GroupsSection groups={data.groups} base="/me/wipo/groups/" canEdit mine onChanged={() => reload()} />
           <Section title="My details" hint="As ZAMCOPS holds them in WIPO Connect">
             <dl className="kv-list">
               <div><dt>Date of birth</dt><dd>{day(r.birth_date)}</dd></div>
