@@ -6,9 +6,10 @@ export function PublicFrame({ home = "/", nav = true, wide, children }: { home?:
   return (
     <div className="pubpage">
       <header className="pubnav">
-        <Link href={home} aria-label="ZAMCOPS">
+        <Link href={home} className="pub-brand" aria-label="ZAMCOPS Member Portal">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/zamcops-wordmark.png" alt="ZAMCOPS" width={153} height={36} />
+          <span>Member Portal</span>
         </Link>
         {nav && (
           <nav aria-label="Account">

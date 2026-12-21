@@ -6,8 +6,8 @@ import { IconNext } from "@/components/icons";
 import { PublicFrame } from "@/components/PublicFrame";
 
 export const metadata: Metadata = {
-  title: "ZAMCOPS | Register your music and collect your royalties",
-  description: "The Zambia Copyright Protection Society portal for composers, authors and music publishers. Register works, see your WIPO Connect record, follow royalty statements, and manage a late relative's estate.",
+  title: "ZAMCOPS Member Portal | Register works and follow your royalties",
+  description: "The ZAMCOPS member portal, for composers, authors and music publishers. Register works, see your WIPO Connect record, follow royalty statements, and manage a late relative's estate.",
 };
 
 /** Drawn examples of real screens. Every name in them is made up and the caption says so. */
@@ -76,8 +76,8 @@ export default function Landing() {
         <section className="land-hero">
           <div className="land-in">
             <div className="land-txt">
-              <h1>Your music, on record and in your name.</h1>
-              <p className="lead">ZAMCOPS is the Zambia Copyright Protection Society, for composers, authors and music publishers. Register your works, follow your royalties, and keep your membership in one account.</p>
+              <h1>ZAMCOPS member portal</h1>
+              <p className="lead">Your music, on record and in your name. Composers, authors and music publishers use this portal to register works, follow royalties and manage their membership.</p>
               <div className="row">
                 <Link href="/register" className="btn">Join ZAMCOPS</Link>
                 <Link href="/login" className="btn ghost">Sign in</Link>
@@ -121,10 +121,31 @@ export default function Landing() {
             {WAYS.map(([href, title, text]) => <li key={href}><Link href={href}><b>{title}</b><span>{text}</span><IconNext /></Link></li>)}
           </ul>
         </section>
+
+        <section className="land-in land-contact" aria-labelledby="contact">
+          <h2 id="contact" className="land-h">Contact</h2>
+          <div className="contacts">
+            <div>
+              <h3>ZAMCOPS</h3>
+              <p>For your membership, works, royalties and licensing.</p>
+              <address>
+                <span>3rd Floor, Anchor House, Cairo Road, Lusaka, Zambia</span>
+                <span>P.O. Box 51259, Lusaka</span>
+                <a href="tel:+260211229270">+260 211 229270</a>
+                <a href="mailto:info@zamcops.org">info@zamcops.org</a>
+                <a href="https://zamcops.org">Visit the ZAMCOPS website, zamcops.org</a>
+              </address>
+            </div>
+            <div>
+              <h3>Orange Mobility Solutions</h3>
+              <p>Built this portal and maintains it for ZAMCOPS.</p>
+            </div>
+          </div>
+        </section>
       </main>
       <footer className="land-foot">
         <div className="land-in">
-          <span>ZAMCOPS, Zambia Copyright Protection Society</span>
+          <span>ZAMCOPS Member Portal, built and maintained by Orange Mobility Solutions</span>
           <span>Photos: Hassan Kibwana and Ayoola Salako / Unsplash</span>
           <Link href="/staff/login">Staff sign in</Link>
         </div>
