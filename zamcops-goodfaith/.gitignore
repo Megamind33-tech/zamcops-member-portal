@@ -23,6 +23,7 @@ __pycache__/
 *.sqlite3
 staticfiles/
 backend/media/
+backend/private_media/
 
 # Node / Next.js
 node_modules/

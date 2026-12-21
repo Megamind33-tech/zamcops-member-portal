@@ -327,7 +327,7 @@ class PublisherSeparationTests(TestCase):
         from django.contrib.auth import get_user_model
 
         u = get_user_model().objects.get(email="newofficer@zamcops.test")
-        self.assertEqual((u.is_staff, u.role, u.is_2fa_enabled, list(u.groups.values_list("name", flat=True))), (True, "STAFF", False, ["PUBLISHER_OFFICER"]))
+        self.assertEqual((u.is_staff, u.role, u.is_2fa_enabled, list(u.groups.values_list("name", flat=True))), (True, "staff", False, ["PUBLISHER_OFFICER"]))
         self.assertFalse(hasattr(u, "member"))
 
     def test_files_and_covers_follow_the_same_scope(self):

@@ -85,7 +85,7 @@ def staff_me(request):
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
                      "areas": {"applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
-                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u)}})
+                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u), "users": bool(u.is_superuser)}})
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)

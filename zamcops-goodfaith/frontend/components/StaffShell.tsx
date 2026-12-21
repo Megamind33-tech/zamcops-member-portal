@@ -17,6 +17,7 @@ const NAV = [
   { href: "/staff/iswc", label: "ISWC", icon: IconHash, area: "iswc" },
   { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments" },
   { href: "/staff/royalties", label: "Royalties", icon: IconCoin, area: "royalties" },
+  { href: "/staff/users", label: "Users", icon: IconUser, area: "users" },
   { href: "/staff/audit", label: "Audit log", icon: IconFile, area: "audit" },
   { href: "/staff/signatures", label: "Signatures", icon: IconFile, area: "signatures" },
   { href: "/staff/security", label: "Security", icon: IconUser, area: null },
