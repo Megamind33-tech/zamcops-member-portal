@@ -5,7 +5,7 @@ import { useApi } from "@/lib/hooks";
 import { kwacha } from "@/lib/format";
 import type { Tariffs } from "@/lib/types";
 
-/** Sign-in and registration, laid out like Handhold's: the form on the left, grain art on the right with what membership gives you. */
+/** Sign-in and registration, laid out like Handhold's: the form on the left, a live-music photo on the right with what membership gives you. */
 export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society", blurb, facts = true, home = "/login", children }: {
   title: string; kicker?: string; blurb?: string; facts?: boolean; home?: string; children: ReactNode;
 }) {
@@ -20,7 +20,7 @@ export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society
         </Link>
         <div className="hauth-form">{children}</div>
       </div>
-      <aside className="hauth-art art" aria-label="About ZAMCOPS">
+      <aside className="hauth-art photo" aria-label="About ZAMCOPS">
         <div className="hauth-card">
           <div className="k">{kicker}</div>
           <h2>{title}</h2>
@@ -33,6 +33,7 @@ export function AuthFrame({ title, kicker = "Zambia Copyright Protection Society
             </ul>
           )}
         </div>
+        <small className="photo-credit">Photo: Andrew Itaga / Unsplash</small>
       </aside>
     </div>
   );

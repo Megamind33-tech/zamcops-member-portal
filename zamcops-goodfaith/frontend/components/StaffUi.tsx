@@ -28,7 +28,7 @@ export function Pager({ page, pages, onPage }: { page: number; pages: number; on
 }
 
 export function Tabs({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: [string, string][] }) {
-  return <div className="row" role="group" aria-label="Filter">{items.map(([v, l]) => <button key={v} className={`btn small ${value === v ? "" : "ghost"}`} aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}</div>;
+  return <div className="row chips" role="group" aria-label="Filter">{items.map(([v, l]) => <button key={v} className={`btn small ${value === v ? "" : "ghost"}`} aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}</div>;
 }
 
 export const KV = ({ k, children }: { k: string; children: ReactNode }) => <div><div className="eyebrow">{k}</div><div style={{ wordBreak: "break-word" }}>{children || "—"}</div></div>;
