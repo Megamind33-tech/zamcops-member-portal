@@ -8,6 +8,7 @@ from . import users as us
 from . import views as v
 from . import wipo as wp
 from . import estate_claims as ecl
+from . import mailings as mlg
 from . import members as mb
 
 urlpatterns = [
@@ -178,4 +179,8 @@ urlpatterns = [
     path("staff/wipo/kyc/<int:pk>/", wp.staff_kyc_action),
     path("staff/wipo/claims/", wp.staff_wipo_claims),
     path("staff/wipo/claims/<int:pk>/<str:action>/", wp.staff_wipo_claim_action),
+    path("staff/mailings/", mlg.mailings),
+    path("staff/mailings/<int:pk>/", mlg.mailing),
+    path("staff/mailings/<int:pk>/<str:action>/", mlg.mailing_action),
+    path("unsubscribe/", mlg.unsubscribe),
 ]

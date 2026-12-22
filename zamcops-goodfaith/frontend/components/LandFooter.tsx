@@ -2,14 +2,14 @@ import Link from "next/link";
 import { SHAPES, type Shape } from "@/components/MusicArt";
 
 const INK = "#1d0f03";
-const PLACES: [Shape, number, number][] = [["wave", 33, 18], ["record", 440, 24], ["pick", 670, 168], ["bars", 73, 242], ["notes", 290, 212], ["drum", 516, 287]];
+const PLACES: [Shape, number, number][] = [["headphones", 38, 8], ["record", 440, 20], ["phone", 678, 92], ["cd", 40, 262], ["notes", 290, 200], ["drum", 512, 287]];
 
 /** The drawings scattered over the wave, with dots and dashes between them. */
 function MusicShapes() {
   return (
     <svg className="foot-art" viewBox="0 0 820 480" aria-hidden focusable="false">
       {PLACES.map(([k, x, y]) => <g key={k} transform={`translate(${x} ${y})`}>{SHAPES[k].art}</g>)}
-      <g fill="#fff"><circle className="mv mv-pop" cx="420" cy="42" r="13" /><circle className="mv mv-pop b1" cx="770" cy="92" r="11" /><circle className="mv mv-pop b2" cx="262" cy="252" r="9" /></g>
+      <g fill="#fff"><circle className="mv mv-pop" cx="420" cy="42" r="13" /><circle className="mv mv-pop b1" cx="640" cy="258" r="11" /><circle className="mv mv-pop b2" cx="262" cy="252" r="9" /></g>
       <g fill={INK}><circle className="mv mv-pop b3" cx="470" cy="284" r="10" /><circle className="mv mv-pop b1" cx="28" cy="236" r="8" /></g>
       <g strokeWidth="8"><path d="m700 40 20-22" stroke={INK} /><path d="m246 390 20 20" stroke="#0a5c3d" /><path d="m712 356 18 20" stroke="#fff" /><path d="m20 330 20-20" stroke="#fff" /></g>
     </svg>

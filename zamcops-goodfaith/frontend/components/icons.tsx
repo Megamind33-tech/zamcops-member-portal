@@ -33,3 +33,4 @@ export const IconHeir = P("M9.5 3.5h5v5h-5zM12 8.5V12M6 15.5V12h12v3.5M3.5 15.5h
 export const IconEdit = P("M4 20h4L19 9l-4-4L4 16zM13 7l4 4");
 export const IconClock = P("M12 3.500a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 7.500V12l3 2");
 export const IconNext = P("M9 5l7 7-7 7");
+export const IconMail = P("M3.5 6h17v12.5h-17zM3.5 7l8.5 6.5L20.5 7");

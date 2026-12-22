@@ -32,7 +32,7 @@ function WorkExample() {
           <li><b className="num">40%</b><span>Mutale K.<small>Author. Asked to confirm</small></span></li>
         </ul>
       </div>
-      <MusicArt shape="notes" className="art-bl" />
+      <MusicArt shape="cd" className="art-bl" />
       <figcaption>An example. The song and writers are made up.</figcaption>
     </figure>
   );
@@ -43,7 +43,7 @@ const SLIP = [["Ng'oma", "K 412.50"], ["Mvula", "K 268.00"], ["Ulendo", "K 96.75
 function PayoutExample() {
   return (
     <figure className="demo g">
-      <MusicArt shape="pick" className="art-tr" />
+      <MusicArt shape="headphones" className="art-tr" />
       <MusicArt shape="bars" className="art-bl" />
       <div className="slip-wrap">
         <div className="slip">
@@ -102,7 +102,7 @@ export default function Landing() {
             </div>
             <div className="disc"><Image src="/photos/singer-mic.jpg" alt="Singer performing into a microphone" fill sizes="(max-width: 860px) 112vw, 56vw" preload /></div>
             <MusicArt shape="notes" className="hero-notes" />
-            <MusicArt shape="wave" className="hero-wave" />
+            <MusicArt shape="phone" className="hero-phone" />
           </div>
         </section>
 
@@ -137,7 +137,7 @@ export default function Landing() {
         <section className="land-in land-sec" aria-labelledby="start">
           <div className="start-top">
             <h2 id="start" className="land-h">Find your way in</h2>
-            <div className="art-row"><MusicArt shape="wave" /><MusicArt shape="drum" /><MusicArt shape="bars" /></div>
+            <div className="art-row"><MusicArt shape="cd" /><MusicArt shape="phone" /><MusicArt shape="headphones" /><MusicArt shape="drum" /></div>
           </div>
           <ul className="ways">
             {WAYS.map(([href, title, text]) => <li key={href}><Link href={href}><b>{title}</b><span>{text}</span><IconNext /></Link></li>)}

@@ -8,7 +8,7 @@ import { MoreSheet } from "./MoreSheet";
 import { Loading } from "./ui";
 import { useScrolled } from "./useScrolled";
 import { BrandMark, NavGroups, Wordmark } from "./NavGroups";
-import { IconBars, IconBooks, IconCard, IconClock, IconCoin, IconEdit, IconFile, IconGlobe, IconHash, IconHeir, IconHome, IconLock, IconMic, IconMore, IconNote, IconOut, IconPen, IconScale, IconSwap, IconUpload, IconUser, IconUsers } from "./icons";
+import { IconBars, IconBooks, IconCard, IconClock, IconCoin, IconEdit, IconFile, IconGlobe, IconHash, IconHeir, IconHome, IconLock, IconMail, IconMic, IconMore, IconNote, IconOut, IconPen, IconScale, IconSwap, IconUpload, IconUser, IconUsers } from "./icons";
 
 const NAV = [
   { href: "/staff", label: "Overview", icon: IconHome, area: null, group: "" },
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/staff/kyc", label: "KYC updates", icon: IconEdit, area: "wipo", group: "People" },
   { href: "/staff/estates", label: "Estates", icon: IconHeir, area: "estates", group: "People" },
   { href: "/staff/estate-claims", label: "Successor claims", icon: IconFile, area: "estates", group: "People" },
+  { href: "/staff/emails", label: "Email members", icon: IconMail, area: "emails", group: "People" },
   { href: "/staff/works", label: "Works", icon: IconNote, area: "works", group: "Music" },
   { href: "/staff/catalogues", label: "Catalogues", icon: IconBooks, area: "catalogues", group: "Music" },
   { href: "/staff/imports", label: "Imports", icon: IconUpload, area: "imports", group: "Music" },

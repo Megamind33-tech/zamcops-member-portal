@@ -1,0 +1,107 @@
+"""Staff bulk email, and the public link that stops it."""
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from apps.zcore import audit
+from apps.zcore import mailing as ml
+from apps.zcore.models import EmailOptOut, Mailing, MailingRecipient
+from apps.zcore.ratelimit import hit
+
+from .staff import MEMBERSHIP, _page, staff_only
+from .views import bad
+
+
+def _row(m: Mailing, tally: dict) -> dict:
+    n = {s.lower(): tally.get(s, 0) for s in MailingRecipient.Status.values}
+    return {"id": m.id, "subject": m.subject, "body": m.body, "audience": m.audience, "audience_label": ml.AUDIENCES.get(m.audience, m.audience),
+            "status": m.status, "status_label": m.get_status_display(), "problem": m.problem, "created_at": m.created_at, "started_at": m.started_at,
+            "finished_at": m.finished_at, "by": (m.sent_by or m.created_by).email if (m.sent_by or m.created_by) else "", "total": sum(tally.values()),
+            "counts": n, "stalled": ml.stalled(m)}
+
+
+def _tallies(ids) -> dict:
+    out: dict = {}
+    for r in MailingRecipient.objects.filter(mailing_id__in=ids).order_by().values("mailing_id", "status").annotate(n=Count("id")):
+        out.setdefault(r["mailing_id"], {})[r["status"]] = r["n"]
+    return out
+
+
+def _one(m: Mailing) -> dict:
+    d = _row(m, _tallies([m.id]).get(m.id, {}))
+    d["failed"] = list(m.recipients.filter(status=MailingRecipient.Status.FAILED).values("id", "name", "email", "error")[:100])
+    return d
+
+
+@staff_only(MEMBERSHIP)
+def mailings(request):
+    if request.method == "POST":
+        try:
+            return Response(_one(ml.save_draft(None, request.user, request.data, request)), status=201)
+        except ml.MailingError as e:
+            return bad(str(e))
+    qs = Mailing.objects.select_related("sent_by", "created_by")
+    r = _page(request, qs, lambda m: m)
+    t = _tallies([m.id for m in r.data["results"]])
+    r.data["results"] = [_row(m, t.get(m.id, {})) for m in r.data["results"]]
+    r.data.update(ready=ml.ready(), daily_limit=ml.daily_limit(), left_today=ml.left_today(), opted_out=EmailOptOut.objects.count(), test_to=request.user.email,
+                  audiences=[{"key": k, "label": v, "count": ml.audience(k).count()} for k, v in ml.AUDIENCES.items()])
+    return r
+
+
+@staff_only(MEMBERSHIP)
+def mailing(request, pk):
+    m = get_object_or_404(Mailing, pk=pk)
+    if request.method == "POST":
+        try:
+            m = ml.save_draft(m, request.user, request.data, request)
+        except ml.MailingError as e:
+            return bad(str(e))
+    return Response(_one(m))
+
+
+@staff_only(MEMBERSHIP)
+def mailing_action(request, pk, action):
+    if request.method != "POST":
+        return bad("POST only.", 405)
+    m = get_object_or_404(Mailing, pk=pk)
+    try:
+        if action == "test":
+            if not hit(f"mail-test:{request.user.pk}", 10, 3600):
+                return bad("Too many test emails. Try again in an hour.", 429)
+            ml.send_test(m, request.user)
+        elif action == "send":
+            m = ml.start(m, request.user, request.data.get("count"), request)
+        elif action == "stop":
+            m = ml.stop(m, request.user, request)
+        elif action == "resume":
+            m = ml.resume(m, request.user, request)
+        elif action == "delete":
+            if m.status != Mailing.Status.DRAFT:
+                return bad("Only a draft can be deleted.", 409)
+            audit.log(request.user, "email.delete", m, f"Deleted the draft “{m.subject}”", request)
+            m.delete()
+            return Response({"deleted": True})
+        else:
+            return bad("Unknown action.", 404)
+    except ml.MailingError as e:
+        return bad(str(e), 409)
+    m.refresh_from_db()
+    return Response(_one(m))
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def unsubscribe(request):
+    """One click from the mail app, or the button on /unsubscribe. The signed link is the proof; nothing about the person is shown."""
+    user_id = ml.read_token(request.query_params.get("t") or request.data.get("t") or "")
+    from apps.accounts.models import User
+
+    if not user_id or not User.objects.filter(pk=user_id).exists():
+        return bad("This link is not complete. Open it again from the email.")
+    out = str(request.data.get("undo") or "") != "1"
+    ml.set_opt_out(user_id, out)
+    return Response({"unsubscribed": out})
