@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand
 
 from apps.payments.shares import move_all, split_on, waiting, waiting_batches
 from apps.royalties.payouts import run_all
+from apps.royalties.bank import run_all as run_bank
 
 
 class Command(BaseCommand):
@@ -9,6 +10,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **o):
         run_all()
+        run_bank()
         if not split_on():
             self.stdout.write("The split is off. Nothing was moved.")
             return

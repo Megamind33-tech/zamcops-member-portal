@@ -19,7 +19,7 @@ from apps.royalties import services as roy
 from apps.royalties.models import PayoutItem, PayoutRequest, RoyaltyEntry
 from apps.zcore import audit
 
-from . import pdfs
+from . import papers, pdfs
 from .permissions import IsUnlockedMember, IsUnlockedPublisher
 from .staff import FINANCE, staff_only
 from .views import _data_url, _member, bad, work_dict
@@ -231,7 +231,7 @@ def staff_payout_reject(request, pk):
 def my_documents_pack(request):
     """Everything the member can download now, in one zip. Each form carries the signatures it needs:
     the application form the applicant's; the Deed of Assignment the applicant's and the Board Secretary's;
-    the certificate the General Manager's. Anything not yet available is listed, never faked."""
+    the certificate the Board Secretary's. Anything not yet available is listed, never faked."""
     from apps.memberships.models import OfficialSignature
 
     from . import officialforms as of
@@ -250,7 +250,7 @@ def my_documents_pack(request):
     else:
         missing.append("Deed of Assignment: available once your membership is approved and you have signed.")
     if m.is_member:
-        files["3-ZAMCOPS-membership-certificate.pdf"] = pdfs.membership_certificate(m)
+        files["3-ZAMCOPS-membership-certificate.pdf"] = papers.certificate(m)
         if m.photo:
             files["4-ZAMCOPS-membership-card.pdf"] = pdfs.membership_card(m)
     else:

@@ -243,8 +243,8 @@ class Representative(models.Model):
 
 
 class OfficialSignature(models.Model):
-    """The Society's reusable signatures (transparent PNG data URLs), applied when documents are generated: the General Manager on letters and
-    certificates, the Board Secretary counter-signing Deeds of Assignment. Uploaded by a super administrator only; never exposed to members."""
+    """The Society's reusable signatures (transparent PNG data URLs), applied when documents are generated: the Board Secretary signs letters
+    of clearance and certificates and counter-signs Deeds of Assignment. Uploaded by a super administrator only; never exposed to members."""
 
     class Office(models.TextChoices):
         GENERAL_MANAGER = "GENERAL_MANAGER", "General Manager"

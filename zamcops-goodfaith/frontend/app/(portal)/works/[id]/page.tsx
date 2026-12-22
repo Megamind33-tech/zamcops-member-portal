@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { BackCover, bustCover, Cover } from "@/components/Cover";
+import { Declaration } from "@/components/Declaration";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { api, ApiError, download, post, upload } from "@/lib/api";
@@ -369,6 +370,7 @@ function Body({ id }: { id: string }) {
   const { data: w, error, loading, reload, setData } = useApi<WorkDetail>(`/works/${id}/`);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
   const [iswc, setIswc] = useState("");
+  const [declared, setDeclared] = useState(false);
   const say = (kind: "" | "red" | "green", text: string) => setMsg({ kind, text });
   if (loading) return <Loading />;
   if (error || !w) return <LoadError message={error || "Work not found."} retry={reload} />;
@@ -381,7 +383,7 @@ function Body({ id }: { id: string }) {
 
   async function submit() {
     try {
-      const r = await post<WorkDetail | { payment: Payment }>(`/works/${id}/submit/`);
+      const r = await post<WorkDetail | { payment: Payment }>(`/works/${id}/submit/`, { declared });
       if ("payment" in r) return await startPayment(r.payment.reference);
       setW(r); say("green", "Submitted. ZAMCOPS will review this work.");
     } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }
@@ -460,10 +462,11 @@ function Body({ id }: { id: string }) {
         {step === 2 && <CoWriters w={w} setW={setW} say={say} />}
         {step === 3 && <Receipt w={w} setW={setW} say={say} />}
         {step === 4 && <Review w={w} ok={{ shares, receipt: w.studio_receipt, people: w.contributions.length > 0 }} />}
+        {step === 4 && !(w.album && !w.album.submitted) && <Declaration checked={declared} onChange={setDeclared} />}
 
         <div className="actionbar">
           <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
-          {step < 4 ? <button className="btn" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : Number(w.fee) > 0 ? `Pay ${kwacha(w.fee)} and submit` : "Submit work"}</button>}
+          {step < 4 ? <button className="btn" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit || !declared} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : Number(w.fee) > 0 ? `Pay ${kwacha(w.fee)} and submit` : "Submit work"}</button>}
         </div>
         <div className="actionspace" aria-hidden />
       </section>

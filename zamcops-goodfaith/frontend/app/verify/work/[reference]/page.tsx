@@ -5,7 +5,7 @@ import { Loading, LoadError } from "@/components/ui";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
-type V = { found: boolean; valid: boolean; reference: string; title: string; clearance_number: string; registered_on: string | null; registered_by: string; member_number: string | null };
+type V = { found: boolean; valid: boolean; reference: string; title: string; clearance_number: string; registered_on: string | null; registered_by: string; member_number: string | null; songs?: { reference: string; title: string }[] };
 
 export default function VerifyClearance() {
   const { reference } = useParams<{ reference: string }>();
@@ -21,7 +21,7 @@ export default function VerifyClearance() {
           {ok && data ? (
             <>
               <h1 className="fig">{data.title}</h1>
-              <div className="s">Valid: this work is registered with ZAMCOPS. <span className="num">{data.clearance_number}</span> · Registered by {data.registered_by}{data.member_number ? ` (${data.member_number})` : ""} · {data.registered_on ? date(data.registered_on) : "—"}</div>
+              <div className="s">Valid: this {data.songs ? "album" : "work"} is registered with ZAMCOPS. <span className="num">{data.clearance_number}</span> · Registered by {data.registered_by}{data.member_number ? ` (${data.member_number})` : ""} · {data.registered_on ? date(data.registered_on) : "—"}</div>
             </>
           ) : data?.found ? (
             <>
@@ -36,6 +36,12 @@ export default function VerifyClearance() {
           )}
         </div>
       </section>
+      {ok && data?.songs && (
+        <section className="panel">
+          <div className="panel-head"><h2>Songs on this letter</h2></div>
+          {data.songs.map((s) => <div key={s.reference} className="row spread lined"><b>{s.title}</b><span className="num small muted">{s.reference}</span></div>)}
+        </section>
+      )}
     </PublicFrame>
   );
 }

@@ -24,7 +24,7 @@ from apps.zcore.roles import ROLE_LABELS, role_names
 from .permissions import has_staff_role, work_scope
 from .views import bad, work_dict
 
-MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE = "MEMBERSHIP_OFFICER", "PUBLISHER_OFFICER", "REPERTOIRE_OFFICER", "FINANCE_OFFICER"
+MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION, GM = "MEMBERSHIP_OFFICER", "PUBLISHER_OFFICER", "REPERTOIRE_OFFICER", "FINANCE_OFFICER", "DISTRIBUTION_OFFICER", "GENERAL_MANAGER"
 
 
 def staff_only(*roles):
@@ -86,12 +86,12 @@ def staff_me(request):
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
                      "areas": {"members": _can(u, MEMBERSHIP, PUBLISHER), "applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
-                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "audit": _can(u), "users": bool(u.is_superuser),
+                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "pay_members": _can(u, FINANCE, DISTRIBUTION), "audit": _can(u), "users": bool(u.is_superuser),
                                "disputes": _can(u, REPERTOIRE, PUBLISHER), "transfers": _can(u, PUBLISHER), "estates": _can(u, MEMBERSHIP, PUBLISHER, FINANCE), "emails": _can(u, MEMBERSHIP),
                                "wipo": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE), "wipo_names": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE), "wipo_claims": _can(u, FINANCE)}})
 
 
-@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION)
 def overview(request):
     u = request.user
     out = {}
@@ -119,6 +119,9 @@ def overview(request):
     if _can(u, FINANCE):
         out["payments_pending"] = Payment.objects.filter(status="PENDING").count()
         out["payments_failed"] = Payment.objects.filter(status="FAILED").count()
+    if _can(u, DISTRIBUTION):
+        from apps.royalties.models import PayoutRequest
+        out["payouts_waiting"] = PayoutRequest.objects.filter(status="REQUESTED").count()
     return Response(out)
 
 

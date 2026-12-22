@@ -1,6 +1,6 @@
 """ZAMCOPS officer roles, as Django groups with explicit model permissions.
 
-SUPER_ADMIN is simply `is_superuser`. The other four are groups created (and kept
+SUPER_ADMIN is simply `is_superuser`. The others are groups created (and kept
 in line with this table) after every migration, so a deployment can never drift
 from what is written here. Add a permission here, deploy, and it is applied.
 """
@@ -10,6 +10,8 @@ MEMBERSHIP_OFFICER = "MEMBERSHIP_OFFICER"
 REPERTOIRE_OFFICER = "REPERTOIRE_OFFICER"
 FINANCE_OFFICER = "FINANCE_OFFICER"
 PUBLISHER_OFFICER = "PUBLISHER_OFFICER"
+DISTRIBUTION_OFFICER = "DISTRIBUTION_OFFICER"
+GENERAL_MANAGER = "GENERAL_MANAGER"
 
 ROLE_LABELS = {
     "SUPER_ADMIN": "Super administrator",
@@ -17,6 +19,8 @@ ROLE_LABELS = {
     REPERTOIRE_OFFICER: "Repertoire officer",
     FINANCE_OFFICER: "Finance officer",
     PUBLISHER_OFFICER: "Publisher officer",
+    DISTRIBUTION_OFFICER: "Distributions officer",
+    GENERAL_MANAGER: "General manager",
 }
 
 # role -> {app_label.model: [actions]}
@@ -62,7 +66,9 @@ ROLE_PERMISSIONS = {
         "payments.receipt": ["view"],
         "memberships.tariff": ["view"],
     },
+    DISTRIBUTION_OFFICER: {"royalties.payoutrequest": ["view"]},  # pays members from what finance has released, and sees nothing else
 }
+ROLE_PERMISSIONS[GENERAL_MANAGER] = ROLE_PERMISSIONS[FINANCE_OFFICER]  # and can send money to the ZAMCOPS bank account
 
 
 def _perms(spec):
@@ -102,5 +108,8 @@ def role_names(user) -> list[str]:
         return []
     if user.is_superuser:
         return ["SUPER_ADMIN"]
-    # Only the four officer roles count. A group that merely happens to be called SUPER_ADMIN grants nothing.
-    return list(user.groups.filter(name__in=ROLE_PERMISSIONS).values_list("name", flat=True))
+    # Only the officer roles count. A group that merely happens to be called SUPER_ADMIN grants nothing.
+    names = list(user.groups.filter(name__in=ROLE_PERMISSIONS).values_list("name", flat=True))
+    if GENERAL_MANAGER in names and FINANCE_OFFICER not in names:
+        names.append(FINANCE_OFFICER)  # the general manager is also the finance officer
+    return names

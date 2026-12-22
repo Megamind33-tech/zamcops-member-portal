@@ -137,13 +137,25 @@ class OfficialFormTests(TestCase):
         # a member cannot set the Society's signature
         self.assertEqual(c.post("/api/zam/staff/official-signatures/", {"office": "GENERAL_MANAGER", "officer_name": "x", "image": png_data_url()}, format="json").status_code, 403)
 
-    def test_certificate_and_clearance_still_render_with_gm_signature(self):
+    def test_the_board_secretary_signs_the_certificate(self):
+        import io
+
+        from pypdf import PdfReader
+
         from apps.memberships.models import OfficialSignature
-        from apps.zamapi import pdfs
+        from apps.zamapi import papers
 
         m = activate(make_member())
-        OfficialSignature.objects.create(office="GENERAL_MANAGER", officer_name="G. Manager", officer_title="General Manager", image=png_data_url())
-        self.assertTrue(pdfs.membership_certificate(m).startswith(b"%PDF"))
+
+        def text():
+            return PdfReader(io.BytesIO(papers.certificate(m))).pages[0].extract_text()
+
+        OfficialSignature.objects.create(office="GENERAL_MANAGER", officer_name="G. Manager", image=png_data_url())
+        self.assertIn("Board Secretary", text())  # nobody has uploaded it: an empty line for the office, no invented name
+        self.assertNotIn("G. Manager", text())
+        OfficialSignature.objects.create(office="BOARD_SECRETARY", officer_name="B. Secretary", image=png_data_url())
+        self.assertIn("B. Secretary", text())
+        self.assertIn("Board Secretary, ZAMCOPS", text())
 
 
 class ReRegisterTests(TestCase):

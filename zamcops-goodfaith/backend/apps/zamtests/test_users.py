@@ -37,7 +37,7 @@ class UserManagementTests(TestCase):
         self.assertEqual({x["kind"] for x in r["results"]}, {"staff", "member"})
         self.assertEqual(self.c.get(U + "?kind=member").data["total"], 1)
         self.assertEqual(self.c.get(U + "?q=finance").data["total"], 1)
-        self.assertEqual(len(r["roles"]), 4)
+        self.assertEqual(len(r["roles"]), 6)
 
     def test_add_staff_then_sign_in(self):
         r = self.c.post(U, {"email": "Jane@ZAMCOPS.org", "name": "Jane Banda", "roles": ["MEMBERSHIP_OFFICER", "NOPE"]}, format="json")

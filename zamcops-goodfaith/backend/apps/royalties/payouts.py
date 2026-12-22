@@ -1,7 +1,10 @@
 """Pay many members from the ZAMCOPS Lenco account.
 
-One officer prepares a run, Lenco names each account holder, and a different officer approves it with a fresh sign-in
-code. Each member is one Lenco transfer under its own reference, saved before it is sent. A lost answer is looked up, and
+The finance officer releases an amount. The distributions officer then chooses who is paid from it: Lenco names each
+account holder, and the officer confirms with a password and a fresh sign-in code. Whoever released the money cannot
+also pay it out.
+
+Each member is one Lenco transfer under its own reference, saved before it is sent. A lost answer is looked up, and
 Lenco refuses a repeated reference, so nobody is paid twice. A transfer that fails puts the request back in the queue.
 
 Off unless deploy/lenco-setup.sh payouts has switched it on. Never on with Lenco's practice system: its pretend
@@ -27,8 +30,8 @@ from apps.payments.statements import LUSAKA
 from apps.zcore import audit
 from apps.zcore.models import Notification
 
-from .models import PayoutBatch, PayoutItem, PayoutRequest, RoyaltyEntry
-from .services import METHOD_LABELS, ZERO, RoyaltyError
+from .models import BankTransfer, PayoutBatch, PayoutItem, PayoutRelease, PayoutRequest, RoyaltyEntry
+from .services import METHOD_LABELS, ZERO, RoyaltyError, _money
 
 log = logging.getLogger(__name__)
 MAX_ITEMS = 500
@@ -45,7 +48,63 @@ def _need_on():
         raise RoyaltyError("Paying members from the portal is not switched on yet.")
 
 
+# ------------------------------------------------------------------ money released by finance
+def left(r: PayoutRelease) -> Decimal:
+    """Not yet paid, on its way or held by a run being prepared."""
+    return r.amount - (PayoutItem.objects.filter(batch__release=r, state__in=[*PayoutItem.LIVE, I.PAID]).aggregate(t=Sum("amount"))["t"] or ZERO)
+
+
+def to_bank() -> Decimal:
+    return BankTransfer.objects.filter(state=BankTransfer.State.SENDING).aggregate(t=Sum("amount"))["t"] or ZERO
+
+
+def committed() -> Decimal:
+    """Already spoken for in the payment account: released to members, on its way to them or the bank, and the charges on it."""
+    open_ = sum((left(r) for r in PayoutRelease.objects.filter(closed_at=None)), ZERO)
+    live = PayoutItem.objects.filter(state__in=PayoutItem.LIVE).aggregate(t=Sum("amount"))["t"] or ZERO
+    paid = PayoutItem.objects.filter(state=I.PAID, batch__status=B.SENDING).aggregate(t=Sum("amount"))["t"] or ZERO
+    return open_ + live + fee_on(open_ + live + paid, settings.SERVICE_FEE_PAYOUT_PERCENT) + shares.owed() + to_bank()
+
+
+def _open_release(pk) -> PayoutRelease:
+    r = PayoutRelease.objects.select_for_update().filter(pk=pk or 0, closed_at=None).first()
+    if not r:
+        raise RoyaltyError("The finance officer has not released money for this, or has stopped it.")
+    return r
+
+
+def release(actor, amount, note: str, password: str, code: str, request=None) -> PayoutRelease:
+    _need_on()
+    amount = _money(amount)
+    if amount <= 0:
+        raise RoyaltyError("Enter an amount greater than zero.")
+    _sign(actor, password, code)
+    have = lenco_balance()
+    with transaction.atomic():
+        list(PayoutRelease.objects.select_for_update().filter(closed_at=None))
+        if amount + fee_on(amount, settings.SERVICE_FEE_PAYOUT_PERCENT) + committed() > have:
+            raise RoyaltyError("The payment account does not hold enough for this and what is already released.")
+        r = PayoutRelease.objects.create(amount=amount, note=(note or "").strip()[:200], created_by=actor)
+        audit.log(actor, "payoutrelease.create", r, f"K{amount} {r.note}", request)
+    return r
+
+
+@transaction.atomic
+def close_release(pk, actor, request=None):
+    """Stop any more being paid from it. Payments already sent go on."""
+    r = _open_release(pk)
+    r.closed_by, r.closed_at = actor, timezone.now()
+    r.save(update_fields=["closed_by", "closed_at"])
+    audit.log(actor, "payoutrelease.stop", r, f"K{left(r)} of K{r.amount} was not used", request)
+
+
 # ------------------------------------------------------------------ choosing who to pay
+def set_priority(pk, on: bool, actor, request=None):
+    if not PayoutRequest.objects.filter(pk=pk, status=P.REQUESTED).update(priority=on):
+        raise RoyaltyError("That request has already been dealt with.")
+    audit.log(actor, "payout.priority", None, f"Request {pk}: {'pay first' if on else 'usual order'}", request)
+
+
 def statements() -> list[dict]:
     rows = RoyaltyEntry.objects.exclude(batch="").order_by().values("batch").annotate(total=Sum("amount"), at=Max("created_at"), year=Max("year"), quarter=Max("quarter")).order_by("-at")[:12]
     return [{"code": r["batch"], "total": str(r["total"]), "at": r["at"], "period": f"Q{r['quarter']} {r['year']}"} for r in rows]
@@ -78,7 +137,7 @@ def statement_members(code: str) -> list[dict]:
 
 
 @transaction.atomic
-def prepare(actor, request_ids=(), statement: str = "", member_ids=(), request=None) -> PayoutBatch:
+def prepare(actor, release_id, request_ids=(), statement: str = "", member_ids=(), request=None) -> PayoutBatch:
     _need_on()
     chosen = set(request_ids)
     if len(chosen) + len(set(member_ids)) > MAX_ITEMS:
@@ -97,9 +156,13 @@ def prepare(actor, request_ids=(), statement: str = "", member_ids=(), request=N
             payouts.append(PayoutRequest.objects.create(member=r["member"], amount=r["amount"], method=d.method, account_name=d.account_name, account_number=d.account_number, bank_name=d.bank_name, prepared_by=actor))
     if not payouts:
         raise RoyaltyError("Choose at least one member to pay.")
-    b = PayoutBatch.objects.create(created_by=actor)
+    r = _open_release(release_id)
+    total = sum(p.amount for p in payouts)
+    if total > left(r):
+        raise RoyaltyError(f"You chose K{total:,.2f}, but only K{left(r):,.2f} of the released money is left.")
+    b = PayoutBatch.objects.create(created_by=actor, release=r)
     PayoutItem.objects.bulk_create([PayoutItem(batch=b, payout=p, amount=p.amount, reference=f"PO-{b.pk}-{p.pk}-{secrets.token_hex(3).upper()}") for p in payouts])
-    audit.log(actor, "payoutrun.prepare", b, f"{len(payouts)} members, K{sum(p.amount for p in payouts)}", request)
+    audit.log(actor, "payoutrun.prepare", b, f"{len(payouts)} members, K{total}", request)
     transaction.on_commit(lambda: schedule(b.pk, 0))
     return b
 
@@ -143,12 +206,12 @@ def check_item(i: PayoutItem):
         else:
             name = call("POST", "/resolve/mobile-money", {"phone": clean_phone(p.account_number), "operator": OPERATOR[p.method], "country": "zm"})["data"]["accountName"]
     except LencoError as e:
-        note = "Lenco does not find this account" if e.sure else "Lenco did not answer. Check again"
+        note = "No such account was found" if e.sure else "The check did not finish. Check again"
     except (ValueError, KeyError, TypeError):
-        note = "Lenco could not name this account"
+        note = "The account holder could not be named"
     name = str(name or "").strip()[:160]
     if not name and not note:
-        note = "Lenco could not name this account"
+        note = "The account holder could not be named"
     # Only while still being checked: an officer may have taken it out meanwhile.
     PayoutItem.objects.filter(pk=i.pk, state__in=[I.NEW, I.PROBLEM]).update(
         bank_id=i.bank_id, checked_name=name, name_differs=bool(name) and not same_person(name, p.member.legal_name), note=note, state=I.PROBLEM if note else I.OK)
@@ -216,24 +279,36 @@ def lenco_balance() -> Decimal:
     try:
         return Decimal(str(call("GET", f"/accounts/{settings.LENCO_MAIN_ACCOUNT}/balance")["data"]["availableBalance"]))
     except (LencoError, KeyError, TypeError, InvalidOperation):
-        raise RoyaltyError("Lenco did not give the account balance. Nothing was sent. Try again in a few minutes.") from None
+        raise RoyaltyError("The account balance could not be read. Nothing was sent. Try again in a few minutes.") from None
 
 
-def _check_code(actor, code: str):
+def _sign(actor, password: str, code: str):
+    """Password and authenticator code, both, before money can go anywhere. One answer for either being wrong."""
     key = f"payout-code-{actor.pk}"
     cache.add(key, 0, 900)
     if cache.incr(key) > 5:
-        raise RoyaltyError("Too many wrong codes. Wait 15 minutes and try again.")
-    if not actor.totp_secret or not verify_totp_code(actor.totp_secret, re.sub(r"\D", "", str(code or ""))):
-        raise RoyaltyError("That code is not right. Enter the 6 digits your authenticator app shows now.")
+        raise RoyaltyError("Too many wrong tries. Wait 15 minutes and try again.")
+    good = actor.check_password(str(password or ""))
+    if not good or not actor.totp_secret or not verify_totp_code(actor.totp_secret, re.sub(r"\D", "", str(code or ""))):
+        raise RoyaltyError("The password or the code is not right. Enter your sign-in password and the 6 digits your authenticator app shows now.")
     cache.delete(key)
 
 
-def approve(batch_id, actor, code: str, names_ok: bool = False, request=None) -> PayoutBatch:
+def why_not_pay(b: PayoutBatch, actor) -> str:
+    if not b.release_id:
+        return "This was prepared before finance released money. Cancel it and prepare it again."
+    if b.release.closed_at:
+        return "The finance officer has stopped this money. Cancel this payment."
+    if b.release.created_by_id == actor.pk:
+        return "You released this money, so a different officer must pay it out."
+    return ""
+
+
+def approve(batch_id, actor, password: str, code: str, names_ok: bool = False, request=None) -> PayoutBatch:
     _need_on()
-    if PayoutBatch.objects.filter(pk=batch_id, created_by=actor).exists():
-        raise RoyaltyError("You prepared this payment, so another officer must approve it.")
-    _check_code(actor, code)
+    if why := why_not_pay(PayoutBatch.objects.select_related("release").get(pk=batch_id), actor):
+        raise RoyaltyError(why)
+    _sign(actor, password, code)
     have = lenco_balance()
     midnight = datetime.combine(timezone.localdate(timezone=LUSAKA), time(), tzinfo=LUSAKA)
     with transaction.atomic():
@@ -248,12 +323,14 @@ def approve(batch_id, actor, code: str, names_ok: bool = False, request=None) ->
         if any(i.name_differs for i in items) and not names_ok:
             raise RoyaltyError("Confirm that you checked the names that differ.")
         total = sum((i.amount for i in items), ZERO)
+        if left(_open_release(b.release_id)) < 0:
+            raise RoyaltyError("This is more than the money released.")
         today = PayoutItem.objects.filter(batch__approved_at__gte=midnight, state__in=[I.OK, I.SENDING, I.PAID]).aggregate(t=Sum("amount"))["t"] or ZERO
         if total + today > settings.PAYOUT_DAILY_LIMIT:
             raise RoyaltyError(f"The limit is K{settings.PAYOUT_DAILY_LIMIT:,.2f} a day and K{today:,.2f} is already approved today. Take some members out, or pay the rest tomorrow.")
         on_the_way = PayoutItem.objects.filter(batch__status=B.SENDING, state__in=[I.OK, I.SENDING]).aggregate(t=Sum("amount"))["t"] or ZERO
-        if have < total + fee_on(total, settings.SERVICE_FEE_PAYOUT_PERCENT) + on_the_way + shares.owed():
-            raise RoyaltyError("The Lenco account does not hold enough for this payment and the charges already due from it. Nothing was sent.")
+        if have < total + fee_on(total, settings.SERVICE_FEE_PAYOUT_PERCENT) + on_the_way + to_bank() + shares.owed():
+            raise RoyaltyError("The payment account does not hold enough for this payment and the charges already due from it. Nothing was sent.")
         PayoutRequest.objects.filter(pk__in=ids).update(status=P.SENDING)
         b.status, b.approved_by, b.approved_at, b.fee_percent = B.SENDING, actor, timezone.now(), settings.SERVICE_FEE_PAYOUT_PERCENT
         b.save(update_fields=["status", "approved_by", "approved_at", "fee_percent"])
@@ -288,7 +365,7 @@ def _paid(i: PayoutItem, d: dict):
 
 @transaction.atomic
 def _failed(i: PayoutItem, why: str):
-    if PayoutItem.objects.filter(pk=i.pk, state=I.SENDING).update(state=I.FAILED, note=(why or "Lenco gave no reason")[:200]):
+    if PayoutItem.objects.filter(pk=i.pk, state=I.SENDING).update(state=I.FAILED, note=(why or "No reason was given")[:200]):
         _back(i.payout)
 
 

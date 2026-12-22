@@ -264,6 +264,7 @@ def approve_work(work: Work, officer, override_note: str = "", request=None):
 
     confirm_membership(work.submitted_by)
     Notification.objects.create(user=work.submitted_by.user, title="Work approved", body=f"{work.title} ({work.reference}) was approved. Your letter of clearance is ready to download from the work's page.")
+    _tell_album_letter(work)
 
 
 @transaction.atomic
@@ -276,6 +277,7 @@ def reject_work(work: Work, officer, reason: str, request=None):
     work.save()
     audit.log(officer, "work.reject", work, reason, request)
     Notification.objects.create(user=work.submitted_by.user, title="Work needs changes", body=f"{work.title}: {reason}")
+    _tell_album_letter(work)
 
 
 def check_can_submit(work: Work):
@@ -294,7 +296,28 @@ def submit_work(work: Work):
     """A member sends a single work for review. (Catalogue works are submitted by paying for the catalogue.)"""
     check_can_submit(work)
     work.status, work.submitted_at = Work.Status.SUBMITTED, timezone.now()
-    work.save(update_fields=["status", "submitted_at"])
+    work.save(update_fields=["status", "submitted_at", "declared_at"])
+
+
+def declare(item, user, request=None):
+    """The member ticked that everything they are submitting is true and complete. The date is kept, and the letter of clearance says so."""
+    item.declared_at = timezone.now()
+    item.save(update_fields=["declared_at"])
+    audit.log(user, "declaration.accept", item, item.reference, request)
+
+
+def album_letter_songs(album, tracks=None) -> list:
+    """The songs for the album's letter of clearance: the approved ones, once ZAMCOPS has decided on every song. Empty until then."""
+    tracks = list(album.tracks.order_by("id")) if tracks is None else tracks
+    if not album.submitted_at or any(t.status not in {Work.Status.APPROVED, Work.Status.REJECTED} for t in tracks):
+        return []
+    return [t for t in tracks if t.status == Work.Status.APPROVED]
+
+
+def _tell_album_letter(work: Work):
+    if work.album_id and (songs := album_letter_songs(work.album)):
+        Notification.objects.create(user=work.album.member.user, title="Album letter ready", url=f"/albums/{work.album_id}",
+                                    body=f"ZAMCOPS has decided on every song of {work.album.title}. One letter of clearance now covers the {len(songs)} approved song{'s' if len(songs) != 1 else ''}.")
 
 
 def check_song_files(work: Work):
@@ -334,6 +357,7 @@ def submit_album(album):
     album.submitted_at = timezone.now()
     album.save(update_fields=["submitted_at"])
     for t in album.tracks.all():
+        t.declared_at = album.declared_at
         submit_work(t)
         notify_collaborators(t)
 

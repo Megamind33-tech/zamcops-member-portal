@@ -185,6 +185,9 @@ LENCO_SPLIT = env.bool("LENCO_SPLIT", default=False)
 # Paying members from the main account: deploy/lenco-setup.sh payouts.
 LENCO_PAYOUTS = env.bool("LENCO_PAYOUTS", default=False)
 PAYOUT_DAILY_LIMIT = Decimal(env("PAYOUT_DAILY_LIMIT", default="0"))
+# ZAMCOPS's own bank account, the only place the general manager can send money to: deploy/lenco-setup.sh bank.
+ZAMCOPS_BANK_ID = env("ZAMCOPS_BANK_ID", default="")
+ZAMCOPS_BANK_ACCOUNT = env("ZAMCOPS_BANK_ACCOUNT", default="")
 PAYMENTS_LIVE = env.bool("PAYMENTS_LIVE", default=False)
 PAYMENT_TEST_EMAILS = [e.strip().lower() for e in env("PAYMENT_TEST_EMAILS", default="").split(",") if e.strip()]
 PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")

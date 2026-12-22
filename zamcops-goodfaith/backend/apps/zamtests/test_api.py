@@ -233,9 +233,9 @@ class CatalogueAPITests(TestCase):
     def test_pay_once_and_songs_are_submitted_not_approved(self):
         cid = self.c.post(f"{API}/catalogues/", {"name": "C"}, format="json").data["id"]
         self.c.post(f"{API}/catalogues/{cid}/import/", {"file": self.csv(12)}, format="multipart")
-        p = self.c.post(f"{API}/catalogues/{cid}/pay/").data
+        p = self.c.post(f"{API}/catalogues/{cid}/pay/", {"declared": True}, format="json").data
         self.assertEqual(p["amount"], "508.00")
-        again = self.c.post(f"{API}/catalogues/{cid}/pay/").data  # double click -> same payment
+        again = self.c.post(f"{API}/catalogues/{cid}/pay/", {"declared": True}, format="json").data  # double click -> same payment
         self.assertEqual(again["reference"], p["reference"])
         from apps.payments.providers.mock import MockProvider
 
@@ -244,7 +244,7 @@ class CatalogueAPITests(TestCase):
         d = self.c.get(f"{API}/catalogues/{cid}/").data
         self.assertEqual(d["status"], "SUBMITTED")
         self.assertEqual(d["status_counts"], {"SUBMITTED": 12})
-        self.assertEqual(self.c.post(f"{API}/catalogues/{cid}/pay/").status_code, 409)  # nothing left to pay
+        self.assertEqual(self.c.post(f"{API}/catalogues/{cid}/pay/", {"declared": True}, format="json").status_code, 409)  # nothing left to pay
         self.assertEqual(Payment.objects.filter(purpose="CATALOGUE").count(), 1)
 
     def test_oversize_and_wrong_type_imports_rejected(self):
@@ -569,7 +569,7 @@ class AlbumTests(TestCase):
         self.assertIn("front cover", r.data["detail"])
         t = self.track("Opener").data["tracks"][0]
         # a track cannot be submitted on its own, and takes no cover of its own
-        self.assertEqual(self.c.post(f"{API}/works/{t['id']}/submit/").status_code, 409)
+        self.assertEqual(self.c.post(f"{API}/works/{t['id']}/submit/", {"declared": True}, format="json").status_code, 409)
         self.assertEqual(self.c.post(f"{API}/works/{t['id']}/artwork/", {"file": SimpleUploadedFile("c.png", png())}, format="multipart").status_code, 409)
         d = self.provide().data
         self.assertEqual((d["has_artwork"], d["has_artwork_back"], d["has_receipt"], d["can_submit"]), (True, True, True, False))  # shares still missing
