@@ -136,9 +136,10 @@ def start_payment_for(catalogue: CatalogueSubmission):
     due = catalogue.fee_outstanding
     if due <= 0:
         raise svc.RepertoireError("Nothing outstanding — this catalogue is fully paid.")
+    p = start_payment(catalogue.publisher, Payment.Purpose.CATALOGUE, catalogue=catalogue, amount=due)[0]
     catalogue.status = CatalogueSubmission.Status.PENDING_PAYMENT
     catalogue.save(update_fields=["status"])
-    return start_payment(catalogue.publisher, Payment.Purpose.CATALOGUE, catalogue=catalogue, amount=due)[0]
+    return p
 
 
 @transaction.atomic

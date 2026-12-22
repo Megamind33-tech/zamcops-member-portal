@@ -54,6 +54,8 @@ urlpatterns = [
     path("me/rights/", v.my_rights),
     path("payments/", v.payments_list),
     path("payments/webhook/", v.payment_webhook),
+    path("payments/<str:reference>/mobile-money/", v.payment_mobile_money),
+    path("payments/<str:reference>/retry/", v.payment_retry),
     path("payments/<str:reference>/", v.payment_detail),
     path("payments/<str:reference>/pay/", v.payment_pay),
     path("payments/<str:reference>/verify/", v.payment_verify),

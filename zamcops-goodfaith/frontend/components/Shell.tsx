@@ -37,7 +37,7 @@ export function lockState(m: { status: string; legacy_import: boolean; fee_paid_
   if (!m.fee_paid_at) return "applicant";
   return "open";
 }
-const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/account", "/wipo", "/estates"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/account", "/wipo", "/estates"] };
+const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/pay", "/account", "/wipo", "/estates"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/pay", "/account", "/wipo", "/estates"] };
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 

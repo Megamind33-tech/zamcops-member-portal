@@ -88,7 +88,7 @@ class SongFeeTests(TestCase):
 
     @override_settings(MOCK_PROVIDER_ENABLED=False)
     def test_songs_stay_free_until_online_payment_opens(self):
-        self.assertFalse(pay.payments_open())
+        self.assertFalse(pay.payments_open(self.m))
         _, u = self.song()
         self.assertEqual(self.c.get(f"{u}/").data["fee"], "0.00")
         self.assertEqual((self.c.post(f"{u}/submit/").status_code, Payment.objects.filter(purpose="SONG").count()), (200, 0))

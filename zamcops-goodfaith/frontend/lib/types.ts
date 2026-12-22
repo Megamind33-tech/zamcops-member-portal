@@ -15,7 +15,7 @@ export type Member = {
 
 export type Payment = {
   reference: string; purpose: string; purpose_label: string; about: string; amount: Money; years: number; currency: string; status: string;
-  status_label: string; created_at: string; verified_at: string | null; failure_reason: string; has_receipt: boolean;
+  status_label: string; created_at: string; verified_at: string | null; failure_reason: string; has_receipt: boolean; waiting: boolean;
 };
 
 export type Dashboard = {
