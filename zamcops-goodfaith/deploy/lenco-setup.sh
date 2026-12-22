@@ -6,6 +6,7 @@
 #   bash deploy/lenco-setup.sh split    move the service fee to its own Lenco account after each payment
 #   bash deploy/lenco-setup.sh payouts  let officers pay members from the Lenco account ("payouts off" stops it)
 #   bash deploy/lenco-setup.sh bank     the one ZAMCOPS bank account the general manager can send money to ("bank off" removes it)
+#   bash deploy/lenco-setup.sh open     every member can pay online, with the key already saved
 #   bash deploy/lenco-setup.sh test     only test accounts can pay, nothing else changes
 #   bash deploy/lenco-setup.sh off      close online payment again
 # - Asks for the Lenco API token here on the server. It is not shown, logged or passed on a command line.
@@ -39,6 +40,8 @@ restart() {
   echo "The API did not start. See: $DC logs --tail 60 backend"; exit 1
 }
 
+case "${1:-}" in ""|webhook|fees|split|payouts|bank|open|test|off) ;; *) echo "There is no \"$1\" step. If it is new, first run: bash deploy/update.sh"; echo "Nothing was changed."; exit 1;; esac
+
 clean() { case "$1" in *[!A-Za-z0-9._~+/=-]*) echo "That has a character that does not belong in a key. Copy it again. Nothing was changed."; exit 1;; esac; }
 
 if [ "${1:-}" = webhook ]; then
@@ -57,6 +60,16 @@ if [ "${1:-}" = test ]; then
   test_emails
   OLD='PAYMENTS_LIVE|PAYMENT_TEST_EMAILS'; save "PAYMENTS_LIVE=False" "PAYMENT_TEST_EMAILS=$EMAILS"
   restart; $DC exec -T backend python manage.py lenco_check; exit 0
+fi
+if [ "${1:-}" = open ]; then
+  case "$(value LENCO_API_URL)" in *sandbox*|"") echo "Connect the live Lenco system first: bash deploy/lenco-setup.sh"; exit 1;; esac
+  [ -n "$(value LENCO_API_KEY)" ] || { echo "Connect Lenco first: bash deploy/lenco-setup.sh"; exit 1; }
+  [ -n "$(value SERVICE_FEE_MEMBER)" ] || { echo "The service fees are not on this server yet. First run: bash deploy/lenco-setup.sh fees"; echo "Nothing was changed."; exit 1; }
+  read -rp "Anyone who opens an account will be charged real money. Type OPEN to go on: " SURE
+  [ "$SURE" = OPEN ] || { echo "Nothing was changed."; exit 1; }
+  OLD='PAYMENTS_LIVE|PAYMENT_TEST_EMAILS'; save "PAYMENTS_LIVE=True" "PAYMENT_TEST_EMAILS="
+  restart; $DC exec -T backend python manage.py lenco_check
+  echo "Every member can now pay online. To go back to test accounts only: bash deploy/lenco-setup.sh test"; exit 0
 fi
 if [ "${1:-}" = fees ]; then
   ask() { read -rp "$1: K" N; [[ "$N" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "Type an amount such as 3 or 3.50. Nothing was changed."; exit 1; }; }
