@@ -113,11 +113,11 @@ class PaymentTests(TestCase):
         def fee(p):
             return settle(p).tech_fee.amount
 
-        self.assertEqual(fee(self.new()), Decimal("5.00"))
-        self.assertEqual(fee(self.new(make_member("AUTHOR", status=Member.Status.PENDING_PAYMENT))), Decimal("5.00"))
-        self.assertEqual(fee(self.new(make_member("COMPOSER", status=Member.Status.PENDING_PAYMENT, existing_member=True), "ACTIVATION")), Decimal("5.00"))
+        self.assertEqual(fee(self.new()), Decimal("3.00"))
+        self.assertEqual(fee(self.new(make_member("AUTHOR", status=Member.Status.PENDING_PAYMENT))), Decimal("3.00"))
+        self.assertEqual(fee(self.new(make_member("COMPOSER", status=Member.Status.PENDING_PAYMENT, existing_member=True), "ACTIVATION")), Decimal("3.00"))
         pub = make_member("PUBLISHER", status=Member.Status.PENDING_PAYMENT)
-        self.assertEqual(fee(pay.start_payment(pub, "MEMBERSHIP_FIRST", years=3)[0]), Decimal("150.00"))
+        self.assertEqual(fee(pay.start_payment(pub, "MEMBERSHIP_FIRST", years=3)[0]), Decimal("120.00"))
 
     def test_composer_renewal_has_no_service_fee(self):
         settle(self.new(purpose="MEMBERSHIP_RENEWAL"))
@@ -149,9 +149,9 @@ class PaymentTests(TestCase):
         pay.record_refund(p, Decimal("20"), "partial", None)
         p.refresh_from_db()
         self.assertEqual(p.status, "PARTIALLY_REFUNDED")
-        self.assertEqual(p.refundable, Decimal("1030.00"))
+        self.assertEqual(p.refundable, Decimal("1020.00"))
         self.assertEqual(TechFeeEntry.objects.get().status, "ACCRUED")
-        pay.record_refund(p, Decimal("1030"), "rest", None)
+        pay.record_refund(p, Decimal("1020"), "rest", None)
         p.refresh_from_db()
         self.assertEqual(p.status, "REFUNDED")
         self.assertEqual(TechFeeEntry.objects.get().status, "REVERSED")

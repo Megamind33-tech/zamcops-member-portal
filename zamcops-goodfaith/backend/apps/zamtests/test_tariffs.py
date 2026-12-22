@@ -14,7 +14,7 @@ class TariffTests(TestCase):
             self.assertEqual(membership_fee(cat, renewal=True).amount, Decimal(renew), cat)
 
     def test_catalogue_fee_blocks_of_ten(self):
-        cases = {0: "0", 1: "258.75", 10: "258.75", 11: "517.50", 15: "517.50", 20: "517.50", 21: "776.25", 31: "1035", 100: "2587.50"}
+        cases = {0: "0", 1: "254", 10: "254", 11: "508", 15: "508", 20: "508", 21: "762", 31: "1016", 100: "2540"}
         for songs, fee in cases.items():
             self.assertEqual(catalogue_fee(songs), Decimal(fee), f"{songs} songs")
 
@@ -22,18 +22,18 @@ class TariffTests(TestCase):
         t = Tariff.objects.get(kind="CATALOGUE_BLOCK")
         t.amount = Decimal("300")
         t.save()
-        self.assertEqual(catalogue_fee(15), Decimal("617.50"))
+        self.assertEqual(catalogue_fee(15), Decimal("608"))
 
     def test_service_fee_is_k8_75_a_block_even_for_one_song(self):
-        for songs, fee in {0: "0", 1: "8.75", 10: "8.75", 11: "17.50", 30: "26.25"}.items():
+        for songs, fee in {0: "0", 1: "4", 10: "4", 11: "8", 30: "12"}.items():
             self.assertEqual(catalogue_service_fee(songs), Decimal(fee), songs)
 
     def test_publisher_pays_by_the_year(self):
-        for years, first, renew, fee in [(1, 1050, 1050, 50), (3, 3150, 3150, 150)]:
+        for years, first, renew, fee in [(1, 1050, 1040, 40), (3, 3130, 3120, 120)]:
             self.assertEqual(membership_price("PUBLISHER", years=years), Decimal(first))
             self.assertEqual(membership_price("PUBLISHER", renewal=True, years=years), Decimal(renew))
             self.assertEqual(membership_service_fee("PUBLISHER", True, years), Decimal(fee))
-        self.assertEqual((membership_service_fee("COMPOSER"), membership_service_fee("AUTHOR", renewal=True)), (Decimal("5"), Decimal("0")))
+        self.assertEqual((membership_service_fee("COMPOSER"), membership_service_fee("AUTHOR", renewal=True)), (Decimal("3"), Decimal("0")))
 
     def test_years_are_checked(self):
         self.assertEqual((clean_years("PUBLISHER", "3"), clean_years("PUBLISHER", None), clean_years("COMPOSER", 1)), (3, 1, 1))

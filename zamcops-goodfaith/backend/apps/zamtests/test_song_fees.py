@@ -1,4 +1,4 @@
-"""K8.75 for a song registered alone or an album of up to 10. Never twice, and never while online payment is closed."""
+"""One fee for a song registered alone or an album of up to 10. Never twice, and never while online payment is closed."""
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
@@ -34,15 +34,15 @@ class SongFeeTests(TestCase):
 
     def test_song_alone_is_paid_for_then_submitted(self):
         w, u = self.song()
-        self.assertEqual(self.c.get(f"{u}/").data["fee"], "8.75")
+        self.assertEqual(self.c.get(f"{u}/").data["fee"], "4.00")
         p = self.c.post(f"{u}/submit/").data["payment"]
-        self.assertEqual((p["amount"], p["about"], p["purpose_label"]), ("8.75", "Alone", "Song registration"))
+        self.assertEqual((p["amount"], p["about"], p["purpose_label"]), ("4.00", "Alone", "Song registration"))
         self.assertEqual(self.c.post(f"{u}/submit/").data["payment"]["reference"], p["reference"])  # a double tap is one payment
         w.refresh_from_db()
         self.assertEqual(w.status, "DRAFT")
         settle(Payment.objects.get(reference=p["reference"]))
         w.refresh_from_db()
-        self.assertEqual((w.status, str(TechFeeEntry.objects.get().amount)), ("SUBMITTED", "8.75"))
+        self.assertEqual((w.status, str(TechFeeEntry.objects.get().amount)), ("SUBMITTED", "4.00"))
 
     def test_two_songs_can_wait_for_payment_at_once(self):
         refs = {self.c.post(f"{self.song(t)[1]}/submit/").data["payment"]["reference"] for t in ("One", "Two")}
@@ -83,7 +83,7 @@ class SongFeeTests(TestCase):
             self.share(t["id"])
             self.assertEqual(self.c.get(f"{API}/works/{t['id']}/").data["fee"], "0.00")
         self.assertEqual(submit_and_pay(self.c, u).data["status"], "SUBMITTED")
-        self.assertEqual(str(TechFeeEntry.objects.get().amount), "8.75")
+        self.assertEqual(str(TechFeeEntry.objects.get().amount), "4.00")
         self.assertEqual(set(Work.objects.filter(album_id=a["id"]).values_list("status", flat=True)), {"SUBMITTED"})
 
     @override_settings(MOCK_PROVIDER_ENABLED=False)

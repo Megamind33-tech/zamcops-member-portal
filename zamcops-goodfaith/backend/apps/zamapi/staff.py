@@ -302,8 +302,7 @@ def iswc_action(request, pk, action):
 def _pay_row(p: Payment):
     return {"reference": p.reference, "member": p.member.display_name, "member_number": p.member.member_number, "purpose": p.get_purpose_display(), "amount": str(p.amount),
             "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at, "verified_at": p.verified_at,
-            "receipt": p.receipt.number if hasattr(p, "receipt") else None, "refundable": str(p.refundable), "failure_reason": p.failure_reason,
-            "tech_fee": str(p.tech_fee.amount) if hasattr(p, "tech_fee") and p.tech_fee.status == "ACCRUED" else None}
+            "receipt": p.receipt.number if hasattr(p, "receipt") else None, "refundable": str(p.refundable), "failure_reason": p.failure_reason}
 
 
 @staff_only(FINANCE)
@@ -336,7 +335,7 @@ def payment_action(request, reference, action):
     return Response(_pay_row(p))
 
 
-@staff_only(FINANCE)
+@staff_only()  # super admin only: private to ZAMCOPS management
 def service_fees(request):
     """The month's service fee statement. POST records that ZAMCOPS has paid it."""
     try:
@@ -348,7 +347,7 @@ def service_fees(request):
     return Response(statements.statement(month))
 
 
-@staff_only(FINANCE)
+@staff_only()
 def service_fees_csv(request):
     import csv
 

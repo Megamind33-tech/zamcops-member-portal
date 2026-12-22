@@ -26,6 +26,9 @@ class PaymentAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     inlines = [TxnInline, RefundInline]
     actions = ["recheck"]
 
+    def get_exclude(self, request, obj=None):
+        return None if request.user.is_superuser else ["service_fee"]
+
     def recheck(self, request, queryset):
         for p in queryset.filter(status__in=["PENDING", "FAILED"]):
             services.verify_and_confirm(p, request.user)

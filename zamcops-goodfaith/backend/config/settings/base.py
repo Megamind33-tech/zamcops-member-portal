@@ -175,10 +175,10 @@ MALWARE_SCANNER = env("MALWARE_SCANNER", default="apps.zcore.uploads.no_scan")
 PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="apps.payments.providers.mock.MockProvider")
 PAYMENT_WEBHOOK_SECRET = env("PAYMENT_WEBHOOK_SECRET", default="")
 PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")
-# Portal service fee, paid by the member inside the amounts below and settled monthly by ZAMCOPS.
-SERVICE_FEE_MEMBER = Decimal(env("SERVICE_FEE_MEMBER", default="5.00"))  # composer/author registration, or an activation
-SERVICE_FEE_PUBLISHER_YEAR = Decimal(env("SERVICE_FEE_PUBLISHER_YEAR", default="50.00"))  # every year a publisher pays for
-SERVICE_FEE_SONG_BLOCK = Decimal(env("SERVICE_FEE_SONG_BLOCK", default="8.75"))  # every block of 10 catalogue songs, or part of one
+# Set on the server only. This repository is public: never write the real figures here, in tests or in a pull request.
+SERVICE_FEE_MEMBER = Decimal(env("SERVICE_FEE_MEMBER", default="0"))
+SERVICE_FEE_PUBLISHER_YEAR = Decimal(env("SERVICE_FEE_PUBLISHER_YEAR", default="0"))
+SERVICE_FEE_SONG_BLOCK = Decimal(env("SERVICE_FEE_SONG_BLOCK", default="0"))
 ISWC_BILLING_APPROVED = env("ISWC_BILLING_APPROVED", default="") == "1"
 MEMBERSHIP_GRACE_DAYS = int(env("MEMBERSHIP_GRACE_DAYS", default="30"))
 MEMBERSHIP_TERM_MONTHS = int(env("MEMBERSHIP_TERM_MONTHS", default="12"))
@@ -194,6 +194,7 @@ STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 # Run tasks synchronously under `manage.py test` / pytest so tests don't need a live broker.
 if sys.argv[1:2] == ["test"] or "pytest" in sys.modules:
     MOCK_PROVIDER_ENABLED = True
+    SERVICE_FEE_MEMBER, SERVICE_FEE_PUBLISHER_YEAR, SERVICE_FEE_SONG_BLOCK = Decimal("3.00"), Decimal("40.00"), Decimal("4.00")  # made-up test figures
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True
 

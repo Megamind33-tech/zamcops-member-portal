@@ -25,7 +25,7 @@ const NAV = [
   { href: "/staff/transfers", label: "Transfers", icon: IconSwap, area: "transfers", group: "Music" },
   { href: "/staff/disputes", label: "Disputes", icon: IconScale, area: "disputes", group: "Music" },
   { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments", group: "Money" },
-  { href: "/staff/service-fees", label: "Service fees", icon: IconFile, area: "payments", group: "Money" },
+  { href: "/staff/service-fees", label: "Service fees", icon: IconFile, area: "audit", group: "Money" },
   { href: "/staff/royalties", label: "Royalties", icon: IconBars, area: "royalties", group: "Money" },
   { href: "/staff/wipo", label: "Link and claims", icon: IconGlobe, area: "wipo", group: "WIPO Connect" },
   { href: "/staff/rights-owners", label: "Rights owners", icon: IconUser, area: "wipo", group: "WIPO Connect" },

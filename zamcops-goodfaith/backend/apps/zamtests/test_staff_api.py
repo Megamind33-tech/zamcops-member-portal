@@ -243,13 +243,13 @@ class IswcAndPaymentTests(TestCase):
         fo = cl(officer("FINANCE_OFFICER"))
         reg = self.m.payments.first()  # the registration fee: never refundable
         row = fo.get(f"{S}/payments/?q={reg.reference}").data["results"][0]
-        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), row["tech_fee"]), ("SUCCEEDED", "105.00", True, "5.00"))
+        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), "tech_fee" in row), ("SUCCEEDED", "105.00", True, False))
         self.assertEqual(fo.post(f"{S}/payments/{reg.reference}/refund/", {"amount": "105", "reason": "Please"}, format="json").status_code, 409)
         pay_ = settle(pay_svc.start_payment(self.m, "MEMBERSHIP_RENEWAL")[0])
         self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "500", "reason": "x"}, format="json").status_code, 409)  # more than paid
         self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "50", "reason": ""}, format="json").status_code, 409)
         r = fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "50", "reason": "Duplicate payment"}, format="json")
-        self.assertEqual((r.status_code, r.data["status"], r.data["tech_fee"]), (200, "REFUNDED", None))  # tech fee reversed too
+        self.assertEqual((r.status_code, r.data["status"]), (200, "REFUNDED"))  # tech fee reversed too
         self.assertTrue(AuditLog.objects.filter(action="payment.refund").exists())
 
     def test_staff_cannot_mark_a_pending_payment_paid(self):

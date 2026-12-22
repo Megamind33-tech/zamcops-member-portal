@@ -1,9 +1,4 @@
-"""What members pay, and the part of it that is the portal service fee.
-
-The service fee is paid by the member. Registration and activation tariffs already include it; the publisher
-renewal and catalogue tariffs do not, so it is added here. ZAMCOPS receives the whole payment and settles the
-service fee from the monthly statement (apps/payments/statements.py).
-"""
+"""What members pay. Part of the price comes from private server settings (see SERVICE_FEE_* in config/settings/base.py)."""
 import math
 from decimal import Decimal
 
@@ -55,7 +50,7 @@ def block_price() -> Decimal:
 
 
 def catalogue_fee(song_count: int) -> Decimal:
-    """1–10 songs → K258.75, 11–20 → K517.50… (K250 to ZAMCOPS + K8.75 service fee per block)."""
+    """Every started block of 10 songs costs one block price."""
     return (song_blocks(song_count) * block_price()).quantize(Decimal("0.01")) if song_count > 0 else ZERO
 
 

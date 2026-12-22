@@ -163,12 +163,12 @@ class RenewalTests(TestCase):
         self.assertEqual(self.m.status, "ACTIVE")
         self.assertEqual(self.m.expires_on, ms.add_months(timezone.localdate(), 12))
 
-    def test_publisher_renewal_is_k1050_a_year(self):
+    def test_publisher_renewal_price_per_year(self):
         pub = activate(make_member("PUBLISHER", Member.Status.DRAFT))
-        self.assertEqual(ms.start_renewal(pub).amount, 1050)
+        self.assertEqual(ms.start_renewal(pub).amount, 1040)
         before = pub.expires_on
         p = ms.start_renewal(pub, years=3)
-        self.assertEqual((p.amount, p.years), (3150, 3))
+        self.assertEqual((p.amount, p.years), (3120, 3))
         settle(p)
         pub.refresh_from_db()
         self.assertEqual(pub.expires_on, ms.add_months(before, 36))
@@ -179,7 +179,7 @@ class RenewalTests(TestCase):
         pub = make_member("PUBLISHER", Member.Status.DRAFT)
         complete_application(pub)
         p = ms.submit_application(pub, years=2)
-        self.assertEqual(p.amount, 2100)
+        self.assertEqual(p.amount, 2090)
         settle(p)
         pub.refresh_from_db()
         pub = ms.approve(pub, None)
