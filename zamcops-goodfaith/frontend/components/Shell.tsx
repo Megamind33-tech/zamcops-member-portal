@@ -41,6 +41,9 @@ export function lockState(m: { status: string; legacy_import: boolean; fee_paid_
 const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/pay", "/account", "/wipo", "/estates"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/pay", "/account", "/wipo", "/estates"],
   expired: ["/home", "/membership", "/works", "/royalties", "/payments", "/pay", "/account", "/wipo", "/estates"] };
 
+/** Can send in works: active members, and applicants who have paid. */
+export const canRegister = (m: { status: string; fee_paid_at?: string | null }) => !!m.fee_paid_at && (m.status === "ACTIVE" || m.status === "SUBMITTED");
+
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 function isCurrent(path: string, href: string) {

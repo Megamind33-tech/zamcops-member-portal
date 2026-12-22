@@ -42,8 +42,8 @@ class WorkBase(TestCase):
 
 
 class WorkTests(WorkBase):
-    def test_only_active_members_can_register_works(self):
-        m = make_member("COMPOSER", status=Member.Status.SUBMITTED)
+    def test_only_people_who_paid_can_register_works(self):
+        m = make_member("COMPOSER", status=Member.Status.SUBMITTED)  # no payment recorded
         with self.assertRaises(svc.RepertoireError):
             svc.create_work(m, "Nope")
 

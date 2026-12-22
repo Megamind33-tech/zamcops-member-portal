@@ -108,7 +108,7 @@ class ClosedPagesTests(TestCase):
         c = cl(u)
         self.assertEqual(c.get(f"{S}/applications/{m.pk}/").status_code, 200)
         self.assertEqual(c.get(f"{S}/applications/").status_code, 403)
-        self.assertEqual(c.post(f"{S}/applications/{m.pk}/approve/").status_code, 403)
+        self.assertEqual(c.post(f"{S}/applications/{m.pk}/reject/").status_code, 403)
 
     def test_an_admin_site_session_is_no_way_round(self):
         u = officer("FINANCE_OFFICER")

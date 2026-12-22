@@ -63,7 +63,8 @@ def profile_fields(category):
 
 class MemberSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
-    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    status_label = serializers.CharField(source="standing", read_only=True)
+    full_member_on = serializers.DateField(read_only=True)
     has_photo = serializers.SerializerMethodField()
     has_signature = serializers.SerializerMethodField()
 
@@ -76,7 +77,7 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
         fields = ["has_photo", "has_signature", "id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
-                  "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER)) + ["ipi_number", "ipi_issued_at"]
+                  "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "full_member_on"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER)) + ["ipi_number", "ipi_issued_at"]
         read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "has_photo", "has_signature", "ipi_number", "ipi_issued_at"]
 
     def __init__(self, *a, **kw):

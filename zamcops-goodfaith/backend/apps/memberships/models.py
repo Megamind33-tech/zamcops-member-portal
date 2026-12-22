@@ -173,6 +173,29 @@ class Member(models.Model):
         """Fee paid, first work approved, and registration not lapsed."""
         return bool(self.fee_paid_at and self.confirmed_at and self.status == self.Status.ACTIVE)
 
+    @property
+    def is_applicant(self) -> bool:
+        """Has paid to join and is sending in works; the first approved one makes them a candidate."""
+        return self.status == self.Status.SUBMITTED and bool(self.fee_paid_at)
+
+    @property
+    def full_member_on(self) -> date | None:
+        """The day a candidate becomes a full member. Members already on the ZAMCOPS register when the portal opened are full members."""
+        from .services import add_months
+
+        return add_months(self.registered_on, settings.CANDIDATE_YEARS * 12) if self.is_member and self.registered_on and not self.existing_member else None
+
+    @property
+    def standing(self) -> str:
+        """What this person is to ZAMCOPS: Applicant, Candidate or Full member; otherwise the plain status.
+        A candidate has everything a full member has, except voting and standing in ZAMCOPS elections."""
+        if self.is_applicant or (self.status == self.Status.ACTIVE and not self.confirmed_at):
+            return "Applicant"
+        if self.is_member:
+            day = self.full_member_on
+            return "Candidate" if day and day > timezone.localdate() else "Full member"
+        return self.get_status_display()
+
     def save(self, *args, **kwargs):
         if self._state.adding and not self.registration_deadline:
             from .services import add_months

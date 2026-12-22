@@ -65,8 +65,8 @@ def clean_youtube(url: str) -> str:
 
 @transaction.atomic
 def create_work(member: Member, title: str, imported: bool = False, **fields) -> Work:
-    if member.status != Member.Status.ACTIVE and not imported:
-        raise RepertoireError("Only active members can register works.")
+    if member.status != Member.Status.ACTIVE and not member.is_applicant and not imported:
+        raise RepertoireError("Works can be registered once the registration fee is paid.")
     w = Work.objects.create(reference=f"ZW-{Sequence.next('work'):07d}", title=title.strip(), submitted_by=member, **fields)
     flag_duplicates(w)
     return w
@@ -260,9 +260,12 @@ def approve_work(work: Work, officer, override_note: str = "", request=None):
         verification=C.Verification.VERIFIED, approved_by=officer, approved_at=timezone.now()
     )
     audit.log(officer, "work.approve", work, work.reference, request, override=bool(override_note))
-    from apps.memberships.services import confirm_membership
+    from apps.memberships.services import MembershipError, confirm_membership
 
-    confirm_membership(work.submitted_by)
+    try:
+        confirm_membership(work.submitted_by, officer, request)
+    except MembershipError as e:
+        raise RepertoireError(str(e)) from e
     Notification.objects.create(user=work.submitted_by.user, title="Work approved", body=f"{work.title} ({work.reference}) was approved. Your letter of clearance is ready to download from the work's page.")
     _tell_album_letter(work)
 

@@ -7,7 +7,7 @@ import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
 const CARDS: [string, string, string, () => ReactNode][] = [
-  ["applications_waiting", "Applications waiting", "/staff/applications", IconCard],
+  ["applications_waiting", "Applicants", "/staff/applications", IconCard],
   ["works_waiting", "Works waiting for review", "/staff/works", IconNote],
   ["works_disputed", "Works with a dispute", "/staff/works", IconScale],
   ["iswc_requests", "ISWC requests", "/staff/iswc", IconHash],

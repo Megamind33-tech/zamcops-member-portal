@@ -38,7 +38,8 @@ class IsUnlockedMember(IsMember):
 
 
 class IsActiveMember(IsMember):
-    message = "Available once your membership is approved and active."
+    """Active members, and applicants who have paid: they send in their works to be given membership."""
+    message = "Available once your registration fee is paid."
 
     def has_permission(self, request, view):
         if not super().has_permission(request, view):
@@ -49,7 +50,7 @@ class IsActiveMember(IsMember):
             return False
         if is_expired(m):
             self.message = RENEW_FIRST
-        return m.status == Member.Status.ACTIVE
+        return m.status == Member.Status.ACTIVE or m.is_applicant
 
 
 class SeesOwnWorks(IsActiveMember):

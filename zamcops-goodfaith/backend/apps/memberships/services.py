@@ -109,7 +109,7 @@ def on_membership_paid(payment):
         m.submitted_at = timezone.now()
         m.fee_paid_at = m.fee_paid_at or payment.verified_at or timezone.now()
         m.save(update_fields=["status", "submitted_at", "fee_paid_at"])
-        Notification.objects.create(user=m.user, title="Payment received", body="Your registration fee was received. A ZAMCOPS officer will review your application.")
+        Notification.objects.create(user=m.user, title="Payment received", body="Your registration fee was received. Now register your first work: once ZAMCOPS approves it, your membership is given.")
     else:
         _extend(m, payment)
 
@@ -122,7 +122,9 @@ def on_activation_paid(payment):
     fields = ["fee_paid_at"]
     if m.status == Member.Status.LAPSED and not m.confirmed_at:  # re-paying after the window ran out starts a fresh window
         m.registration_deadline = add_months(timezone.localdate(), settings.REGISTRATION_WINDOW_MONTHS)
-        m.status = Member.Status.ACTIVE if m.member_number else Member.Status.DRAFT
+        # back to where they were: nobody fills in their application twice
+        m.status = (Member.Status.ACTIVE if m.member_number else Member.Status.PENDING_PAYMENT if m.legacy_import
+                    else Member.Status.SUBMITTED if m.submitted_at else Member.Status.DRAFT)
         fields += ["registration_deadline", "status"]
         if m.expires_on and m.expires_on < timezone.localdate():  # or the nightly check would close the account they just paid for
             m.expires_on = add_months(timezone.localdate(), settings.MEMBERSHIP_TERM_MONTHS)
@@ -177,8 +179,9 @@ def approve(member: Member, officer, request=None):
     member = Member.objects.select_for_update().get(pk=member.pk)
     if member.status != Member.Status.SUBMITTED:
         raise MembershipError("Only a paid, submitted application can be approved.")
-    if member.documents.filter(review="REJECTED").exists():
-        raise MembershipError("A document was rejected — resolve it before approving.")
+    latest = {d.doc_type: d for d in member.documents.order_by("id")}  # a newer copy replaces a refused one
+    if any(d.review == "REJECTED" for d in latest.values()):
+        raise MembershipError("One of this person's documents was refused and not yet replaced. It must be put right before they can be given membership.")
     today = timezone.localdate()
     member.member_number = f"ZAMC-{CATEGORY_PREFIX[member.category]}-{Sequence.next('member_' + member.category):05d}"
     member.status = Member.Status.ACTIVE
@@ -189,7 +192,7 @@ def approve(member: Member, officer, request=None):
     member.save()
     MembershipPeriod.objects.create(member=member, starts_on=today, ends_on=member.expires_on, payment=first)
     audit.log(officer, "member.approve", member, member.member_number, request)
-    Notification.objects.create(user=member.user, title="Welcome to ZAMCOPS", body=f"Your membership number is {member.member_number}.")
+    Notification.objects.create(user=member.user, title="Welcome to ZAMCOPS", body=f"You are now a candidate member. Your membership number is {member.member_number}.")
     return member
 
 
@@ -242,9 +245,16 @@ def registration_fee(member: Member):
     return Tariff.current(Tariff.Kind.ACTIVATION) if member.existing_member else membership_fee(member.category)
 
 
-def confirm_membership(member: Member):
-    """The first approved work completes registration. Called when a work is approved."""
+def confirm_membership(member: Member, officer=None, request=None):
+    """The first approved work gives the membership: an applicant gets their number and becomes a candidate. Called when a work is approved."""
     if member.confirmed_at:
+        return
+    if member.status == Member.Status.REJECTED:
+        raise MembershipError("This person's application was sent back, so their work cannot be approved.")
+    if member.is_applicant:
+        member = approve(member, officer, request)
+        member.confirmed_at = timezone.now()
+        member.save(update_fields=["confirmed_at"])
         return
     member.confirmed_at = timezone.now()
     member.save(update_fields=["confirmed_at"])
@@ -253,12 +263,17 @@ def confirm_membership(member: Member):
 
 def sweep_registration_windows() -> int:
     """Lapse everyone whose window ran out before they completed registration (fee paid + a first approved work).
-    The fee is non-refundable; to start again they pay it again."""
+    The fee is non-refundable; to start again they pay it again. Nobody loses it while ZAMCOPS is the one they are waiting for:
+    a work under review, or an account that is paid and not yet activated."""
     today = timezone.localdate()
     from django.db.models import Q
 
+    from apps.repertoire.models import Work
+
+    waiting = Q(pk__in=Work.objects.filter(status=Work.Status.SUBMITTED).values("submitted_by")) | Q(
+        legacy_import=True, status=Member.Status.PENDING_PAYMENT, fee_paid_at__isnull=False)
     qs = Member.objects.filter(registration_deadline__lt=today).filter(Q(fee_paid_at__isnull=True) | Q(confirmed_at__isnull=True)).exclude(
-        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED, Member.Status.DECEASED])
+        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED, Member.Status.DECEASED]).exclude(waiting)
     n = 0
     for m in qs:
         m.status = Member.Status.LAPSED

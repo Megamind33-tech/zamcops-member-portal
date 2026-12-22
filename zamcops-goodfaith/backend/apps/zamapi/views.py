@@ -149,7 +149,7 @@ def me(request):
 def my_documents(request):
     m = _member(request)
     if request.method == "POST":
-        if m.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}:
+        if m.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT, Member.Status.SUBMITTED}:
             return bad("Documents can no longer be added online.", 409)
         s = S.MemberDocumentSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -269,7 +269,7 @@ def renew(request):
 def certificate(request):
     m = _member(request)
     if m.status != Member.Status.ACTIVE or not m.member_number:
-        return bad("A certificate is issued once your membership is approved.", 409)
+        return bad("A certificate is issued once your first work is approved and you are given membership.", 409)
     if not m.is_member:
         return bad("A certificate is issued once your first work is approved — until then you are not yet a member.", 409)
     audit.log(request.user, "certificate.download", m, m.member_number, request)
@@ -304,13 +304,13 @@ def dashboard(request):
         next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
     if m.status in {"ACTIVE", "LAPSED"} and (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)):
         next_actions.insert(0, {"code": "pay_activation", "label": f"Pay your activation fee (K{ms.registration_fee(m).amount:.0f}) to unlock your account"})
-    if m.status == "ACTIVE" and m.fee_paid_at and not m.confirmed_at:
-        next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to complete registration"})
+    if m.fee_paid_at and not m.confirmed_at and m.status in {"ACTIVE", "SUBMITTED"} and not counts.get("SUBMITTED"):
+        next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to be given membership"})
     if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:
         next_actions.append({"code": "renew", "label": "Renew your membership"})
     if not m.signature and m.status != "REJECTED" and not (m.legacy_import and m.status == "PENDING_PAYMENT"):  # they sign once activated
         next_actions.append({"code": "sign_application", "label": "Sign your application, so your forms can be issued"})
-    if m.status == "ACTIVE" and m.fee_paid_at:
+    if (m.status == "ACTIVE" and m.fee_paid_at) or m.is_applicant:
         next_actions.append({"code": "register_work", "label": "Register a work"})
     if m.status == "ACTIVE":
         n = sum(1 for c in svc.collaboration_requests(m) if c.confirmation == "PENDING")
@@ -320,7 +320,7 @@ def dashboard(request):
         next_actions.append({"code": "fix_rejected", "label": "Fix works that need changes"})
     return Response({
         "member": {"name": m.display_name, "category": m.category, "category_label": m.get_category_display(), "number": m.member_number,
-                   "status": m.status, "status_label": m.get_status_display(), "phase": ms.current_status(m),
+                   "status": m.status, "status_label": m.standing, "full_member_on": m.full_member_on, "phase": ms.current_status(m),
                    "registered_on": m.registered_on, "expires_on": m.expires_on, "days_left": days_left,
                    "closes_on": ms.closes_on(m),
                    "fee_paid": bool(m.fee_paid_at), "is_member": m.is_member,
