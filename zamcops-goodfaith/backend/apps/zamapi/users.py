@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from apps.accounts.models import Role
 from apps.zcore import audit
+from apps.zcore.access import PAGES, pages_for
 from apps.zcore.roles import ROLE_LABELS, ROLE_PERMISSIONS
 
 from .staff import _page, staff_only
@@ -38,10 +39,25 @@ def _row(u):
     return {
         "id": u.id, "email": u.email or u.username, "name": u.get_full_name() or (m.display_name if m else "") or u.username,
         "kind": _kind(u), "active": u.is_active, "two_factor": u.is_2fa_enabled,
-        "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)],
+        "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)], "closed_pages": u.closed_pages,
         "last_login": u.last_login, "joined": u.date_joined,
         "member": {"id": m.id, "number": m.member_number, "category": m.get_category_display(), "status": m.get_status_display()} if m else None,
     }
+
+
+def _closed(d, roles, now=()):
+    """The pages to keep closed, as sent or as they are now. Second value: True if that would leave nothing to open."""
+    sent = d.get("closed_pages")
+    closed = [p for p in PAGES if p in (sent if isinstance(sent, list) else now)]
+    return closed, not set(pages_for(roles)) - set(closed)
+
+
+def _closed_note(closed, roles):
+    names = [PAGES[p][0] for p in closed if p in pages_for(roles)]
+    return f". Closed pages: {', '.join(names)}" if names else ""
+
+
+NOTHING_OPEN = "Leave at least one page open, or suspend the account instead."
 
 
 def _active_supers():
@@ -70,6 +86,7 @@ def users(request):
                        | Q(member__legal_name__icontains=q) | Q(member__member_number__icontains=q))
     resp = _page(request, qs, _row, size=40)
     resp.data["roles"] = [{"code": r, "label": ROLE_LABELS[r]} for r in OFFICER_ROLES]
+    resp.data["pages_list"] = [{"code": c, "label": label, "group": group, "roles": [r for r in OFFICER_ROLES if c in pages_for([r])]} for c, (label, group, _) in PAGES.items()]
     resp.data["counts"] = {"staff": User.objects.filter(Q(is_staff=True) | Q(is_superuser=True)).count(),
                            "member": User.objects.filter(member__isnull=False).count(),
                            "suspended": User.objects.filter(is_active=False).count()}
@@ -88,15 +105,18 @@ def _create_staff(request):
         return bad("Enter the officer's name.")
     if not roles:
         return bad("Choose at least one role.")
+    closed, nothing = _closed(d, roles)
+    if nothing:
+        return bad(NOTHING_OPEN)
     if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
         return bad("An account with this email already exists.", 409)
     pw = _temp_password()
     first, _, last = name.partition(" ")
-    u = User(username=email, email=email, first_name=first, last_name=last, role=Role.STAFF, is_staff=True)
+    u = User(username=email, email=email, first_name=first, last_name=last, role=Role.STAFF, is_staff=True, closed_pages=closed)
     u.set_password(pw)
     u.save()
     u.groups.set(Group.objects.filter(name__in=roles))
-    audit.log(request.user, "user.created", u, f"Added staff account {email} ({', '.join(roles)})", request, roles=roles)
+    audit.log(request.user, "user.created", u, f"Added staff account {email} ({', '.join(roles)}){_closed_note(closed, roles)}", request, roles=roles, closed_pages=closed)
     return Response({"user": _row(u), "temporary_password": pw}, status=201)
 
 
@@ -126,10 +146,14 @@ def user_action(request, pk, action):
         roles = [r for r in (request.data.get("roles") or []) if r in OFFICER_ROLES]
         if not roles and not u.is_superuser:
             return bad("Choose at least one role, or suspend the account instead.")
+        closed, nothing = _closed(request.data, roles, u.closed_pages)
+        if nothing and not u.is_superuser:
+            return bad(NOTHING_OPEN)
+        u.closed_pages = closed
         u.groups.remove(*Group.objects.filter(name__in=OFFICER_ROLES))
         u.groups.add(*Group.objects.filter(name__in=roles))
-        summary = f"Set roles of {u.email} to {', '.join(roles) or 'none'}"
-        extra["roles"] = roles
+        summary = f"Set roles of {u.email} to {', '.join(roles) or 'none'}{_closed_note(closed, roles)}"
+        extra["roles"], extra["closed_pages"] = roles, closed
     elif action == "grant_super":
         if not u.is_staff:
             return bad("Only staff accounts can become super administrators.", 409)

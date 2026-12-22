@@ -99,7 +99,7 @@ if [ "${1:-}" = split ]; then
   fi
   echo "Payments land in ${M#*|}, as they should."
   read -rp "Move K1 of REAL money from ${M#*|} to ${F#*|} as a test? (yes/no): " T
-  [ "$T" = yes ] || { echo "Nothing was changed."; exit 1; }
+  [ "${T,,}" = yes ] || { echo "Nothing was changed."; exit 1; }
   OLD='LENCO_MAIN_ACCOUNT|LENCO_FEE_ACCOUNT|LENCO_SPLIT'
   save "LENCO_MAIN_ACCOUNT=${M%%|*}" "LENCO_FEE_ACCOUNT=${F%%|*}" "LENCO_SPLIT=False"
   restart
@@ -146,7 +146,7 @@ if [ "${1:-}" = bank ]; then
   [ -n "$WHO" ] || { echo "Lenco does not find that account. Nothing was changed."; exit 1; }
   echo "Account holder: $WHO"
   read -rp "Money can then be sent to this account and to no other. Is this the ZAMCOPS account? (yes/no): " Y
-  [ "$Y" = yes ] || { echo "Nothing was changed."; exit 1; }
+  [ "${Y,,}" = yes ] || { echo "Nothing was changed."; exit 1; }
   save "ZAMCOPS_BANK_ID=${B%%|*}" "ZAMCOPS_BANK_ACCOUNT=$A"
   restart; echo "The general manager can now send money to ${B#*|}."; exit 0
 fi
@@ -208,4 +208,4 @@ echo "  https://$DOMAIN/api/zam/payments/webhook/"
 echo
 if [ "$SYS" = 1 ]; then Q="Try one pretend payment now?"; else Q="Take one small REAL payment from your own phone now?"; fi
 read -rp "$Q (yes/no): " T
-if [ "$T" = yes ]; then $DC exec backend python manage.py lenco_test_payment; fi
+if [ "${T,,}" = yes ]; then $DC exec backend python manage.py lenco_test_payment; fi

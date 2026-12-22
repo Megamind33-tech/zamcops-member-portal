@@ -103,8 +103,8 @@ function Pay({ id, heir, onDone }: { id: number; heir: Heir; onDone: (d: Detail)
 
 function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const { me } = useStaff();
-  const finance = !!me?.areas.royalties;
-  const manage = !!me?.areas.applications;
+  const finance = !!me?.areas.estate_pay;
+  const manage = !!me?.areas.estate_manage;
   const { data: d, error, loading, reload, setData } = useApi<Detail>(`/staff/estates/${id}/`);
   const [msg, setMsg] = useState<{ kind: "red" | "green"; text: string } | null>(null);
   const [paying, setPaying] = useState<Heir | null>(null);
@@ -176,10 +176,10 @@ export default function Estates() {
           <div className="row"><h1>Estates</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">deceased members whose rights pass to heirs</div>
-          {me?.areas.applications && <button className="btn" onClick={() => setAdding(true)}>Record a death</button>}
+          {me?.areas.estate_manage && <button className="btn" onClick={() => setAdding(true)}>Record a death</button>}
         </div>
         <p className="muted small">Death certificate first. Then heirs, then pass the rights.</p>
-        <p className="small"><a href="/staff/estate-claims">Successor claims from KYC and the portal</a></p>
+        {me?.areas.estate_claims && <p className="small"><a href="/staff/estate-claims">Successor claims from KYC and the portal</a></p>}
       </section>
       <section className="panel">
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (

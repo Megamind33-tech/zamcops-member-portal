@@ -7,6 +7,7 @@ import { KV, ReasonButton } from "@/components/StaffUi";
 import { openFile, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { useStaff } from "@/lib/staff";
 
 type D = {
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
@@ -34,6 +35,7 @@ function IssueIpi({ id, current, onDone, onError }: { id: number; current: strin
 }
 
 export default function Application() {
+  const { me } = useStaff();
   const { id } = useParams<{ id: string }>();
   const { data: d, error, loading, reload } = useApi<D>(`/staff/applications/${id}/`);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
@@ -42,12 +44,12 @@ export default function Application() {
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "green", text: ok }); await reload(); } catch (e) { setMsg({ kind: "red", text: e instanceof Error ? e.message : "Failed" }); } };
   const person = d.category !== "PUBLISHER";
   const paid = d.payments.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
-  const canDecide = d.status === "SUBMITTED";
+  const canDecide = d.status === "SUBMITTED" && !!me?.areas.applications;
   return (
     <div className="page">
       <section className="panel">
         <div className="top">
-          <Link className="back" href="/staff/applications">All applications</Link>
+          {me?.areas.applications ? <Link className="back" href="/staff/applications">All applications</Link> : <Link className="back" href="/staff/members">All members</Link>}
           <div className="row"><b>Application</b><Badge status={d.status} label={d.status_label} /></div>
           <h1 className="fig mn">{d.name}</h1>
           <div className="s">{d.category_label}{d.member_number ? " · " + d.member_number : ""}</div>

@@ -3,6 +3,10 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+_admin_open = admin.site.has_permission
+# The admin site knows roles, not closed pages, so an officer with a closed page does not use it at all.
+admin.site.has_permission = lambda request: _admin_open(request) and (request.user.is_superuser or not request.user.closed_pages)
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("apps.core.urls")),

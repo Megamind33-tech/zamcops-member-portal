@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, post } from "./api";
 
-export type StaffMe = { name: string; email: string; roles: { code: string; label: string }[]; two_factor: boolean; areas: { members?: boolean; applications: boolean; works: boolean; iswc: boolean; catalogues: boolean; imports: boolean; signatures: boolean; payments: boolean; royalties: boolean; pay_members?: boolean; audit: boolean; users?: boolean; disputes?: boolean; transfers?: boolean; estates?: boolean; emails?: boolean; wipo?: boolean; wipo_names?: boolean; wipo_claims?: boolean } };
+export type StaffMe = { name: string; email: string; roles: { code: string; label: string }[]; two_factor: boolean; areas: { members?: boolean; applications: boolean; works: boolean; iswc: boolean; catalogues: boolean; imports: boolean; signatures: boolean; payments: boolean; royalties: boolean; pay_members?: boolean; audit: boolean; users?: boolean; disputes?: boolean; transfers?: boolean; estates?: boolean; emails?: boolean; wipo?: boolean; wipo_names?: boolean; wipo_claims?: boolean; kyc?: boolean; estate_claims?: boolean; estate_manage?: boolean; estate_pay?: boolean } };
 type Ctx = { me: StaffMe | null; loading: boolean; denied: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
 const C = createContext<Ctx | null>(null);
 
