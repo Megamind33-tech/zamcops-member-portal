@@ -19,6 +19,7 @@ from .helpers import make_member, make_super
 from .test_split import SPLIT
 from .test_staff_api import S, cl, officer
 
+PW = "x" * 12
 ON = {**SPLIT, "LENCO_PAYOUTS": True, "PAYOUT_DAILY_LIMIT": Decimal("1000"), "SERVICE_FEE_PAYOUT_PERCENT": Decimal("4")}
 
 
@@ -27,13 +28,15 @@ class PayoutTests(TestCase):
     def setUp(self):
         cache.clear()
         self.sent, self.books, self.names, self.mode, self.state, self.balance = [], {}, {}, "", "successful", "5000.00"
-        for where in ("apps.royalties.payouts.call", "apps.payments.shares.call", "apps.zamapi.payout_views.call"):
+        for where in ("apps.royalties.payouts.call", "apps.payments.shares.call"):
             p = patch(where, self.fake)
             p.start()
             self.addCleanup(p.stop)
-        self.a, self.b = officer("FINANCE_OFFICER"), officer("FINANCE_OFFICER", email="second@example.zm")
-        self.b.totp_secret = pyotp.random_base32()
-        self.b.save()
+        self.a, self.b = officer("FINANCE_OFFICER"), officer("DISTRIBUTION_OFFICER")
+        for u in (self.a, self.b):
+            u.totp_secret = pyotp.random_base32()
+            u.save()
+        self.r = po.release(self.a, "1500", "December", PW, self.code(self.a))
         self.members = [make_member(legal_name=f"Mary Banda{n}", member_number=f"ZAMC-T-{n}") for n in "XY"]
         for n, m in enumerate(self.members):
             roy.post_entry(m, 2026, 1, 100 + n, "", self.a, batch="stmt1")
@@ -48,8 +51,6 @@ class PayoutTests(TestCase):
             return {"data": [{"id": "1", "name": "Zanaco"}, {"id": "2", "name": "Absa Bank"}]}
         if path.endswith("/balance"):
             return {"data": {"availableBalance": self.balance, "ledgerBalance": self.balance}}
-        if path.startswith("/transactions"):
-            return {"data": [{"id": "1", "amount": "5", "type": "credit", "narration": "In", "datetime": "2026-12-01", "accountId": "main"}, {"id": "2", "amount": "9", "type": "credit", "accountId": "fees"}], "meta": {"pageCount": 1}}
         if method == "GET":
             ref = path.rsplit("/", 1)[1]
             if ref not in self.books:
@@ -69,18 +70,18 @@ class PayoutTests(TestCase):
     def ask(self, m, amount="50", method="MTN_MOMO", number="0961111111", bank=""):
         return roy.request_payout(m, amount, method, m.legal_name, number, bank)
 
-    def code(self):
-        return pyotp.TOTP(self.b.totp_secret).now()
+    def code(self, u=None):
+        return pyotp.TOTP((u or self.b).totp_secret).now()
 
     def ready(self, *requests):
-        b = po.prepare(self.a, [r.pk for r in requests])
+        b = po.prepare(self.b, self.r.pk, [r.pk for r in requests])
         po.run(b.pk)
         b.refresh_from_db()
         return b
 
     def approved(self, *requests):
         b = self.ready(*requests)
-        po.approve(b.pk, self.b, self.code(), True)
+        po.approve(b.pk, self.b, PW, self.code(), True)
         return b
 
     def members_paid(self):
@@ -88,17 +89,18 @@ class PayoutTests(TestCase):
 
     def test_whole_flow_through_the_api(self):
         r1, r2 = self.ask(self.members[0]), self.ask(self.members[1], "60", "BANK", "1234567890", "ZANACO plc")
-        d = cl(self.a).post(f"{S}/pay-members/", {"requests": [r1.pk, r2.pk]}, format="json").data
+        d = cl(self.b).post(f"{S}/pay-members/", {"release": self.r.pk, "requests": [r1.pk, r2.pk]}, format="json").data
         self.assertEqual((d["status"], d["count"], d["total"]), ("CHECKING", 2, "110.00"))
         po.run(d["id"])
         url = f"{S}/pay-members/{d['id']}/"
         rows = cl(self.b).get(url).data["items"]
         self.assertEqual([(i["state"], i["name_differs"]) for i in rows], [("OK", False), ("OK", True)])
-        self.assertIn("another officer", cl(self.a).post(f"{url}approve/", {"code": "1", "names_ok": True}, format="json").data["detail"])
-        self.assertIn("not right", cl(self.b).post(f"{url}approve/", {"code": "000", "names_ok": True}, format="json").data["detail"])
-        self.assertIn("names that differ", cl(self.b).post(f"{url}approve/", {"code": self.code()}, format="json").data["detail"])
+        self.assertEqual(cl(self.a).post(f"{url}approve/", {"password": PW, "code": self.code(self.a), "names_ok": True}, format="json").status_code, 403)
+        self.assertIn("not right", cl(self.b).post(f"{url}approve/", {"code": self.code(), "names_ok": True}, format="json").data["detail"])
+        self.assertIn("not right", cl(self.b).post(f"{url}approve/", {"password": PW, "code": "000", "names_ok": True}, format="json").data["detail"])
+        self.assertIn("names that differ", cl(self.b).post(f"{url}approve/", {"password": PW, "code": self.code()}, format="json").data["detail"])
         self.assertEqual(self.sent, [])
-        self.assertEqual(cl(self.b).post(f"{url}approve/", {"code": self.code(), "names_ok": True}, format="json").data["status"], "SENDING")
+        self.assertEqual(cl(self.b).post(f"{url}approve/", {"password": PW, "code": self.code(), "names_ok": True}, format="json").data["status"], "SENDING")
         self.assertEqual(roy.balance(self.members[0])["requested"], 50)
         po.run(d["id"])
         self.assertEqual([p for p, _ in self.sent], ["/transfers/mobile-money", "/transfers/bank-account"])
@@ -158,7 +160,7 @@ class PayoutTests(TestCase):
     def test_a_request_can_only_be_in_one_payment_and_not_dealt_with_twice(self):
         r = self.ask(self.members[0])
         b = self.ready(r)
-        for f in (lambda: po.prepare(self.a, [r.pk]), lambda: roy.mark_paid(r, self.a, "x"), lambda: roy.reject_payout(r, self.a, "x"), lambda: roy.cancel_payout(r, r.member)):
+        for f in (lambda: po.prepare(self.b, self.r.pk, [r.pk]), lambda: roy.mark_paid(r, self.a, "x"), lambda: roy.reject_payout(r, self.a, "x"), lambda: roy.cancel_payout(r, r.member)):
             with self.assertRaises(roy.RoyaltyError):
                 f()
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -173,11 +175,11 @@ class PayoutTests(TestCase):
         rows = cl(self.a).get(f"{S}/pay-members/statement/stmt1/").data
         self.assertEqual([(r["amount"], bool(r["why_not"])) for r in rows], [("90.00", False), ("101.00", True)])
         with self.assertRaises(roy.RoyaltyError):
-            po.prepare(self.a, statement="stmt1", member_ids=[m2.pk])
-        b = po.prepare(self.a, statement="stmt1", member_ids=[m1.pk])
+            po.prepare(self.b, self.r.pk, statement="stmt1", member_ids=[m2.pk])
+        b = po.prepare(self.b, self.r.pk, statement="stmt1", member_ids=[m1.pk])
         self.assertEqual(roy.balance(m1)["available"], 0)
         with self.assertRaises(roy.RoyaltyError):
-            po.prepare(self.a, statement="stmt1", member_ids=[m1.pk])
+            po.prepare(self.b, self.r.pk, statement="stmt1", member_ids=[m1.pk])
         po.cancel(b.pk, self.a)
         self.assertEqual(roy.balance(m1)["available"], 90)
 
@@ -185,12 +187,12 @@ class PayoutTests(TestCase):
         b = self.ready(self.ask(self.members[0]))
         for change in ({"PAYOUT_DAILY_LIMIT": Decimal("49")}, {"LENCO_PAYOUTS": False}, {"LENCO_API_URL": "https://sandbox.lenco.co/access/v2"}):
             with self.settings(**change), self.assertRaises(roy.RoyaltyError):
-                po.approve(b.pk, self.b, self.code(), True)
+                po.approve(b.pk, self.b, PW, self.code(), True)
         self.balance = "51.99"  # the payment fits, the charge on it does not
         with self.assertRaisesMessage(roy.RoyaltyError, "does not hold enough"):
-            po.approve(b.pk, self.b, self.code(), True)
+            po.approve(b.pk, self.b, PW, self.code(), True)
         self.balance = "52.00"
-        po.approve(b.pk, self.b, self.code(), True)
+        po.approve(b.pk, self.b, PW, self.code(), True)
 
     def test_problem_lines_must_be_fixed_or_taken_out(self):
         self.names["0961111111"] = "unknown"
@@ -199,33 +201,76 @@ class PayoutTests(TestCase):
         i1, i2 = b.items.all()
         self.assertEqual((i1.state, i2.note), ("PROBLEM", "Choose the bank"))
         with self.assertRaises(roy.RoyaltyError):
-            po.approve(b.pk, self.b, self.code(), True)
-        c = cl(self.a)
+            po.approve(b.pk, self.b, PW, self.code(), True)
+        c = cl(self.b)
         self.assertEqual(c.post(f"{S}/pay-members/{b.pk}/recheck/", {"item": i2.pk, "bank_id": "99"}, format="json").status_code, 409)
         c.post(f"{S}/pay-members/{b.pk}/recheck/", {"item": i2.pk, "bank_id": "2"}, format="json")
         d = c.post(f"{S}/pay-members/{b.pk}/remove/", {"item": i1.pk}, format="json").data
         self.assertEqual([(i["state"], i["amount"]) for i in d["items"]], [("OK", "60.00")])
-        po.approve(b.pk, self.b, self.code(), True)
+        po.approve(b.pk, self.b, PW, self.code(), True)
 
     def test_wrong_codes_lock_and_a_deceased_member_is_not_paid(self):
         r = self.ask(self.members[0])
         b = self.ready(r)
         PayoutRequest.objects.update(status="CANCELLED")  # what recording a death does
         with self.assertRaisesMessage(roy.RoyaltyError, "was cancelled"):
-            po.approve(b.pk, self.b, self.code(), True)
+            po.approve(b.pk, self.b, PW, self.code(), True)
         for _ in range(5):
             with self.assertRaises(roy.RoyaltyError):
-                po.approve(b.pk, self.b, "12", True)
+                po.approve(b.pk, self.b, PW, "12", True)
         with self.assertRaisesMessage(roy.RoyaltyError, "Too many"):
-            po.approve(b.pk, self.b, self.code(), True)
+            po.approve(b.pk, self.b, PW, self.code(), True)
 
-    def test_who_can_see_what(self):
+    def test_who_can_see_and_do_what(self):
+        a, b = cl(self.a), cl(self.b)
         self.assertEqual(cl(officer("MEMBERSHIP_OFFICER")).get(f"{S}/pay-members/").status_code, 403)
-        self.assertEqual(cl(self.a).get(f"{S}/lenco/").status_code, 403)
+        self.assertEqual({k for k, v in b.get(f"{S}/me/").data["areas"].items() if v}, {"pay_members"})
+        for path in ("payments/", "payments/balance/", "payments/out/", "royalties/", "members/", "service-fees/"):
+            self.assertEqual(b.get(f"{S}/{path}").status_code, 403, path)
+        self.assertEqual(b.post(f"{S}/pay-members/releases/", {"amount": "5"}, format="json").status_code, 403)
+        r = self.ask(self.members[0])
+        self.assertEqual(a.post(f"{S}/pay-members/", {"release": self.r.pk, "requests": [r.pk]}, format="json").status_code, 403)
+        run = self.approved(r)
+        po.run(run.pk)
+        self.assertNotIn("fee", str(a.get(f"{S}/pay-members/{run.pk}/").data))
+        out = a.get(f"{S}/payments/out/").data
+        self.assertEqual([(x["amount"], x["status"]) for x in out["results"]], [("50.00", "PAID")])
+        self.assertEqual(a.get(f"{S}/payments/balance/").data, {"available": "5000.00"})
+
+    def test_only_released_money_can_be_paid(self):
+        r1, r2 = self.ask(self.members[0], "60"), self.ask(self.members[1], "60")
+        po.close_release(self.r.pk, self.a)
+        with self.assertRaisesMessage(roy.RoyaltyError, "has not released"):
+            po.prepare(self.b, self.r.pk, [r1.pk])
+        d = {"amount": "100", "password": PW, "code": self.code(self.a)}
+        c = cl(self.a)
+        self.assertEqual(c.post(f"{S}/pay-members/releases/", {**d, "password": "no"}, format="json").status_code, 409)
+        self.assertEqual(c.post(f"{S}/pay-members/releases/", {**d, "amount": "5000.01"}, format="json").status_code, 409)
+        self.r = po.PayoutRelease.objects.get(pk=c.post(f"{S}/pay-members/releases/", d, format="json").data["id"])
+        with self.assertRaisesMessage(roy.RoyaltyError, "only K100.00"):
+            po.prepare(self.b, self.r.pk, [r1.pk, r2.pk])
+        b = self.ready(r1)
+        with self.assertRaisesMessage(roy.RoyaltyError, "only K40.00"):
+            po.prepare(self.b, self.r.pk, [r2.pk])
+        c.post(f"{S}/pay-members/releases/", {"stop": self.r.pk}, format="json")
+        with self.assertRaisesMessage(roy.RoyaltyError, "stopped"):
+            po.approve(b.pk, self.b, PW, self.code(), True)
+        self.assertEqual(c.post(f"{S}/pay-members/{b.pk}/cancel/").data["status"], "CANCELLED")
+        self.assertEqual(po.left(self.r), 100)
+        self.assertEqual(self.sent, [])
+
+    def test_whoever_released_the_money_cannot_pay_it_out(self):
         boss = make_super("boss@example.zm")
-        boss.is_2fa_enabled = True
+        boss.totp_secret, boss.is_2fa_enabled = pyotp.random_base32(), True
         boss.save()
-        d = cl(boss).get(f"{S}/lenco/").data
-        self.assertEqual((d["available"], [r["narration"] for r in d["results"]]), ("5000.00", ["In"]))
-        b = self.approved(self.ask(self.members[0]))
-        self.assertNotIn("fee", str(cl(self.a).get(f"{S}/pay-members/{b.pk}/").data))
+        self.r = po.release(boss, "100", "", PW, self.code(boss))
+        b = self.ready(self.ask(self.members[0]))
+        with self.assertRaisesMessage(roy.RoyaltyError, "a different officer"):
+            po.approve(b.pk, boss, PW, self.code(boss), True)
+        po.approve(b.pk, self.b, PW, self.code(), True)
+
+    def test_paid_first_goes_to_the_top(self):
+        r1, r2 = self.ask(self.members[0]), self.ask(self.members[1])
+        c = cl(self.b)
+        self.assertEqual(c.post(f"{S}/pay-members/requests/{r2.pk}/priority/", {"on": True}, format="json").status_code, 200)
+        self.assertEqual([x["id"] for x in c.get(f"{S}/pay-members/").data["requests"]], [r2.pk, r1.pk])

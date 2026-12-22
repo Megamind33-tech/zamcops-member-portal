@@ -4,7 +4,7 @@
 #   bash deploy/lenco-setup.sh webhook  save the webhook secret key Lenco shows
 #   bash deploy/lenco-setup.sh fees     type the agreed service fee amounts (kept on this server only)
 #   bash deploy/lenco-setup.sh split    move the service fee to its own Lenco account after each payment
-#   bash deploy/lenco-setup.sh payouts  let two officers pay members from the Lenco account ("payouts off" stops it)
+#   bash deploy/lenco-setup.sh payouts  let officers pay members from the Lenco account ("payouts off" stops it)
 #   bash deploy/lenco-setup.sh test     only test accounts can pay, nothing else changes
 #   bash deploy/lenco-setup.sh off      close online payment again
 # - Asks for the Lenco API token here on the server. It is not shown, logged or passed on a command line.
@@ -111,7 +111,7 @@ if [ "${1:-}" = payouts ]; then
   [ "$SURE" = SEND ] || { echo "Nothing was changed."; exit 1; }
   OLD='LENCO_PAYOUTS|SERVICE_FEE_PAYOUT_PERCENT|PAYOUT_DAILY_LIMIT'
   save "LENCO_PAYOUTS=True" "SERVICE_FEE_PAYOUT_PERCENT=$N" "PAYOUT_DAILY_LIMIT=$L"
-  restart; echo "Paying members is on. One officer prepares a payment and a different one approves it."; exit 0
+  restart; echo "Paying members is on. The finance officer releases money and the distributions officer pays it out."; exit 0
 fi
 if [ "${1:-}" = off ]; then
   # The key stays: Lenco may still report on payments already started.

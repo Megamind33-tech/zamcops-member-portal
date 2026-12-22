@@ -58,6 +58,7 @@ class PayoutRequest(models.Model):
     account_number = models.CharField(max_length=40)
     bank_name = models.CharField(max_length=80, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.REQUESTED, db_index=True)
+    priority = models.BooleanField(default=False, help_text="Pay before the others.")
     prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Set when an officer made this from a statement, not the member.")
     reference = models.CharField(max_length=80, blank=True, help_text="The mobile-money or bank reference of the payment the officer made.")
     reject_reason = models.TextField(blank=True)
@@ -78,17 +79,33 @@ class PayoutRequest(models.Model):
         return f"payout {self.pk} {self.amount} {self.status}"
 
 
+class PayoutRelease(models.Model):
+    """Money the finance officer has agreed may be paid to members. The distributions officer pays from it, never beyond it."""
+
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    note = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    closed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="release_amount_positive")]
+
+
 class PayoutBatch(models.Model):
-    """One payment run: many members paid from the Lenco account after a second officer approves."""
+    """One payment run: many members paid from the Lenco account, out of money another officer released."""
 
     class Status(models.TextChoices):
         CHECKING = "CHECKING", "Checking names"
-        READY = "READY", "Waiting for approval"
+        READY = "READY", "Ready to pay"
         SENDING = "SENDING", "Sending"
         DONE = "DONE", "Finished"
         CANCELLED = "CANCELLED", "Cancelled"
 
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.CHECKING, db_index=True)
+    release = models.ForeignKey(PayoutRelease, null=True, on_delete=models.PROTECT, related_name="runs")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")

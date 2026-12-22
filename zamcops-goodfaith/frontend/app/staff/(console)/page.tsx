@@ -14,6 +14,7 @@ const CARDS: [string, string, string, () => ReactNode][] = [
   ["catalogues_waiting", "Catalogues to review", "/staff/catalogues", IconBooks],
   ["imports_ready_to_activate", "Paid imports ready to activate", "/staff/imports", IconUpload],
   ["payments_pending", "Payments pending", "/staff/payments?status=PENDING", IconCoin],
+  ["payouts_waiting", "Members asking to be paid", "/staff/pay-members", IconCoin],
   ["payments_failed", "Payments failed", "/staff/payments?status=FAILED", IconCoin],
 ];
 

@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Alert, Badge, Field, LoadError, Loading } from "@/components/ui";
+import { NO_SIGN, SignFields, signed } from "@/components/SignFields";
+import { Alert, Badge, LoadError, Loading } from "@/components/ui";
 import { post } from "@/lib/api";
 import { dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -12,7 +13,7 @@ type Act = (action: string, body?: object) => Promise<boolean>;
 
 function Line({ i, run, busy, act }: { i: RunItem; run: RunDetail; busy: boolean; act: Act }) {
   const [bank, setBank] = useState("");
-  const open = run.status === "READY" || run.status === "CHECKING";
+  const open = run.can_pay && (run.status === "READY" || run.status === "CHECKING");
   return (
     <div className="row spread lined">
       <div className="min-w-0">
@@ -36,15 +37,15 @@ function Line({ i, run, busy, act }: { i: RunItem; run: RunDetail; busy: boolean
 }
 
 function Approve({ run, busy, act }: { run: RunDetail; busy: boolean; act: Act }) {
-  const [code, setCode] = useState(""); const [names, setNames] = useState(false);
+  const [sign, setSign] = useState(NO_SIGN); const [names, setNames] = useState(false);
   const differ = run.items.filter((i) => i.name_differs).length, stuck = run.items.some((i) => i.state !== "OK");
-  if (stuck) return <Alert>Fix the lines that need attention, or take them out. Then the payment can be approved.</Alert>;
-  if (run.mine) return <Alert>Ready. Ask another finance officer or a super administrator to open this page and approve it.</Alert>;
+  if (run.blocked) return <Alert>{run.blocked}</Alert>;
+  if (stuck) return <Alert>Fix the lines that need attention, or take them out. Then the payment can go out.</Alert>;
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); void act("approve", { code, names_ok: names }).then(() => setCode("")); }}>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); void act("approve", { ...sign, names_ok: names }).then(() => setSign(NO_SIGN)); }}>
       {differ > 0 && <label className="flex items-center gap-3"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /><span>I checked the {differ === 1 ? "name that differs" : `${differ} names that differ`}</span></label>}
-      <Field label="Authenticator code" htmlFor="c" hint="The 6 digits your authenticator app shows now"><input id="c" className="input max-w-75" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-      <div><button className="btn" disabled={busy || !code.trim() || (differ > 0 && !names)}>{busy ? "Approving…" : `Approve and send ${kwacha(run.total)}`}</button></div>
+      <SignFields value={sign} onChange={setSign} />
+      <div><button className="btn" disabled={busy || !signed(sign) || (differ > 0 && !names)}>{busy ? "Sending…" : `Pay members ${kwacha(run.total)}`}</button></div>
     </form>
   );
 }
@@ -67,7 +68,7 @@ export default function Payment() {
     try { setData(await post<RunDetail>(`/staff/pay-members/${id}/${action}/`, body)); return true; } catch (x) { setErr(x instanceof Error ? x.message : "That did not work. Try again."); return false; } finally { setBusy(false); }
   };
   const people = `${run.count} ${run.count === 1 ? "member" : "members"}`;
-  const say = { CHECKING: `to ${people}. Lenco is checking the names.`, READY: `to ${people}. Nothing has been sent yet.`, SENDING: `to ${people}. ${run.paid_count} paid so far.`,
+  const say = { CHECKING: `to ${people}. The names are being checked.`, READY: `to ${people}. Nothing has been sent yet.`, SENDING: `to ${people}. ${run.paid_count} paid so far.`,
     DONE: `paid to ${run.paid_count} ${run.paid_count === 1 ? "member" : "members"}.${run.failed ? ` ${run.failed} not paid and can be paid again.` : ""}`, CANCELLED: "Nothing was sent." }[run.status];
   return (
     <div className="page">
@@ -78,11 +79,11 @@ export default function Payment() {
           <div className="fig num">{kwacha(run.status === "DONE" ? run.paid : run.total)}</div>
           <div className="s">{say}</div>
         </div>
-        <p className="small muted">Prepared by {run.created_by}, {dateTime(run.created_at)}{run.approved_by ? `. Approved by ${run.approved_by}, ${dateTime(run.approved_at)}` : ""}.</p>
+        <p className="small muted">Prepared by {run.created_by}, {dateTime(run.created_at)}{run.approved_by ? `. Paid out by ${run.approved_by}, ${dateTime(run.approved_at)}` : ""}.</p>
         {err && <Alert kind="red">{err}</Alert>}
-        {run.status === "READY" && <Approve run={run} busy={busy} act={act} />}
+        {run.status === "READY" && run.can_pay && <Approve run={run} busy={busy} act={act} />}
         <div className="row">
-          {moving && <button className="btn ghost" disabled={busy} onClick={() => void act("refresh")}>Check now</button>}
+          {moving && run.can_pay && <button className="btn ghost" disabled={busy} onClick={() => void act("refresh")}>Check now</button>}
           {(run.status === "READY" || run.status === "CHECKING") && <button className="btn danger" disabled={busy} onClick={() => { if (window.confirm(`Cancel payment ${run.id}? Nobody in it is paid.`)) void act("cancel"); }}>Cancel payment</button>}
         </div>
       </section>
