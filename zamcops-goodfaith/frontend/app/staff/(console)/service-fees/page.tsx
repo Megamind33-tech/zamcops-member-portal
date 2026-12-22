@@ -7,7 +7,7 @@ import { useApi } from "@/lib/hooks";
 
 type Statement = {
   month: string; closed: boolean; lines: { label: string; count: number; total: string }[];
-  earned: string; reversed: string; due: string; settled: { amount: string; reference: string; at: string } | null;
+  earned: string; reversed: string; moved: string; due: string; split: boolean; settled: { amount: string; reference: string; at: string } | null;
 };
 
 const name = (m: string) => new Date(`${m}-15T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
@@ -34,7 +34,7 @@ export default function ServiceFees() {
         <div className="top">
           <div className="row"><h1>Portal service fees</h1></div>
           <div className="fig num">{kwacha(s.due)}</div>
-          <div className="s">{s.settled ? `${name(s.month)}, paid ${date(s.settled.at)}. Reference ${s.settled.reference}.` : s.closed ? `Due for ${name(s.month)}.` : `${name(s.month)} so far.`}</div>
+          <div className="s">{s.settled ? `${name(s.month)}, paid ${date(s.settled.at)}. Reference ${s.settled.reference}.` : Number(s.moved) > 0 && Number(s.due) === 0 ? `All of ${name(s.month)} has been moved.` : s.closed ? `Due for ${name(s.month)}.` : `${name(s.month)} so far.`}</div>
         </div>
         {err && <Alert kind="red">{err}</Alert>}
         <div className="tools">
@@ -51,14 +51,15 @@ export default function ServiceFees() {
               <div key={l.label} className="row spread lined"><div><b>{l.label}</b><div className="small muted">{l.count} {l.count === 1 ? "payment" : "payments"}</div></div><span className="num">{kwacha(l.total)}</span></div>
             ))}
             {Number(s.reversed) > 0 && <div className="row spread lined"><div><b>Refunded to members</b><div className="small muted">Taken off this month</div></div><span className="num">{kwacha(-Number(s.reversed))}</span></div>}
-            <div className="row spread lined"><b>Total</b><b className="num">{kwacha(s.due)}</b></div>
+            {Number(s.moved) > 0 && <div className="row spread lined"><div><b>Moved by the portal</b><div className="small muted">Already in the service fee account</div></div><span className="num">{kwacha(-Number(s.moved))}</span></div>}
+            <div className="row spread lined"><b>{Number(s.moved) > 0 ? "Left to pay" : "Total"}</b><b className="num">{kwacha(s.due)}</b></div>
           </>
         )}
       </section>
       {s.closed && !s.settled && Number(s.due) > 0 && (
         <section className="panel">
           <h2 className="panel-title">Record payment</h2>
-          <p className="muted">Pay {kwacha(s.due)} from the ZAMCOPS bank account first. The portal does not send money.</p>
+          <p className="muted">Pay {kwacha(s.due)} from the ZAMCOPS bank account first. {s.split ? "The portal did not move this part." : "The portal does not send money."}</p>
           <form onSubmit={settle}>
             <Field label="Bank or mobile money reference" htmlFor="sr"><input id="sr" className="input" required maxLength={120} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
             <button className="btn" disabled={busy || !ref.trim()}>{busy ? "Saving…" : "Record as paid"}</button>

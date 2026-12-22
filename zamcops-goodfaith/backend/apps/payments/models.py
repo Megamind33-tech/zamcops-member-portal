@@ -162,6 +162,13 @@ class TechFeeEntry(models.Model):
     accrued_at = models.DateTimeField(auto_now_add=True)
     reversed_at = models.DateTimeField(null=True, blank=True)
     settled_at = models.DateTimeField(null=True, blank=True)
+    # The automatic move to the service fee account; see payments/shares.py.
+    move_attempt = models.PositiveSmallIntegerField(default=1)
+    move_asked_at = models.DateTimeField(null=True, blank=True)
+    moved_at = models.DateTimeField(null=True, blank=True)
+    move_reference = models.CharField(max_length=60, blank=True)
+    move_cost = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    move_note = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["-accrued_at"]

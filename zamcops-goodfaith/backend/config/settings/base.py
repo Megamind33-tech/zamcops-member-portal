@@ -178,6 +178,10 @@ PAYMENT_WEBHOOK_SECRET = env("PAYMENT_WEBHOOK_SECRET", default="")
 LENCO_API_KEY = env("LENCO_API_KEY", default="")
 LENCO_WEBHOOK_SECRET = env("LENCO_WEBHOOK_SECRET", default="")  # only if the Lenco dashboard shows a separate one
 LENCO_API_URL = env("LENCO_API_URL", default="https://api.lenco.co/access/v2")
+# The split: after each payment the service fee moves from the main account to the service fee account.
+LENCO_MAIN_ACCOUNT = env("LENCO_MAIN_ACCOUNT", default="")
+LENCO_FEE_ACCOUNT = env("LENCO_FEE_ACCOUNT", default="")
+LENCO_SPLIT = env.bool("LENCO_SPLIT", default=False)
 PAYMENTS_LIVE = env.bool("PAYMENTS_LIVE", default=False)
 PAYMENT_TEST_EMAILS = [e.strip().lower() for e in env("PAYMENT_TEST_EMAILS", default="").split(",") if e.strip()]
 PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")

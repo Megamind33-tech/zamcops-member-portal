@@ -162,6 +162,9 @@ def confirm_payment(payment_id: int, verification, actor=None) -> Payment:
         Receipt.issue(p)
         if p.service_fee > 0 and p.provider != "lenco-sandbox":  # pretend money earns nothing
             TechFeeEntry.objects.create(payment=p, member=p.member, amount=p.service_fee)
+            from .shares import schedule
+
+            transaction.on_commit(schedule)
         audit.log(actor, "payment.succeeded", p, f"{p.currency} {p.amount} ref {p.reference}")
         _fulfil(p)
     return p

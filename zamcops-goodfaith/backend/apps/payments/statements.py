@@ -1,6 +1,6 @@
 """The monthly service fee statement: what ZAMCOPS owes the portal's provider.
 
-Money never moves here. A closed month never changes: a payment refunded later is taken off the month of the refund.
+Money never moves here: payments/shares.py moves fees where the split is on, and those count as paid. A closed month never changes: a payment refunded later is taken off the month of the refund.
 """
 from datetime import date, datetime
 from decimal import Decimal
@@ -14,6 +14,7 @@ from apps.zcore import audit
 
 from .models import Payment, ServiceFeeSettlement, TechFeeEntry
 from .services import PaymentError
+from .shares import split_on
 
 LUSAKA = ZoneInfo("Africa/Lusaka")
 ZERO = Decimal("0.00")
@@ -49,13 +50,18 @@ def statement(month: date) -> dict:
     rows = earned.order_by().values("payment__purpose").annotate(n=Count("id"), total=Sum("amount")).order_by("payment__purpose")
     gross = earned.aggregate(t=Sum("amount"))["t"] or ZERO
     back = reversed_.aggregate(t=Sum("amount"))["t"] or ZERO
+    moved = earned.filter(moved_at__isnull=False).aggregate(t=Sum("amount"))["t"] or ZERO
     done = ServiceFeeSettlement.objects.filter(month=month).first()
     return {
         "month": f"{month:%Y-%m}", "closed": month < this_month(),
         "lines": [{"label": labels[r["payment__purpose"]], "count": r["n"], "total": str(r["total"])} for r in rows],
-        "earned": str(gross), "reversed": str(back), "due": str(gross - back),
+        "earned": str(gross), "reversed": str(back), "moved": str(moved), "due": str(gross - back - moved), "split": split_on(),
         "settled": {"amount": str(done.amount), "reference": done.reference, "at": done.created_at} if done else None,
     }
+
+
+def _to_move(month: date) -> bool:
+    return entries(month)[0].filter(moved_at__isnull=True, status=TechFeeEntry.Status.ACCRUED, payment__provider="lenco").exists()
 
 
 def settle(month: date, reference: str, actor, request=None) -> ServiceFeeSettlement:
@@ -65,6 +71,9 @@ def settle(month: date, reference: str, actor, request=None) -> ServiceFeeSettle
         raise PaymentError("Enter the bank or mobile money reference.")
     if month >= this_month():
         raise PaymentError("This month is not finished yet.")
+    # Asked for but not confirmed: it may still arrive, so paying the month by hand could pay it twice.
+    if entries(month)[0].filter(moved_at__isnull=True, move_asked_at__isnull=False).exists() or (split_on() and _to_move(month)):
+        raise PaymentError("Some fees of this month are still being moved by the portal. Try again tomorrow.")
     due = Decimal(statement(month)["due"])
     if due <= 0:
         raise PaymentError("Nothing is due for this month.")

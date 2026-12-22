@@ -360,11 +360,11 @@ def service_fees_csv(request):
     r = HttpResponse(content_type="text/csv")
     r["Content-Disposition"] = f'attachment; filename="service-fees-{month:%Y-%m}.csv"'
     out = csv.writer(r)
-    out.writerow(["date", "payment_reference", "member_number", "payment_for", "years", "member_paid", "service_fee"])
+    out.writerow(["date", "payment_reference", "member_number", "payment_for", "years", "member_paid", "service_fee", "moved_on", "move_reference"])
     for sign, at, qs in zip((1, -1), ("accrued_at", "reversed_at"), statements.entries(month)):
         for e in qs.order_by(at):
             p = e.payment
-            out.writerow([getattr(e, at).astimezone(statements.LUSAKA).date(), p.reference, e.member.member_number or "", p.get_purpose_display() + (" (refunded)" if sign < 0 else ""), p.years, p.amount * sign, e.amount * sign])
+            out.writerow([getattr(e, at).astimezone(statements.LUSAKA).date(), p.reference, e.member.member_number or "", p.get_purpose_display() + (" (refunded)" if sign < 0 else ""), p.years, p.amount * sign, e.amount * sign, e.moved_at.astimezone(statements.LUSAKA).date() if e.moved_at and sign > 0 else "", e.move_reference if sign > 0 else ""])
     audit.log(request.user, "servicefee.export", None, f"{month:%Y-%m}", request)
     return r
 
