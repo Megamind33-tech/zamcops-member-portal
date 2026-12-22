@@ -54,7 +54,7 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 [ "$OK" = 1 ] || { echo "The API did not start. See: $DC logs --tail 60 backend"; exit 1; }
-if $DC exec -T backend python manage.py sendtestemail "$TO"; then
+if $DC exec -T backend python manage.py send_branded_test "$TO"; then
   echo "The mail server accepted the test email. Check that inbox, and its spam folder."
 else
   echo "The test email was refused. The last line above says why: usually a wrong key, or zamcopsportal.org not verified yet."; exit 1
