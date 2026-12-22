@@ -99,6 +99,7 @@ The Good Faith app is installed **beside** the live portal, never over it: its o
 - `deploy/docker-compose.server.yml` — publishes the API and portal on `127.0.0.1:8100` / `127.0.0.1:3110` only, **persists `/app/private_media`** (ID documents, photos, signatures, receipts; the stock compose file only persisted `/app/media`), and keeps the Celery worker small.
 - nginx sends `/api/` to the backend and everything else to the portal on one hostname, so the portal's `NEXT_PUBLIC_API_URL` is the same origin.
 - Daily jobs in `/etc/cron.d/zamcops-goodfaith`: database dump (kept 14 days) and `sweep_registrations`.
+- `deploy/backup.sh` — nightly locked backup of the database and uploaded documents to a Backblaze B2 bucket. `setup` replaces the nightly database dump above; `test` opens the newest backup in a throwaway database (also done every Sunday); `fetch` brings one back. WIPO Connect and `backend/.env` are not included.
 - `frontend/Dockerfile.prod` now creates an empty `public/` so the runtime stage's `COPY` no longer fails.
 - **Not live-ready until:** a real payment provider is connected (the mock gateway must stay off: it marks payments paid without money moving), and the Society's signatures are uploaded.
 
