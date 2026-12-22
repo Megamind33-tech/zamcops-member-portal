@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 const INK = "#1d0f03";
 const GREEN = "#0a5c3d";
 const GOLD = "#ffc94d";
-const BARS = [70, 120, 92, 140];
 
 /** Flat music drawings with a hard dark shadow, each in its own box. The moving part of each carries an `mv` class (see globals.css). */
 export const SHAPES = {
@@ -30,17 +29,7 @@ export const SHAPES = {
       ))}
     </g>
   ) },
-  bars: { w: 142, h: 156, art: (
-    <>
-      {BARS.map((h, i) => (
-        <g key={h} className={`mv mv-bar b${i}`}>
-          <path d={`M${11 + i * 34} ${152 - h}h24v${h}h-24z`} fill={INK} />
-          <path d={`M${3 + i * 34} ${144 - h}h24v${h}h-24z`} fill={GREEN} stroke={INK} strokeWidth="6" />
-        </g>
-      ))}
-    </>
-  ) },
-  drum: { w: 160, h: 186, art: (
+ drum: { w: 160, h: 186, art: (
     <g className="mv mv-beat" strokeLinejoin="round">
       <path d="M16 27 44 113 34 167H126L116 113 144 27z" transform="translate(12 10)" fill={INK} />
       <path d="M4 27 36 113 26 167H118L108 113 140 27z" fill={GREEN} stroke={INK} strokeWidth="7" />
