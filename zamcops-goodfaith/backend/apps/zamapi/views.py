@@ -1327,7 +1327,7 @@ def staff_official_signatures(request):
         out = _io.BytesIO()
         img.save(out, "PNG", optimize=True)
         OfficialSignature.objects.update_or_create(office=office, defaults={"officer_name": name, "officer_title": (request.data.get("officer_title") or "").strip(),
-                                                   "image": "data:image/png;base64," + base64.b64encode(out.getvalue()).decode(), "updated_by": u.email})
+                                                   "image": "data:image/png;base64," + base64.b64encode(out.getvalue()).decode(), "updated_by": u.shown_name})
         audit.log(u, "official_signature.set", None, office, request)
     return Response([{"office": o.office, "office_label": o.get_office_display(), "officer_name": o.officer_name, "officer_title": o.officer_title, "updated_at": o.updated_at, "updated_by": o.updated_by}
                      for o in OfficialSignature.objects.all()])

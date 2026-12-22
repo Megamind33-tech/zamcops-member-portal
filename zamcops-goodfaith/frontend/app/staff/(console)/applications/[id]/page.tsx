@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { KV, ReasonButton } from "@/components/StaffUi";
 import { openFile, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
@@ -31,6 +31,27 @@ function IssueIpi({ id, current, onDone, onError }: { id: number; current: strin
       </div>
       {current && <input className="input" aria-label="Reason for replacing" placeholder="Why is it being replaced?" value={reason} onChange={(e) => setReason(e.target.value)} />}
     </div>
+  );
+}
+
+/** After approval a member cannot edit their name, so ZAMCOPS corrects it here. It needs a reason, and the member is told. */
+function CorrectName({ id, legal, stage, onDone }: { id: number; legal: string; stage: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false); const [f, setF] = useState({ legal_name: legal, stage_name: stage, reason: "" });
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  if (!open) return <div className="row"><button className="btn small ghost" onClick={() => setOpen(true)}>Correct the name</button></div>;
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr("");
+    try { await post(`/staff/members/${id}/name/`, f); setOpen(false); onDone(); }
+    catch (x) { setErr(x instanceof Error ? x.message : "Could not save. Try again."); } finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={save}>
+      {err && <Alert kind="red">{err}</Alert>}
+      <Field label="Legal name" htmlFor="ln" hint="As on their ID. It prints on their card and certificates."><input id="ln" className="input" maxLength={200} value={f.legal_name} onChange={(e) => setF({ ...f, legal_name: e.target.value })} /></Field>
+      <Field label="Stage name" htmlFor="sn" hint="Optional"><input id="sn" className="input" maxLength={200} value={f.stage_name} onChange={(e) => setF({ ...f, stage_name: e.target.value })} /></Field>
+      <Field label="Why is it being corrected?" htmlFor="nr"><input id="nr" className="input" maxLength={200} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+      <div className="row"><button className="btn small" disabled={busy || !f.legal_name.trim() || !f.reason.trim()}>{busy ? "Saving…" : "Save name"}</button><button type="button" className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button></div>
+    </form>
   );
 }
 
@@ -72,6 +93,7 @@ export default function Application() {
           <KV k="Address">{d.physical_address}</KV>{d.stage_name && <KV k="Stage name">{d.stage_name}</KV>}
           {d.author_category && <KV k="Writes">{d.author_category}</KV>}
         </div>
+        <CorrectName key={d.name + d.stage_name} id={Number(id)} legal={d.name} stage={d.stage_name} onDone={() => run(async () => {}, "Name corrected. The member has been told.")} />
       </section>
 
       <section className="panel">

@@ -101,3 +101,41 @@ class UserManagementTests(TestCase):
         off.groups.add(Group.objects.get_or_create(name="SUPER_ADMIN")[0])
         self.assertEqual(cl(off).get(U).status_code, 403)
         self.assertEqual([r["code"] for r in cl(off).get(f"{S}/me/").data["roles"]], ["FINANCE_OFFICER"])
+
+
+class NameTests(TestCase):
+    def test_an_officer_changes_their_own_name(self):
+        o = officer("FINANCE_OFFICER")
+        c = cl(o)
+        self.assertEqual(c.get(f"{S}/me/").data["name"], o.email)
+        for wrong in ("", "x", "me@example.zm", "123", "a" * 81):
+            self.assertEqual(c.patch(f"{S}/me/", {"name": wrong}, format="json").status_code, 400)
+        self.assertEqual(c.patch(f"{S}/me/", {"name": "  Jane   Test Banda "}, format="json").data["name"], "Jane Test Banda")
+        self.assertEqual(AuditLog.objects.get(action="user.set_name").actor_label, f"Jane Test Banda ({o.email})")
+        self.assertEqual(cl(make_member().user).patch(f"{S}/me/", {"name": "Not Staff"}, format="json").status_code, 403)
+
+    def test_super_admin_names_officers_but_not_members(self):
+        boss, o, m = admin(), officer("FINANCE_OFFICER"), make_member()
+        c = cl(boss)
+        for u in (o, boss):
+            self.assertEqual(c.post(f"{U}{u.id}/set_name/", {"name": "New Name"}, format="json").data["user"]["name"], "New Name")
+        self.assertEqual(c.post(f"{U}{m.user_id}/set_name/", {"name": "New Name"}, format="json").status_code, 409)
+        self.assertEqual(cl(o).post(f"{U}{boss.id}/set_name/", {"name": "Other"}, format="json").status_code, 403)
+
+    def test_membership_officer_corrects_a_members_name(self):
+        from apps.repertoire.services import party_for_member
+        from apps.zcore.models import Notification
+
+        m = make_member(legal_name="Grase Test")
+        party_for_member(m)
+        url, body = f"{S}/members/{m.id}/name/", {"legal_name": "Grace Test", "stage_name": "Gee", "reason": "Spelling on the NRC"}
+        self.assertEqual(cl(officer("FINANCE_OFFICER")).post(url, body, format="json").status_code, 403)
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        self.assertEqual(c.post(url, {**body, "reason": ""}, format="json").status_code, 400)
+        self.assertEqual(c.post(url, {**body, "legal_name": " "}, format="json").status_code, 400)
+        self.assertEqual(c.post(url, body, format="json").status_code, 200)
+        self.assertEqual(c.post(url, body, format="json").status_code, 409)
+        m.refresh_from_db()
+        self.assertEqual((m.legal_name, m.stage_name, party_for_member(m).name), ("Grace Test", "Gee", "Grace Test"))
+        self.assertTrue(Notification.objects.filter(user=m.user, title="Your name was corrected").exists())
+        self.assertTrue(AuditLog.objects.filter(action="member.set_name").exists())

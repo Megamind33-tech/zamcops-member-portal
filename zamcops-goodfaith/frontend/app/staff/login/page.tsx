@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthFrame } from "@/components/AuthFrame";
@@ -45,7 +46,10 @@ export default function StaffLogin() {
           </>) : (
             <Field label="Authenticator code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></Field>
           )}
-          <button className="btn wide" disabled={busy}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
+          <div className="auth-row">
+            <button className="btn" disabled={busy}>{busy ? "Checking…" : pending ? "Verify" : "Continue"}</button>
+            {!pending && <Link href="/staff/forgot">Forgot password?</Link>}
+          </div>
         </form>
     </AuthFrame>
   );

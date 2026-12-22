@@ -87,6 +87,17 @@ function AddStaff({ roles, pages, onAdded, onClose }: { roles: Role[]; pages: St
   );
 }
 
+/** Fixes an officer's name; without one, everybody sees their email address instead. */
+function NameForm({ user, onSave }: { user: Row; onSave: (name: string) => void }) {
+  const [name, setName] = useState(user.name.includes("@") ? "" : user.name);
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); onSave(name); }}>
+      <label className="field"><span>Full name</span><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      {name.trim() !== user.name && name.trim().length > 1 && <button className="btn">Save name</button>}
+    </form>
+  );
+}
+
 function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; roles: Role[]; pages: StaffPage[]; meId: string; onClose: () => void; onChanged: () => void }) {
   const { data: d, error, loading, reload, setData } = useApi<Detail>(`/staff/users/${id}/`);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
@@ -120,6 +131,8 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
             <KV k="Last sign-in">{when(d.last_login)}</KV>
             {d.member && <KV k="Member">{d.member.number ?? "No number yet"} · {d.member.category} · {d.member.status}</KV>}
           </div>
+
+          {d.kind === "staff" && <NameForm key={d.name} user={d} onSave={(name) => void act("set_name", { name })} />}
 
           {d.kind === "staff" && !self && (
             <>

@@ -45,7 +45,7 @@ export default function Account() {
           <div><span>ID document</span><b>{idDoc ? "Uploaded" : "Not uploaded"}</b></div>
         </div>
         {!locked && <p><Link className="btn small ghost" href="/membership">Add or update in My Membership</Link></p>}
-        {locked && <p className="muted">To change your NRC or ID document, contact ZAMCOPS.</p>}
+        {locked && <p className="muted">To correct your name, NRC or ID document, contact ZAMCOPS.</p>}
       </section>
 
       <section className="panel">

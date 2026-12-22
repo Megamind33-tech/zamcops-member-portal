@@ -35,7 +35,7 @@ const NAV = [
   { href: "/staff/users", label: "Users", icon: IconUser, area: "users", group: "Administration" },
   { href: "/staff/audit", label: "Audit log", icon: IconClock, area: "audit", group: "Administration" },
   { href: "/staff/signatures", label: "Signatures", icon: IconPen, area: "signatures", group: "Administration" },
-  { href: "/staff/security", label: "Security", icon: IconLock, area: null, group: "Administration" },
+  { href: "/staff/security", label: "My account", icon: IconLock, area: null, group: "Administration" },
 ] as const;
 /** The phone tab bar takes the first four of these that the officer may open. */
 const TABS = ["/staff", "/staff/members", "/staff/applications", "/staff/works", "/staff/payments", "/staff/royalties", "/staff/pay-members", "/staff/rights-owners", "/staff/musical-works"];

@@ -41,7 +41,7 @@ ADDRESSES = [(re.compile(p), pages) for p, pages in [
     (r"(me|overview)/", None),
     (r"applications/\d+/$", ("applications", "members")),  # a member's record opens from both lists
     (r"(applications|documents)/", ("applications",)),
-    (r"members/\d+/ipi/", ("applications", "members")),
+    (r"members/\d+/(ipi|name)/", ("applications", "members")),
     (r"members/", ("members",)),
     (r"files/member-", ("applications", "members")),
     (r"(files|works|claims|parties)/", ("works",)),

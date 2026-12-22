@@ -34,11 +34,12 @@ def send(purpose: str, user, subject: str, heading: str, before: str, warning: s
     if not hit(f"code:{purpose}:{user.pk}", PER_HOUR, 3600):
         raise CodeError("Several codes were sent already. Use the newest one, or try again in an hour.")
     otp = f"{secrets.randbelow(10**6):06d}"
-    send_notice(user.email, subject, heading, before, f"It works for {MINUTES} minutes. {warning}", code=otp)
+    to = user.email or user.username
+    send_notice(to, subject, heading, before, f"It works for {MINUTES} minutes. {warning}", code=otp)
     key = f"code:{purpose}:{user.pk}"
     cache.set(f"{key}:tries", 0, MINUTES * 60)
     cache.set(key, make_password(otp), MINUTES * 60)
-    return mask(user.email)
+    return mask(to)
 
 
 def check(purpose: str, user, otp: str) -> None:

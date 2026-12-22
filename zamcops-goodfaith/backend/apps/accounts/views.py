@@ -1,5 +1,6 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import (
     api_view,
@@ -101,8 +102,13 @@ def verify_code(request):
 
 
 def _resettable(email):
-    """Members who have opened their account. An officer's password is reset by a super administrator."""
-    u = User.objects.filter(email__iexact=str(email or "").strip(), role=Role.MEMBER, is_staff=False, is_active=True).exclude(email="").first()
+    """Members who have opened their account, and officers whose authenticator app is still asked for afterwards.
+    An officer without one gets a new password from a super administrator: email alone never opens the staff console."""
+    email = str(email or "").strip()
+    if "@" not in email:
+        return None
+    u = (User.objects.filter(Q(email__iexact=email) | Q(email="", username__iexact=email), is_active=True)
+         .filter(Q(role=Role.MEMBER, is_staff=False) | Q(is_staff=True, is_2fa_enabled=True)).first())
     return u if u and u.has_usable_password() else None
 
 
