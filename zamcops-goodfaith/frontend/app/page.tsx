@@ -44,7 +44,22 @@ export default function Landing() {
                 <Link href="/login" className="btn ghost">Sign in</Link>
               </div>
             </div>
-            <div className="disc"><Image src="/photos/singer-mic.jpg" alt="Singer performing into a microphone" fill sizes="(max-width: 860px) 112vw, 56vw" preload /></div>
+            <div className="disc turning">
+              <Image src="/photos/singer-mic.jpg" alt="Singer performing into a microphone" fill sizes="(max-width: 860px) 112vw, 56vw" preload />
+              <i className="disc-shine" aria-hidden />
+              <label className="disc-label">
+                <input type="checkbox" aria-label="Pause the record" />
+                <svg viewBox="0 0 200 200" aria-hidden focusable="false">
+                  <g className="disc-print">
+                    <path id="ring" d="M100 100m-71 0a71 71 0 1 1 142 0a71 71 0 1 1-142 0" fill="none" />
+                    <text><textPath href="#ring" textLength="436">ZAMCOPS LUSAKA ZAMBIA </textPath></text>
+                  </g>
+                  <circle cx="100" cy="100" r="34" />
+                  <path className="is-on" d="M89 86v28M111 86v28" />
+                  <path className="is-off" d="M91 83v34l27-17z" />
+                </svg>
+              </label>
+            </div>
             <MusicArt shape="phone" className="hero-phone" />
           </div>
         </section>

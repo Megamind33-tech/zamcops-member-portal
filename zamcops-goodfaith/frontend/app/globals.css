@@ -406,6 +406,11 @@ summary { font-weight: 600; padding: 4px 0; }
 .mv { transform-box: fill-box; transform-origin: center; animation: 3s ease-in-out infinite alternate; } .mv-spin { animation: spin 7s linear infinite; } .mv-sway { transform-origin: 50% 100%; animation-name: sway; animation-duration: 1.4s; } .mv-beat { transform-origin: 50% 100%; animation-name: beat; animation-duration: .6s; } .mv-tilt { animation-name: tilt; animation-duration: 2.2s; } .mv-level { animation-name: level; animation-duration: .7s; } .mv-pop { animation-name: pop; animation-duration: 1.8s; }
 .mv.b1 { animation-duration: .95s; } .mv.b2 { animation-duration: .8s; } .mv.b3 { animation-duration: 1.1s; } .mv-pop.b1 { animation-duration: 2.3s; } .mv-pop.b2 { animation-duration: 1.5s; } .mv-pop.b3 { animation-duration: 2.7s; }
 .land-txt .lead { text-wrap: balance; } .land-hero h1 span, .foot-call .land-h span { display: block; }
+/* The hero record: the photo stays upright while the shine and the printed label turn. The label is the pause button. */
+.turning::after { display: none; } .disc-shine { position: absolute; inset: 0; z-index: 1; border-radius: 50%; background: conic-gradient(from 10deg, transparent 0 5%, rgba(255, 255, 255, .3) 10%, transparent 16% 50%, transparent 55%, rgba(255, 255, 255, .3) 60%, transparent 66%); animation: spin 6s linear infinite; }
+.disc-label { position: absolute; z-index: 2; inset: 0; width: 22%; height: 22%; margin: auto; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 clamp(4px, .7vw, 10px) #17110c; cursor: pointer; } .disc-label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .disc-label svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.disc-label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; } .disc-label text { fill: #1d0f03; font-size: 28px; font-weight: 800; font-stretch: 115%; } .disc-label circle { fill: #1d0f03; } .disc-label .is-on { stroke: #fff; stroke-width: 9; stroke-linecap: round; } .disc-label .is-off { display: none; fill: #fff; }
+.disc-print { transform-origin: 100px 100px; animation: spin 6s linear infinite; } .turning:has(:checked) :is(.disc-shine, .disc-print) { animation-play-state: paused; } .turning :checked + svg .is-on { display: none; } .turning :checked + svg .is-off { display: block; }
 .record-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(48px, 9vw, 144px); align-items: center; padding-block: clamp(72px, 10vw, 152px); }
 .lp { position: relative; padding-right: 24%; } .lp-sleeve { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 3px; background: #1d0f03; } .lp-sleeve img { object-fit: cover; }
 .lp-sleeve::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255, 255, 255, .28) 0 1px, rgba(0, 0, 0, .22) 1px 5px, transparent 9px); }
@@ -438,6 +443,6 @@ summary { font-weight: 600; padding: 4px 0; }
 @media (max-width: 700px) {
   .chips, .filters { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 2px 16px; scroll-padding: 16px; scrollbar-width: none; } .chips > *, .filters > * { flex: none; } .chips::-webkit-scrollbar, .filters::-webkit-scrollbar, .desk-tabs::-webkit-scrollbar { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .mv { animation: none; } .so, .sheet, .sheet-back, .so-back { animation: none; } .topbar b, .btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mv, .disc-shine, .disc-print { animation: none; } .disc-label { pointer-events: none; } .disc-label input, .disc-label .is-on { display: none; } .so, .sheet, .sheet-back, .so-back { animation: none; } .topbar b, .btn { transition: none; } }
 @media print { .side, .tabbar, .topbar, .btn { display: none !important; } }
 }
