@@ -16,6 +16,7 @@ git -C "$BASE/src" fetch origin main
 git -C "$BASE/src" merge --ff-only origin/main
 echo "==> Rebuilding"
 $DC build backend
+$DC build celery  # the worker has its own image; without this it keeps running old code
 $DC build frontend
 $DC up -d
 echo "==> Waiting for the API"

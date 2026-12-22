@@ -68,6 +68,7 @@ chmod 600 .env backend/.env
 
 step "Building the images (the first build takes several minutes)"
 $DC build backend
+$DC build celery  # the worker has its own image; without this it keeps running old code
 $DC build frontend
 
 step "Starting the stack"
