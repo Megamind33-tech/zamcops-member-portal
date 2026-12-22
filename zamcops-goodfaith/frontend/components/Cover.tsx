@@ -1,12 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { API_URL } from "@/lib/api";
-
-function hash(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
+import { SleeveArt, sleeveIndex } from "./SleeveArt";
 
 const cache = new Map<string, string>();
 
@@ -41,23 +36,16 @@ export function BackCover({ workId, has }: { workId: number; has: boolean }) {
   return src ? <img className="size-full object-cover" src={src} alt="Back cover" /> : null;
 }
 
-/** Square cover: the member's artwork when there is one, otherwise a record in one of the brand colours with the title's first letter (never a fake picture). */
+/** Square cover: the member's artwork when there is one, otherwise a printed sleeve carrying the song's own title (never a fake picture). */
 export function Cover({ workId, title, has }: { workId: number; title: string; has: boolean }) {
   const src = useArtwork(has ? `/api/zam/works/${workId}/artwork/` : null);
   return (
-    <div className={`cover c${hash(title) % 6}`} role="img" aria-label={`Cover for ${title}`}>
+    <div className={`cover c${sleeveIndex(title)}`} role="img" aria-label={`Cover for ${title}`}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" loading="lazy" />
       ) : (
-        <>
-          <svg viewBox="0 0 100 100" aria-hidden className="cover-disc">
-            <circle cx="50" cy="50" r="42" fill="#0e0c0a" />
-            {[38, 34, 30, 26].map((r) => <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#fff" strokeOpacity=".16" strokeWidth=".6" />)}
-            <circle cx="50" cy="50" r="21" fill="var(--label)" />
-          </svg>
-          <span className="cover-initial">{title.trim().charAt(0).toUpperCase() || "♪"}</span>
-        </>
+        <SleeveArt title={title} />
       )}
     </div>
   );

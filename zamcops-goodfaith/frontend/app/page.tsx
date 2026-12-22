@@ -6,44 +6,61 @@ import { IconNext } from "@/components/icons";
 import { LandFooter } from "@/components/LandFooter";
 import { MusicArt } from "@/components/MusicArt";
 import { PublicFrame } from "@/components/PublicFrame";
+import { SleeveArt, sleeveIndex } from "@/components/SleeveArt";
 
 export const metadata: Metadata = {
   title: "ZAMCOPS Member Portal | Register works and follow your royalties",
   description: "The member portal of the Zambian Music Copyright Protection Society (ZAMCOPS), for composers, authors and music publishers. Register works, follow royalty statements, and manage a late relative's estate.",
 };
 
-/** Drawn examples of real screens. Every name in them is made up and the caption says so. */
+/** Examples of what a member sees. The songs, writers and amounts are made up and the captions say so. */
 function WorkExample() {
   return (
     <figure className="demo o">
-      <MusicArt shape="record" className="art-tr" />
-      <MusicArt shape="notes" className="art-bl" />
-      <div className="card">
-        <div className="top work">
-          <div className="cover c0" aria-hidden>
-            <svg viewBox="0 0 100 100" className="cover-disc"><circle cx="50" cy="50" r="42" fill="#0e0c0a" />{[38, 34, 30, 26].map((r) => <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#fff" strokeOpacity=".16" strokeWidth=".6" />)}<circle cx="50" cy="50" r="21" fill="var(--label)" /></svg>
-          </div>
-          <div><b className="demo-title">Your song title</b><p className="muted small">Waiting for a co-writer to confirm</p></div>
+      <div className="lp">
+        <div className="lp-disc mv mv-spin" aria-hidden><span>Ng&apos;oma</span></div>
+        <div className="lp-sleeve">
+          <Image src="/photos/congas-sleeve.jpg" alt="Record sleeve showing hands playing red conga drums" fill sizes="(max-width: 860px) 60vw, 360px" />
+          <b aria-hidden>Ng&apos;oma</b>
         </div>
-        <div className="rec-row"><span><b>You</b><small className="muted">Composer and author, 60%</small></span><span className="badge green">Confirmed</span></div>
-        <div className="rec-row"><span><b>Your co-writer</b><small className="muted">Author, 40%</small></span><span className="badge gold">Asked to confirm</span></div>
       </div>
-      <figcaption>An example of how a work looks in your account</figcaption>
+      <div className="lp-notes">
+        <p className="lp-title">Writers and shares</p>
+        <div className="split" aria-hidden><i /><i /></div>
+        <ul className="split-key">
+          <li><b className="num">60%</b><span>Chanda M.<small>Composer and author. Confirmed</small></span></li>
+          <li><b className="num">40%</b><span>Mutale K.<small>Author. Asked to confirm</small></span></li>
+        </ul>
+      </div>
+      <MusicArt shape="notes" className="art-bl" />
+      <figcaption>An example. The song and writers are made up.</figcaption>
     </figure>
   );
 }
+
+const SLIP = [["Ng'oma", "K 412.50"], ["Mvula", "K 268.00"], ["Ulendo", "K 96.75"]];
 
 function PayoutExample() {
   return (
     <figure className="demo g">
       <MusicArt shape="pick" className="art-tr" />
       <MusicArt shape="bars" className="art-bl" />
-      <div className="card">
-        <b className="demo-title">Where should we send it?</b>
-        <div className="rec-row"><span><b>Mobile money</b><small className="muted">MTN, Airtel or Zamtel</small></span><span className="badge green">Chosen</span></div>
-        <div className="rec-row"><span><b>Bank account</b><small className="muted">With your bank and account number</small></span></div>
+      <div className="slip-wrap">
+        <div className="slip">
+          <p className="slip-head">Royalty statement</p>
+          <ul>
+            {SLIP.map(([title, amount], i) => (
+              <li key={title}>
+                <span className={`cover c${sleeveIndex(title)}`} aria-hidden>{i === 0 ? <Image src="/photos/congas-sleeve.jpg" alt="" width={112} height={112} /> : <SleeveArt title={title} />}</span>
+                <b>{title}</b><span className="num">{amount}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="slip-total"><span>Available</span><b className="num">K 777.25</b></p>
+          <p className="slip-to">Pay to mobile money, number ending 214</p>
+        </div>
       </div>
-      <figcaption>An example of asking for a payout</figcaption>
+      <figcaption>An example. The songs and amounts are made up.</figcaption>
     </figure>
   );
 }

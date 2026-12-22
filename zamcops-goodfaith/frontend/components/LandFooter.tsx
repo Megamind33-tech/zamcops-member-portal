@@ -64,7 +64,7 @@ export function LandFooter() {
               </address>
             </section>
           </div>
-          <small>Photo: Hassan Kibwana / Unsplash</small>
+          <small>Photos: Hassan Kibwana and Ayoola Salako / Unsplash</small>
           <label className="still"><input type="checkbox" id="still" /> Stop the moving drawings</label>
         </div>
       </div>
