@@ -137,6 +137,14 @@ class Mailings(TestCase):
         ml.run(m.pk)
         self.assertEqual((len(mail.outbox), self.tally(m)), (2, ["FAILED", "SENT"]))
 
+    @override_settings(EMAIL_PER_SECOND=5)
+    def test_speed_limit(self):
+        m = self.draft()
+        with mock.patch.object(ml.time, "sleep") as nap:
+            self.send(m, 2)
+        self.assertEqual(nap.call_count, 2)
+        self.assertTrue(all(0 < c.args[0] <= 0.2 for c in nap.call_args_list))
+
     def test_stop(self):
         m = self.draft()
         self.c.post(f"{S}{m.pk}/send/", {"count": 2}, format="json")  # queued, not yet run

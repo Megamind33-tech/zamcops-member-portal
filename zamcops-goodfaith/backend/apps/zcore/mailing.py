@@ -1,5 +1,6 @@
 """Bulk email to members: who gets it, what it looks like, and sending it within the provider's daily limit."""
 import smtplib
+import time
 from datetime import timedelta
 
 from django.conf import settings
@@ -215,6 +216,7 @@ def run(mailing_id: int) -> str:
             for r in rows:
                 if not MailingRecipient.objects.filter(pk=r.pk, status=R.WAITING).update(status=R.TAKEN, taken_at=timezone.now()):
                     continue
+                began = time.monotonic()
                 mine = MailingRecipient.objects.filter(pk=r.pk)
                 try:
                     build(m, r.user_id, r.email, r.name, conn).send()
@@ -228,6 +230,7 @@ def run(mailing_id: int) -> str:
                 except Exception:
                     mine.update(status=R.WAITING, taken_at=None)
                     raise
+                time.sleep(max(1 / max(settings.EMAIL_PER_SECOND, 1) - (time.monotonic() - began), 0))
         except (smtplib.SMTPException, OSError) as e:
             Mailing.objects.filter(pk=mailing_id, status=M.SENDING).update(status=M.PAUSED, problem=f"The email provider stopped accepting mail: {_why(e)}"[:300])
             return "paused"
