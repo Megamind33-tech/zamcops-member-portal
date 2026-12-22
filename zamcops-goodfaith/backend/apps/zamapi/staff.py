@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from apps.memberships import services as ms
 from apps.memberships.models import Member, MemberDocument
 from apps.payments import services as pay
+from apps.payments import statements
 from apps.payments.models import Payment
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
@@ -301,8 +302,7 @@ def iswc_action(request, pk, action):
 def _pay_row(p: Payment):
     return {"reference": p.reference, "member": p.member.display_name, "member_number": p.member.member_number, "purpose": p.get_purpose_display(), "amount": str(p.amount),
             "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at, "verified_at": p.verified_at,
-            "receipt": p.receipt.number if hasattr(p, "receipt") else None, "refundable": str(p.refundable), "failure_reason": p.failure_reason,
-            "tech_fee": str(p.tech_fee.amount) if hasattr(p, "tech_fee") and p.tech_fee.status == "ACCRUED" else None}
+            "receipt": p.receipt.number if hasattr(p, "receipt") else None, "refundable": str(p.refundable), "failure_reason": p.failure_reason}
 
 
 @staff_only(FINANCE)
@@ -333,6 +333,40 @@ def payment_action(request, reference, action):
     except pay.PaymentError as e:
         return bad(str(e), 409)
     return Response(_pay_row(p))
+
+
+@staff_only()  # super admin only: private to ZAMCOPS management
+def service_fees(request):
+    """The month's service fee statement. POST records that ZAMCOPS has paid it."""
+    try:
+        month = statements.parse_month(request.data.get("month") if request.method == "POST" else request.query_params.get("month"))
+        if request.method == "POST":
+            statements.settle(month, request.data.get("reference"), request.user, request)
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+    return Response(statements.statement(month))
+
+
+@staff_only()
+def service_fees_csv(request):
+    import csv
+
+    from django.http import HttpResponse
+
+    try:
+        month = statements.parse_month(request.query_params.get("month"))
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+    r = HttpResponse(content_type="text/csv")
+    r["Content-Disposition"] = f'attachment; filename="service-fees-{month:%Y-%m}.csv"'
+    out = csv.writer(r)
+    out.writerow(["date", "payment_reference", "member_number", "payment_for", "years", "member_paid", "service_fee"])
+    for sign, at, qs in zip((1, -1), ("accrued_at", "reversed_at"), statements.entries(month)):
+        for e in qs.order_by(at):
+            p = e.payment
+            out.writerow([getattr(e, at).astimezone(statements.LUSAKA).date(), p.reference, e.member.member_number or "", p.get_purpose_display() + (" (refunded)" if sign < 0 else ""), p.years, p.amount * sign, e.amount * sign])
+    audit.log(request.user, "servicefee.export", None, f"{month:%Y-%m}", request)
+    return r
 
 
 # ------------------------------------------------------------------ audit (super admin only)

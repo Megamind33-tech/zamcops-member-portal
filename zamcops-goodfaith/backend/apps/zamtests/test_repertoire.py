@@ -324,13 +324,13 @@ class CatalogueTests(WorkBase):
     def make(self):
         return CatalogueSubmission.objects.create(publisher=self.publisher, name="2026 catalogue")
 
-    def test_import_10_songs_costs_k250_and_15_costs_k500(self):
+    def test_import_10_songs_costs_one_block_and_15_costs_two(self):
         c = self.make()
         res = cat.import_works(c, "list.csv", csv_with(10))
         self.assertEqual((res.created, res.errors), (10, []))
-        self.assertEqual(c.fee_total, Decimal("250.00"))
+        self.assertEqual(c.fee_total, Decimal("254.00"))
         cat.import_works(c, "more.csv", csv_with(5))
-        self.assertEqual((c.song_count, c.fee_total), (15, Decimal("500.00")))
+        self.assertEqual((c.song_count, c.fee_total), (15, Decimal("508.00")))
 
     def test_import_reports_bad_rows_and_still_imports_good_ones(self):
         c = self.make()
@@ -381,7 +381,7 @@ class CatalogueTests(WorkBase):
         c = self.make()
         cat.import_works(c, "list.csv", csv_with(12))
         p = cat.start_payment_for(c)
-        self.assertEqual(p.amount, Decimal("500.00"))
+        self.assertEqual(p.amount, Decimal("508.00"))
         self.assertEqual(c.works.filter(status="SUBMITTED").count(), 0)  # nothing submitted before payment
         settle(p)
         c.refresh_from_db()
@@ -393,13 +393,13 @@ class CatalogueTests(WorkBase):
         w1.refresh_from_db(), w2.refresh_from_db()
         self.assertEqual((w1.status, w2.status), ("REJECTED", "SUBMITTED"))
 
-    def test_catalogue_payment_is_independent_and_charges_no_tech_fee(self):
+    def test_catalogue_payment_is_independent_and_earns_one_block_fee(self):
         from apps.payments.models import TechFeeEntry
 
         c = self.make()
         cat.import_works(c, "list.csv", csv_with(3))
         settle(cat.start_payment_for(c))
-        self.assertFalse(TechFeeEntry.objects.filter(payment__purpose="CATALOGUE").exists())
+        self.assertEqual(TechFeeEntry.objects.get(payment__purpose="CATALOGUE").amount, Decimal("4.00"))
         self.assertEqual(Payment.objects.filter(purpose="CATALOGUE").count(), 1)
         self.assertEqual(Payment.objects.filter(purpose="MEMBERSHIP_FIRST", member=self.publisher).count(), 1)  # membership: separate
 
@@ -411,10 +411,10 @@ class CatalogueTests(WorkBase):
         with self.assertRaises(svc.RepertoireError):
             cat.start_payment_for(c)
         cat.import_works(c, "b.csv", csv_with(1))  # 11th song -> second block
-        self.assertEqual(c.fee_outstanding, Decimal("250.00"))
+        self.assertEqual(c.fee_outstanding, Decimal("254.00"))
         p = cat.start_payment_for(c)
-        self.assertEqual(p.amount, Decimal("250.00"))
-        settle(p)
+        self.assertEqual(p.amount, Decimal("254.00"))
+        self.assertEqual(settle(p).tech_fee.amount, Decimal("4.00"))  # the new block only
         self.assertEqual(c.fee_outstanding, 0)
 
     def test_empty_catalogue_cannot_be_paid(self):

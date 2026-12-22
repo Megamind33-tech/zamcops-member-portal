@@ -81,3 +81,14 @@ def activate(m: Member):
 
 class Base(TestCase):
     pass
+
+
+def submit_and_pay(client, url):
+    """Submit a song or album; when a fee is due, pay it and return the item as it then stands."""
+    r = client.post(f"{url}/submit/")
+    if "payment" not in r.data:
+        return r
+    ref = r.data["payment"]["reference"]
+    client.post(f"/api/zam/payments/{ref}/pay/")
+    settle(Payment.objects.get(reference=ref))
+    return client.get(f"{url}/")

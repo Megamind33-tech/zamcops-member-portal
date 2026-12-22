@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.test import TestCase
 
 from apps.memberships.models import Tariff, TariffNotConfigured
-from apps.memberships.tariffs import catalogue_fee, membership_fee
+from apps.memberships.tariffs import catalogue_fee, catalogue_service_fee, clean_years, membership_fee, membership_price, membership_service_fee
 from apps.repertoire.iswc import billing_enabled
 
 
@@ -14,7 +14,7 @@ class TariffTests(TestCase):
             self.assertEqual(membership_fee(cat, renewal=True).amount, Decimal(renew), cat)
 
     def test_catalogue_fee_blocks_of_ten(self):
-        cases = {0: 0, 1: 250, 10: 250, 11: 500, 15: 500, 20: 500, 21: 750, 31: 1000, 100: 2500}
+        cases = {0: "0", 1: "254", 10: "254", 11: "508", 15: "508", 20: "508", 21: "762", 31: "1016", 100: "2540"}
         for songs, fee in cases.items():
             self.assertEqual(catalogue_fee(songs), Decimal(fee), f"{songs} songs")
 
@@ -22,7 +22,24 @@ class TariffTests(TestCase):
         t = Tariff.objects.get(kind="CATALOGUE_BLOCK")
         t.amount = Decimal("300")
         t.save()
-        self.assertEqual(catalogue_fee(15), Decimal("600"))
+        self.assertEqual(catalogue_fee(15), Decimal("608"))
+
+    def test_service_fee_is_k8_75_a_block_even_for_one_song(self):
+        for songs, fee in {0: "0", 1: "4", 10: "4", 11: "8", 30: "12"}.items():
+            self.assertEqual(catalogue_service_fee(songs), Decimal(fee), songs)
+
+    def test_publisher_pays_by_the_year(self):
+        for years, first, renew, fee in [(1, 1050, 1040, 40), (3, 3130, 3120, 120)]:
+            self.assertEqual(membership_price("PUBLISHER", years=years), Decimal(first))
+            self.assertEqual(membership_price("PUBLISHER", renewal=True, years=years), Decimal(renew))
+            self.assertEqual(membership_service_fee("PUBLISHER", True, years), Decimal(fee))
+        self.assertEqual((membership_service_fee("COMPOSER"), membership_service_fee("AUTHOR", renewal=True)), (Decimal("3"), Decimal("0")))
+
+    def test_years_are_checked(self):
+        self.assertEqual((clean_years("PUBLISHER", "3"), clean_years("PUBLISHER", None), clean_years("COMPOSER", 1)), (3, 1, 1))
+        for cat, y in [("PUBLISHER", 6), ("PUBLISHER", -1), ("PUBLISHER", "x"), ("COMPOSER", 2)]:
+            with self.assertRaises(ValueError):
+                clean_years(cat, y)
 
     def test_iswc_billing_is_off_by_default(self):
         self.assertFalse(billing_enabled())

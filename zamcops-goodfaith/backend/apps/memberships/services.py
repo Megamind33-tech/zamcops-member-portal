@@ -66,7 +66,7 @@ def record_consent(member: Member):
 
 
 @transaction.atomic
-def submit_application(member: Member):
+def submit_application(member: Member, years: int = 1):
     """Draft → awaiting payment. Returns the payment to take."""
     from apps.payments.models import Payment
     from apps.payments.services import start_payment
@@ -91,7 +91,7 @@ def submit_application(member: Member):
         with transaction.atomic():  # if payment cannot start, the application stays a draft rather than half-submitted
             member.status = Member.Status.PENDING_PAYMENT
             member.save()
-            payment, _ = start_payment(member, Payment.Purpose.MEMBERSHIP_FIRST)
+            payment, _ = start_payment(member, Payment.Purpose.MEMBERSHIP_FIRST, years=_years(member, years))
     except PaymentError as e:
         member.refresh_from_db()
         raise MembershipError(str(e)) from e
@@ -157,7 +157,7 @@ def _extend(member: Member, payment=None):
     grace = settings.MEMBERSHIP_GRACE_DAYS
     old = member.expires_on
     start = old if old and (today - old).days <= grace else today
-    end = add_months(start, settings.MEMBERSHIP_TERM_MONTHS)
+    end = add_months(start, settings.MEMBERSHIP_TERM_MONTHS * (payment.years if payment else 1))
     MembershipPeriod.objects.create(member=member, starts_on=start, ends_on=end, payment=payment, is_renewal=True)
     member.expires_on = end
     if member.status in {Member.Status.LAPSED, Member.Status.ACTIVE}:
@@ -177,10 +177,10 @@ def approve(member: Member, officer, request=None):
     member.member_number = f"ZAMC-{CATEGORY_PREFIX[member.category]}-{Sequence.next('member_' + member.category):05d}"
     member.status = Member.Status.ACTIVE
     member.registered_on = today
-    member.expires_on = add_months(today, settings.MEMBERSHIP_TERM_MONTHS)
+    first = member.payments.filter(purpose="MEMBERSHIP_FIRST", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).first()
+    member.expires_on = add_months(today, settings.MEMBERSHIP_TERM_MONTHS * (first.years if first else 1))
     member.reviewed_by, member.reviewed_at, member.rejection_reason = officer, timezone.now(), ""
     member.save()
-    first = member.payments.filter(purpose="MEMBERSHIP_FIRST", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).first()
     MembershipPeriod.objects.create(member=member, starts_on=today, ends_on=member.expires_on, payment=first)
     audit.log(officer, "member.approve", member, member.member_number, request)
     Notification.objects.create(user=member.user, title="Welcome to ZAMCOPS", body=f"Your membership number is {member.member_number}.")
@@ -200,13 +200,22 @@ def reject(member: Member, officer, reason: str, request=None):
     Notification.objects.create(user=member.user, title="Application not approved", body=reason)
 
 
-def start_renewal(member: Member):
+def _years(member: Member, years) -> int:
+    from .tariffs import clean_years
+
+    try:
+        return clean_years(member.category, years)
+    except ValueError as e:
+        raise MembershipError(str(e)) from e
+
+
+def start_renewal(member: Member, years: int = 1):
     from apps.payments.models import Payment
     from apps.payments.services import start_payment
 
     if member.status not in {Member.Status.ACTIVE, Member.Status.LAPSED}:
         raise MembershipError("Only active or lapsed members can renew.")
-    return start_payment(member, Payment.Purpose.MEMBERSHIP_RENEWAL)[0]
+    return start_payment(member, Payment.Purpose.MEMBERSHIP_RENEWAL, years=_years(member, years))[0]
 
 
 def current_status(member: Member) -> str:

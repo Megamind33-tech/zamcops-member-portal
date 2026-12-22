@@ -8,7 +8,7 @@ import { date, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
 
-type Row = { reference: string; member: string; member_number: string | null; purpose: string; amount: string; status: string; status_label: string; created_at: string; receipt: string | null; refundable: string; failure_reason: string; tech_fee: string | null };
+type Row = { reference: string; member: string; member_number: string | null; purpose: string; amount: string; status: string; status_label: string; created_at: string; receipt: string | null; refundable: string; failure_reason: string };
 
 function Refund({ r, done }: { r: Row; done: () => void }) {
   const [open, setOpen] = useState(false); const [amt, setAmt] = useState(r.refundable); const [why, setWhy] = useState(""); const [err, setErr] = useState("");

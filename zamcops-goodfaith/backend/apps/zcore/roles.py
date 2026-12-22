@@ -60,7 +60,6 @@ ROLE_PERMISSIONS = {
         "payments.transaction": ["view", "change"],
         "payments.refund": ["view", "add"],
         "payments.receipt": ["view"],
-        "payments.techfeeentry": ["view"],
         "memberships.tariff": ["view"],
     },
 }

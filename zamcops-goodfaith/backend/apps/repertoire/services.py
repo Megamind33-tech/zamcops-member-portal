@@ -1,6 +1,7 @@
 """Works, contributions and the rights-ownership engine."""
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -277,8 +278,7 @@ def reject_work(work: Work, officer, reason: str, request=None):
     Notification.objects.create(user=work.submitted_by.user, title="Work needs changes", body=f"{work.title}: {reason}")
 
 
-def submit_work(work: Work):
-    """A member sends a single work for review. (Catalogue works are submitted by paying for the catalogue.)"""
+def check_can_submit(work: Work):
     if work.status not in {Work.Status.DRAFT, Work.Status.REJECTED}:
         raise RepertoireError("Already submitted.")
     if work.catalogue_id and work.catalogue.status != "SUBMITTED":
@@ -288,8 +288,92 @@ def submit_work(work: Work):
     r = reconcile(work)
     if r["status"] != "complete":
         raise RepertoireError("Shares must add up to exactly 100% before this can be submitted. " + "; ".join(r["issues"]) + ".")
+
+
+def submit_work(work: Work):
+    """A member sends a single work for review. (Catalogue works are submitted by paying for the catalogue.)"""
+    check_can_submit(work)
     work.status, work.submitted_at = Work.Status.SUBMITTED, timezone.now()
     work.save(update_fields=["status", "submitted_at"])
+
+
+def check_song_files(work: Work):
+    if work.work_type in ("SONG", "INSTRUMENTAL"):
+        if not work.has_receipt:
+            raise RepertoireError("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.")
+        if not (work.has_front and work.has_back):
+            raise RepertoireError("Add the front and back cover you will use to market this work. Generic or placeholder covers are not accepted.")
+
+
+def album_missing(album) -> list[str]:
+    missing = []
+    if not album.artwork_thumb:
+        missing.append("front cover")
+    if not album.artwork_back:
+        missing.append("back cover")
+    if not album.receipt:
+        missing.append("studio receipt")
+    tracks = list(album.tracks.order_by("id"))
+    if not tracks:
+        missing.append("at least one track")
+    for t in tracks:
+        if not t.contributions.exists():
+            missing.append(f"writers for “{t.title}”")
+        elif reconcile(t)["status"] != "complete":
+            missing.append(f"shares totalling 100% for “{t.title}”")
+    return missing
+
+
+@transaction.atomic
+def submit_album(album):
+    if album.submitted_at:
+        raise RepertoireError("Already submitted.")
+    missing = album_missing(album)
+    if missing:
+        raise RepertoireError("Before submitting, add: " + ", ".join(missing) + ".")
+    album.submitted_at = timezone.now()
+    album.save(update_fields=["submitted_at"])
+    for t in album.tracks.all():
+        submit_work(t)
+        notify_collaborators(t)
+
+
+def registration_fee(item):
+    """What is still owed before this song or album can be submitted: one fee per song registered alone, one per
+    album (at most 10 songs). Songs in a catalogue or album are covered by its fee, and a corrected song is never
+    charged again. Nothing is owed until members can actually pay online."""
+    from apps.payments.services import payments_open
+
+    covered = item.submitted_at or getattr(item, "catalogue_id", None) or getattr(item, "album_id", None)
+    if covered or item.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists() or not payments_open():
+        return Decimal("0.00")
+    return settings.SERVICE_FEE_SONG_BLOCK
+
+
+def start_registration_payment(member: Member, item):
+    from apps.payments.models import Payment
+    from apps.payments.services import start_payment
+
+    if isinstance(item, Work):
+        return start_payment(member, Payment.Purpose.SONG, work=item)[0]
+    return start_payment(member, Payment.Purpose.ALBUM, album=item)[0]
+
+
+def on_registration_paid(payment):
+    """The money is in, so nothing here may undo the payment. If the song was changed while the payment was open and
+    is no longer complete, it stays a draft and the member submits it again without paying."""
+    try:
+        with transaction.atomic():
+            if payment.album_id:
+                submit_album(payment.album)
+            else:
+                check_song_files(payment.work)
+                submit_work(payment.work)
+                notify_collaborators(payment.work)
+    except RepertoireError as e:
+        url = f"/albums/{payment.album_id}" if payment.album_id else f"/works/{payment.work_id}"
+        Notification.objects.create(user=payment.member.user, title="Paid, but not submitted yet",
+                                    body=f"We received your payment for {payment.about}. {e} Then submit again. You will not pay twice.", url=url)
 
 
 def on_catalogue_paid(payment):

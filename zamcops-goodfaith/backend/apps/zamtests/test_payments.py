@@ -109,15 +109,23 @@ class PaymentTests(TestCase):
         with self.settings(PAYMENT_WEBHOOK_SECRET=""):
             self.assertIsNone(pay.handle_webhook(b"{}", {"X-Signature": MockProvider.sign(b"{}")}))
 
-    def test_tech_fee_only_for_composer_and_author_membership(self):
-        settle(self.new())
-        self.assertEqual(TechFeeEntry.objects.get().amount, Decimal("10.00"))
-        a = make_member("AUTHOR", status=Member.Status.PENDING_PAYMENT)
-        settle(self.new(a))
+    def test_service_fee_by_kind_of_payment(self):
+        def fee(p):
+            return settle(p).tech_fee.amount
+
+        self.assertEqual(fee(self.new()), Decimal("3.00"))
+        self.assertEqual(fee(self.new(make_member("AUTHOR", status=Member.Status.PENDING_PAYMENT))), Decimal("3.00"))
+        self.assertEqual(fee(self.new(make_member("COMPOSER", status=Member.Status.PENDING_PAYMENT, existing_member=True), "ACTIVATION")), Decimal("3.00"))
         pub = make_member("PUBLISHER", status=Member.Status.PENDING_PAYMENT)
-        settle(self.new(pub))
-        self.assertEqual(TechFeeEntry.objects.count(), 2)  # composer + author, not the publisher
-        self.assertFalse(TechFeeEntry.objects.filter(member=pub).exists())
+        self.assertEqual(fee(pay.start_payment(pub, "MEMBERSHIP_FIRST", years=3)[0]), Decimal("120.00"))
+
+    def test_composer_renewal_has_no_service_fee(self):
+        settle(self.new(purpose="MEMBERSHIP_RENEWAL"))
+        self.assertFalse(TechFeeEntry.objects.exists())
+
+    def test_failed_payment_earns_nothing(self):
+        settle(self.new(), ok=False)
+        self.assertFalse(TechFeeEntry.objects.exists())
 
     def test_tech_fee_is_not_charged_to_the_member(self):
         p = settle(self.new())
@@ -133,17 +141,17 @@ class PaymentTests(TestCase):
             self.assertEqual((p.status, p.refunded_total), ("SUCCEEDED", Decimal("0")))
 
     def test_refund_rules_and_tech_fee_reversal(self):
-        p = settle(self.new(purpose="MEMBERSHIP_RENEWAL"))  # renewals can still be refunded; registration fees cannot
+        p = settle(self.new(make_member("PUBLISHER"), "MEMBERSHIP_RENEWAL"))  # renewals can still be refunded; registration fees cannot
         with self.assertRaises(pay.PaymentError):
-            pay.record_refund(p, Decimal("51"), "too much", None)
+            pay.record_refund(p, Decimal("1051"), "too much", None)
         with self.assertRaises(pay.PaymentError):
             pay.record_refund(p, Decimal("10"), "  ", None)
         pay.record_refund(p, Decimal("20"), "partial", None)
         p.refresh_from_db()
         self.assertEqual(p.status, "PARTIALLY_REFUNDED")
-        self.assertEqual(p.refundable, Decimal("30.00"))
+        self.assertEqual(p.refundable, Decimal("1020.00"))
         self.assertEqual(TechFeeEntry.objects.get().status, "ACCRUED")
-        pay.record_refund(p, Decimal("30"), "rest", None)
+        pay.record_refund(p, Decimal("1020"), "rest", None)
         p.refresh_from_db()
         self.assertEqual(p.status, "REFUNDED")
         self.assertEqual(TechFeeEntry.objects.get().status, "REVERSED")
@@ -160,7 +168,7 @@ class PaymentTests(TestCase):
         self.assertEqual(r["gross"], Decimal("50.00"))
         self.assertEqual(r["refunded"], Decimal("25.00"))
         self.assertEqual(r["net"], Decimal("25.00"))
-        self.assertEqual(r["tech_fee_count"], 1)
+        self.assertEqual(r["tech_fee_count"], 0)
         self.assertEqual(r["unreconciled"], 2)
         n = pay.mark_reconciled(Transaction.objects.all(), None, "STMT-1")
         self.assertEqual(n, 2)
