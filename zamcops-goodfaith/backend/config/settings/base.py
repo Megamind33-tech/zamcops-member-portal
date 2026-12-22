@@ -176,6 +176,7 @@ PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="apps.payments.providers.mock
 PAYMENT_WEBHOOK_SECRET = env("PAYMENT_WEBHOOK_SECRET", default="")
 # Lenco: written by deploy/lenco-setup.sh. While PAYMENTS_LIVE is off, only the accounts in PAYMENT_TEST_EMAILS can pay.
 LENCO_API_KEY = env("LENCO_API_KEY", default="")
+LENCO_WEBHOOK_SECRET = env("LENCO_WEBHOOK_SECRET", default="")  # only if the Lenco dashboard shows a separate one
 LENCO_API_URL = env("LENCO_API_URL", default="https://api.lenco.co/access/v2")
 PAYMENTS_LIVE = env.bool("PAYMENTS_LIVE", default=False)
 PAYMENT_TEST_EMAILS = [e.strip().lower() for e in env("PAYMENT_TEST_EMAILS", default="").split(",") if e.strip()]
