@@ -1,5 +1,5 @@
 """Royalty ledger. ZAMCOPS finance officers post what was collected for a member each quarter; members see the balance and ask to be paid.
-The system records and tracks. It never moves money: an officer pays by mobile money or bank and then marks the request paid."""
+An officer pays by mobile money or bank and marks the request paid, or pays many at once from the Lenco account: see payouts.py."""
 from decimal import Decimal
 
 from django.conf import settings
@@ -39,6 +39,7 @@ class RoyaltyEntry(models.Model):
 class PayoutRequest(models.Model):
     class Status(models.TextChoices):
         REQUESTED = "REQUESTED", "Requested"
+        SENDING = "SENDING", "Being sent"
         PAID = "PAID", "Paid"
         REJECTED = "REJECTED", "Declined"
         CANCELLED = "CANCELLED", "Cancelled"
@@ -57,6 +58,7 @@ class PayoutRequest(models.Model):
     account_number = models.CharField(max_length=40)
     bank_name = models.CharField(max_length=80, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.REQUESTED, db_index=True)
+    prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Set when an officer made this from a statement, not the member.")
     reference = models.CharField(max_length=80, blank=True, help_text="The mobile-money or bank reference of the payment the officer made.")
     reject_reason = models.TextField(blank=True)
     requested_at = models.DateTimeField(auto_now_add=True)
@@ -74,3 +76,65 @@ class PayoutRequest(models.Model):
 
     def __str__(self):
         return f"payout {self.pk} {self.amount} {self.status}"
+
+
+class PayoutBatch(models.Model):
+    """One payment run: many members paid from the Lenco account after a second officer approves."""
+
+    class Status(models.TextChoices):
+        CHECKING = "CHECKING", "Checking names"
+        READY = "READY", "Waiting for approval"
+        SENDING = "SENDING", "Sending"
+        DONE = "DONE", "Finished"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.CHECKING, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+")
+    approved_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    # The portal service fee on what was paid, moved like any other: see payments/shares.py. Super administrators only.
+    fee_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    service_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    move_attempt = models.PositiveSmallIntegerField(default=1)
+    move_asked_at = models.DateTimeField(null=True)
+    moved_at = models.DateTimeField(null=True)
+    move_reference = models.CharField(max_length=60, blank=True)
+    move_cost = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    move_note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name_plural = "payout batches"
+
+
+class PayoutItem(models.Model):
+    """One member in one run: one Lenco transfer, under its own reference."""
+
+    class State(models.TextChoices):
+        NEW = "NEW", "Checking"
+        PROBLEM = "PROBLEM", "Needs attention"
+        OK = "OK", "Ready"
+        SENDING = "SENDING", "Sending"
+        PAID = "PAID", "Paid"
+        FAILED = "FAILED", "Not paid"
+        REMOVED = "REMOVED", "Taken out"
+
+    LIVE = ["NEW", "PROBLEM", "OK", "SENDING"]
+
+    batch = models.ForeignKey(PayoutBatch, on_delete=models.PROTECT, related_name="items")
+    payout = models.ForeignKey(PayoutRequest, on_delete=models.PROTECT, related_name="items")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.NEW)
+    reference = models.CharField(max_length=60, unique=True)
+    bank_id = models.CharField(max_length=40, blank=True)
+    checked_name = models.CharField(max_length=160, blank=True, help_text="The account holder's name, from Lenco.")
+    name_differs = models.BooleanField(default=False)
+    note = models.CharField(max_length=200, blank=True)
+    asked_at = models.DateTimeField(null=True)
+    cost = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["payout"], condition=Q(state__in=["NEW", "PROBLEM", "OK", "SENDING"]), name="payout_in_one_run")]

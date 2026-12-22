@@ -27,6 +27,8 @@ const NAV = [
   { href: "/staff/payments", label: "Payments", icon: IconCoin, area: "payments", group: "Money" },
   { href: "/staff/service-fees", label: "Service fees", icon: IconFile, area: "audit", group: "Money" },
   { href: "/staff/royalties", label: "Royalties", icon: IconBars, area: "royalties", group: "Money" },
+  { href: "/staff/pay-members", label: "Pay members", icon: IconSwap, area: "royalties", group: "Money" },
+  { href: "/staff/lenco", label: "Lenco account", icon: IconCard, area: "audit", group: "Money" },
   { href: "/staff/wipo", label: "Link and claims", icon: IconGlobe, area: "wipo", group: "WIPO Connect" },
   { href: "/staff/rights-owners", label: "Rights owners", icon: IconUser, area: "wipo", group: "WIPO Connect" },
   { href: "/staff/musical-works", label: "Musical works", icon: IconMic, area: "wipo", group: "WIPO Connect" },

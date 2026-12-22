@@ -16,7 +16,7 @@ from apps.memberships.models import Member
 from apps.repertoire import services as svc
 from apps.repertoire.models import RosterArtist
 from apps.royalties import services as roy
-from apps.royalties.models import PayoutRequest, RoyaltyEntry
+from apps.royalties.models import PayoutItem, PayoutRequest, RoyaltyEntry
 from apps.zcore import audit
 
 from . import pdfs
@@ -88,7 +88,8 @@ def _payout_dict(r: PayoutRequest, staff: bool = False) -> dict:
          "account_name": r.account_name, "account_hint": r.account_hint, "bank_name": r.bank_name, "requested_at": r.requested_at, "processed_at": r.processed_at,
          "reference": r.reference, "reject_reason": r.reject_reason}
     if staff:
-        d.update({"member_id": r.member_id, "member_name": r.member.display_name, "member_number": r.member.member_number, "account_number": r.account_number})
+        d.update({"member_id": r.member_id, "member_name": r.member.display_name, "member_number": r.member.member_number, "account_number": r.account_number,
+                  "run": next((i.batch_id for i in r.items.all() if i.state in PayoutItem.LIVE), None)})
     return d
 
 
@@ -148,12 +149,12 @@ def my_payout_cancel(request, pk):
 def staff_royalties(request):
     posted = RoyaltyEntry.objects.aggregate(t=Sum("amount"))["t"] or 0
     by = dict(PayoutRequest.objects.values_list("status").annotate(t=Sum("amount")))
-    open_qs = PayoutRequest.objects.filter(status="REQUESTED").select_related("member").order_by("requested_at")
+    open_qs = PayoutRequest.objects.filter(status="REQUESTED").select_related("member").prefetch_related("items").order_by("requested_at")
     return Response({
         "totals": {"posted": D(posted), "paid": D(by.get("PAID") or 0), "awaiting": D(by.get("REQUESTED") or 0), "awaiting_count": open_qs.count(),
                    "still_owed": D(posted - (by.get("PAID") or 0))},
         "open": [_payout_dict(r, True) for r in open_qs[:100]],
-        "recent_payouts": [_payout_dict(r, True) for r in PayoutRequest.objects.exclude(status="REQUESTED").exclude(status="CANCELLED").select_related("member")[:15]],
+        "recent_payouts": [_payout_dict(r, True) for r in PayoutRequest.objects.filter(status__in=["PAID", "REJECTED"]).select_related("member").prefetch_related("items")[:15]],
         "recent_entries": [{**_entry_dict(e), "member_name": e.member.display_name, "member_number": e.member.member_number} for e in RoyaltyEntry.objects.select_related("member")[:20]],
     })
 

@@ -4,6 +4,7 @@
 #   bash deploy/lenco-setup.sh webhook  save the webhook secret key Lenco shows
 #   bash deploy/lenco-setup.sh fees     type the agreed service fee amounts (kept on this server only)
 #   bash deploy/lenco-setup.sh split    move the service fee to its own Lenco account after each payment
+#   bash deploy/lenco-setup.sh payouts  let two officers pay members from the Lenco account ("payouts off" stops it)
 #   bash deploy/lenco-setup.sh test     only test accounts can pay, nothing else changes
 #   bash deploy/lenco-setup.sh off      close online payment again
 # - Asks for the Lenco API token here on the server. It is not shown, logged or passed on a command line.
@@ -94,6 +95,23 @@ if [ "${1:-}" = split ]; then
   CRON="23 3 * * * cd $(pwd) && $DC exec -T backend python manage.py move_service_fees >/dev/null 2>&1"
   { crontab -l 2>/dev/null | grep -v move_service_fees || true; echo "$CRON"; } | crontab -
   echo "The split is on. Fees move about a minute after each payment, and a nightly run at 03:23 catches any left over."; exit 0
+fi
+if [ "${1:-}" = payouts ]; then
+  if [ "${2:-}" = off ]; then
+    OLD=LENCO_PAYOUTS; save "LENCO_PAYOUTS=False"; restart
+    echo "New payments to members are stopped. Any already approved are still followed to the end."; exit 0
+  fi
+  case "$(value LENCO_API_URL)" in *sandbox*|"") echo "Connect the live Lenco system first: bash deploy/lenco-setup.sh"; exit 1;; esac
+  [ "$(value LENCO_SPLIT)" = True ] || { echo "Turn on the split first: bash deploy/lenco-setup.sh split"; exit 1; }
+  read -rp "Service fee on what members are paid, in percent (kept on this server only): " N
+  [[ "$N" =~ ^[0-9](\.[0-9]{1,2})?$ ]] || { echo "Type a percentage from 0 to 9.99. Nothing was changed."; exit 1; }
+  read -rp "Most that may be paid to members in one day: K" L
+  [[ "$L" =~ ^[0-9]{1,7}$ ]] && [ "$L" -gt 0 ] || { echo "Type a whole amount without commas, such as 5000. Nothing was changed."; exit 1; }
+  read -rp "Officers will be able to send REAL money, up to K$L a day. Type SEND to go on: " SURE
+  [ "$SURE" = SEND ] || { echo "Nothing was changed."; exit 1; }
+  OLD='LENCO_PAYOUTS|SERVICE_FEE_PAYOUT_PERCENT|PAYOUT_DAILY_LIMIT'
+  save "LENCO_PAYOUTS=True" "SERVICE_FEE_PAYOUT_PERCENT=$N" "PAYOUT_DAILY_LIMIT=$L"
+  restart; echo "Paying members is on. One officer prepares a payment and a different one approves it."; exit 0
 fi
 if [ "${1:-}" = off ]; then
   # The key stays: Lenco may still report on payments already started.
