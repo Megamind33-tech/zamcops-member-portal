@@ -305,7 +305,7 @@ def _fonts():
     from reportlab.pdfbase.ttfonts import TTFont
 
     for name, file in [("Barlow", "Barlow-Regular.ttf"), ("Barlow-SemiBold", "Barlow-SemiBold.ttf"), ("Barlow-Bold", "Barlow-Bold.ttf"),
-                       ("BarlowCond", "BarlowCondensed-SemiBold.ttf"), ("Caslon", "LibreCaslonText-Regular.ttf"), ("Caslon-Italic", "LibreCaslonText-Italic.ttf"),
+                       ("BarlowCond", "BarlowCondensed-SemiBold.ttf"), ("Black", "ArchivoBlack-Regular.ttf"), ("Script", "GreatVibes-Regular.ttf"), ("Caslon", "LibreCaslonText-Regular.ttf"), ("Caslon-Italic", "LibreCaslonText-Italic.ttf"),
                        ("Caslon-Bold", "LibreCaslonText-Bold.ttf"), ("CaslonDisplay", "LibreCaslonDisplay-Regular.ttf"), ("PlexMono", "IBMPlexMono-Regular.ttf"), ("PlexMono-SemiBold", "IBMPlexMono-SemiBold.ttf")]:
         pdfmetrics.registerFont(TTFont(name, str(FONTS / file)))
     _fonts_ready = True
