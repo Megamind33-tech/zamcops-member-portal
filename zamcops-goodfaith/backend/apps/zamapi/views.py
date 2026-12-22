@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from apps.accounts.authentication import issue_token, set_session_cookie
+from apps.accounts.email_codes import trust_device
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -118,7 +119,7 @@ def register(request):
         return bad("Those details match an existing member. Sign in, or contact ZAMCOPS.", 409)
     audit.log(user, "member.register", m, d["category"], request)
     token = issue_token(user)
-    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201), token, user)
+    return trust_device(set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}, status=201), token, user), user)
 
 
 # ------------------------------------------------------------------ me
@@ -175,32 +176,46 @@ def my_representatives(request):
 @permission_classes([AllowAny])
 @throttle_classes([])
 def claim_account(request):
-    """A member ZAMCOPS added from a CSV import takes over their account: same email AND phone as on the list, then they choose a password."""
+    """A member ZAMCOPS added from a CSV import takes over their account: same email AND phone as on the list, then a code sent to
+    that email and a password. An email and a phone number are easy to find out, so they are never enough alone."""
     from django.contrib.auth.password_validation import validate_password
 
+    from apps.accounts import email_codes
     from apps.memberships.normalize import normalize_phone
-    from apps.zcore.ratelimit import hit
+    from apps.zcore.ratelimit import client_ip, hit
 
     email = (request.data.get("email") or "").strip().lower()
     phone = normalize_phone(request.data.get("phone") or "")
-    pw = request.data.get("password") or ""
-    if not hit(f"claim:{request.META.get('REMOTE_ADDR', '')}", 10, 3600):
+    if not hit(f"claim:{client_ip(request)}", 60, 3600):
         return bad("Too many attempts. Try again later.", 429)
-    if not request.data.get("consent"):
-        return bad("You need to agree to the privacy notice to continue.")
     m = Member.objects.select_related("user").filter(email__iexact=email, legacy_import=True, phone_normalized=phone).first()
     if not m or m.user.has_usable_password():
         return bad("We could not match those details to an account ZAMCOPS prepared for you. Check the email and phone number, or register as a new member.", 404)
+    if not request.data.get("otp"):
+        try:
+            to = email_codes.send("claim", m.user, "Your ZAMCOPS portal code", "Open your member account", "Enter this code in the portal to open your account.",
+                                  "If you did not ask for it, ignore this email: nobody can open your account without this code.")
+        except email_codes.CodeError as e:
+            return bad(str(e), 429)
+        except OSError:
+            return bad("We could not send the email just now. Try again later, or contact ZAMCOPS.", 503)
+        return Response({"status": "code_sent", "to": to})
+    if not request.data.get("consent"):
+        return bad("You need to agree to the privacy notice to continue.")
+    pw = request.data.get("password") or ""
     try:
         validate_password(pw, m.user)
+        email_codes.check("claim", m.user, request.data.get("otp"))
     except DjangoValidationError as e:
         return bad(" ".join(e.messages))
+    except email_codes.CodeError as e:
+        return bad(str(e), 409)
     m.user.set_password(pw)
     m.user.save(update_fields=["password"])
     ms.record_consent(m)
     audit.log(m.user, "member.claim_account", m, "", request)
     token = issue_token(m.user)
-    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
+    return email_codes.trust_device(set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user), m.user)
 
 
 @api_view(["POST"])

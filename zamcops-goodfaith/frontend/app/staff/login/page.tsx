@@ -20,8 +20,9 @@ export default function StaffLogin() {
     setBusy(true); setError("");
     try {
       if (!pending) {
-        const r = await post<{ token?: string; pending_token?: string; requires_2fa?: boolean }>("/api/auth/login/", { username: email.trim().toLowerCase(), password });
+        const r = await post<{ token?: string; pending_token?: string; requires_2fa?: boolean; requires_code?: boolean }>("/api/auth/login/", { username: email.trim().toLowerCase(), password });
         if (r.requires_2fa && r.pending_token) { setPending(r.pending_token); return; }
+        if (r.requires_code) { setError("This is a member account. Sign in on the member sign-in page."); return; }
         if (r.token) router.replace("/staff");
       } else {
         await post<{ token: string }>("/api/auth/2fa/verify/", { pending_token: pending, code });

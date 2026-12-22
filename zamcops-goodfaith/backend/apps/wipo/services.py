@@ -1,5 +1,6 @@
 """What officers and members do with the WIPO Connect copy: confirm who is who, mark statement lines received, claim unpaid ones, and decide claims."""
 from django.db import transaction
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.memberships.models import Member
@@ -378,6 +379,30 @@ def confirm_link_code(member, otp: str, request=None) -> dict:
     return {"status": "linked"}
 
 
+# ------------------------------------------------------------------ what is wrong with a work
+def work_problems(works) -> dict[int, list[str]]:
+    """Works with something to put right, in plain words. A missing ISWC is not one: ZAMCOPS asks for those in turn."""
+    from .models import WipoShare
+
+    out: dict[int, list[str]] = {}
+    for pk, title, status in works.values_list("id", "title", "status"):
+        if not title.strip():
+            out.setdefault(pk, []).append("No title is recorded.")
+        if status and status.upper() != "VALID":
+            out.setdefault(pk, []).append(f"Its status in the ZAMCOPS records is “{status.replace('_', ' ').capitalize()}”, not Valid.")
+    totals: dict[int, list] = {}
+    ids = works.values("id")
+    for pk, right, total in WipoShare.objects.filter(work__in=ids).order_by().values_list("work_id", "right_type").annotate(t=Sum("share")):
+        totals.setdefault(pk, []).append((right, total))
+    for pk, rows in totals.items():
+        known = [(r, t) for r, t in rows if t is not None]
+        if not known:
+            out.setdefault(pk, []).append("Nobody’s share is recorded.")
+        for t in sorted({f"{t:.2f}".rstrip("0").rstrip(".") for _, t in known if abs(t - 100) > 1}):
+            out.setdefault(pk, []).append(f"The shares add up to {t}%. They should add up to 100%.")
+    return out
+
+
 # ------------------------------------------------------------------ IPI on the member
 def copy_ipi(member, party_id: int) -> None:
     """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""
@@ -397,11 +422,21 @@ OTP_TRIES = 5
 
 
 def _emails(party) -> list[str]:
+    """Usable addresses only: one contact can hold two, or something that is not an address at all."""
+    import re
+
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
     out = []
     for c in party.contacts or []:
-        v = (c.get("value") or "").strip().lower()
-        if "@" in v and "." in v.split("@")[-1] and v not in out:
-            out.append(v)
+        for v in re.findall(r"[^\s,;/<>()]+@[^\s,;/<>()]+", (c.get("value") or "").lower()):
+            try:
+                validate_email(v)
+            except ValidationError:
+                continue
+            if v not in out:
+                out.append(v)
     return out
 
 
@@ -428,7 +463,7 @@ def start_open_account(code: str, ip: str = "") -> dict:
 
     from .models import WipoName
 
-    if not hit(f"wipo-open-ip:{ip}", 10, 3600):
+    if not hit(f"wipo-open-ip:{ip}", 60, 3600):
         raise WipoError("Too many tries. Try again in an hour.")
     party = find_party_by_code(code)
     if not party:
@@ -496,6 +531,12 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
             from apps.repertoire import services as rsvc
 
             rsvc.party_for_member(m)
+        if m.user.email.lower() != email and not User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exclude(pk=m.user_id).exists():
+            # They proved this address, so it is the one they sign in with and get codes at.
+            m.user.username = m.user.email = email
+            m.user.save(update_fields=["username", "email"])
+            Member.objects.filter(pk=m.pk).update(email=email)
+            m.email = email
         try:
             validate_password(password, m.user)
         except ValidationError as e:

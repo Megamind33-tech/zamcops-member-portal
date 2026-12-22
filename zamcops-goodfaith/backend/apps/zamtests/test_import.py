@@ -1,3 +1,7 @@
+import re
+
+from django.core import mail
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -21,6 +25,7 @@ ROW = "mwila@example.com,Mwila Tembo,0971234567,COMPOSER,123456/10/1,Kwacha Danc
 
 class ImportTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.mo = cl(officer("MEMBERSHIP_OFFICER"))
 
     def up(self, c, *rows):
@@ -62,7 +67,13 @@ class ImportTests(TestCase):
 
     def claim(self, **kw):
         body = {"email": "mwila@example.com", "phone": "097 123 4567", "password": "a-long-passw0rd!", "consent": True, **kw}
-        return APIClient().post("/api/zam/claim-account/", body, format="json")
+        c = APIClient()
+        r = c.post("/api/zam/claim-account/", {"email": body["email"], "phone": body["phone"]}, format="json")
+        if r.status_code != 200:
+            return r
+        otp = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
+        self.assertEqual(c.post("/api/zam/claim-account/", {**body, "otp": "000000" if otp != "000000" else "111111"}, format="json").status_code, 409)
+        return c.post("/api/zam/claim-account/", {**body, "otp": otp}, format="json")
 
     def test_claim_pay_k50_and_staff_activate_only_after_payment(self):
         self.up(self.mo, ROW)

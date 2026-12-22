@@ -1,3 +1,5 @@
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import (
     api_view,
@@ -8,8 +10,11 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.zcore import audit
+
+from . import email_codes
 from .authentication import clear_session_cookie, issue_token, set_session_cookie
-from .models import User
+from .models import Role, User
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
@@ -29,7 +34,10 @@ from .totp import (
 from .two_factor import (
     consume_pending_2fa_token,
     create_pending_2fa_token,
+    create_pending_code_token,
+    drop_pending_code_token,
     hash_backup_codes,
+    read_pending_code_token,
     verify_backup_code,
 )
 
@@ -60,7 +68,85 @@ def login(request):
             }
         )
 
+    if email_codes.needs_code(request, user):
+        try:
+            to = email_codes.send("login", user, "Your ZAMCOPS sign-in code", "Is this you signing in?",
+                                  "Someone with your password is signing in on a phone or computer you have not used before. If it is you, enter this code.",
+                                  "If it is not you, do not share this code. Change your password: on the sign-in page, press Forgot password.")
+        except email_codes.CodeError as e:
+            return Response({"detail": str(e)}, status=429)
+        except OSError:
+            return Response({"detail": "We could not email your sign-in code just now. Try again in a few minutes."}, status=503)
+        return Response({"requires_code": True, "pending_token": create_pending_code_token(user.pk), "to": to})
+
     return _issue_token(user)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([TwoFactorVerifyRateThrottle])
+def verify_code(request):
+    """The emailed code for a new phone or computer, which is then remembered."""
+    pending = str(request.data.get("pending_token") or "")
+    user = User.objects.filter(pk=read_pending_code_token(pending) or 0, is_active=True).first()
+    if user is None:
+        return Response({"detail": "That code has expired. Sign in again for a new one."}, status=400)
+    try:
+        email_codes.check("login", user, request.data.get("code"))
+    except email_codes.CodeError as e:
+        return Response({"detail": str(e)}, status=400)
+    drop_pending_code_token(pending)
+    return email_codes.trust_device(_issue_token(user), user)
+
+
+def _resettable(email):
+    """Members who have opened their account. An officer's password is reset by a super administrator."""
+    u = User.objects.filter(email__iexact=str(email or "").strip(), role=Role.MEMBER, is_staff=False, is_active=True).exclude(email="").first()
+    return u if u and u.has_usable_password() else None
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
+def forgot_password(request):
+    """Always the same answer, so nobody learns who has an account here."""
+    user = _resettable(request.data.get("email"))
+    if user:
+        try:
+            email_codes.send("reset", user, "Your ZAMCOPS password code", "Choose a new password", "Enter this code in the portal, then choose a new password.",
+                             "If you did not ask for it, ignore this email: your password has not changed.")
+        except email_codes.CodeError:
+            pass
+        except OSError:
+            return Response({"detail": "We could not send the email just now. Try again in a few minutes."}, status=503)
+    return Response({"detail": "sent"})
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
+def reset_password(request):
+    user = _resettable(request.data.get("email"))
+    if user is None:
+        return Response({"detail": "That code is not right. Check the email and try again."}, status=400)
+    password = str(request.data.get("password") or "")
+    try:
+        validate_password(password, user)
+        email_codes.check("reset", user, request.data.get("code"))
+    except ValidationError as e:
+        return Response({"detail": " ".join(e.messages)}, status=400)
+    except email_codes.CodeError as e:
+        return Response({"detail": str(e)}, status=400)
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    audit.log(user, "account.password_reset", user, "Chose a new password with an emailed code", request)
+    if user.is_2fa_enabled:  # the authenticator app is still asked for
+        Token.objects.filter(user=user).delete()
+        return Response({"signed_in": False})
+    return email_codes.trust_device(_issue_token(user), user)
 
 
 @api_view(["POST"])
@@ -100,7 +186,8 @@ def change_password(request):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     Token.objects.filter(user=request.user).delete()
-    return clear_session_cookie(Response({"detail": "Password updated. Sign in again with your new password."}))
+    request.user.refresh_from_db()
+    return email_codes.trust_device(clear_session_cookie(Response({"detail": "Password updated. Sign in again with your new password."})), request.user)
 
 
 @api_view(["POST"])

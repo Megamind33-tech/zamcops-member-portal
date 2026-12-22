@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { HeldWorks } from "@/components/HeldWorks";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Cover } from "@/components/Cover";
 import { Badge, Loading, LoadError, Empty } from "@/components/ui";
@@ -36,6 +37,7 @@ function List() {
         </div>
         <div className="row"><Link href="/albums" className="btn ghost">Albums</Link><Link href="/royalties" className="btn ghost">Royalties</Link></div>
       </section>
+      <HeldWorks />
       <section className="panel">
         <div className="panel-head"><h2>Your works</h2></div>
         <input className="search" type="search" placeholder="Search title, reference or writer" aria-label="Search works" value={q} onChange={(e) => setQ(e.target.value)} />

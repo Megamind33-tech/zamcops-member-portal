@@ -13,6 +13,21 @@ def create_pending_2fa_token(user_id: int) -> str:
     return token
 
 
+def create_pending_code_token(user_id: int) -> str:
+    """For a code sent by email: lasts as long as the code, and survives a mistyped one."""
+    token = secrets.token_urlsafe(32)
+    cache.set(f"auth:code_pending:{token}", user_id, 900)
+    return token
+
+
+def read_pending_code_token(token: str) -> int | None:
+    return cache.get(f"auth:code_pending:{token}")
+
+
+def drop_pending_code_token(token: str) -> None:
+    cache.delete(f"auth:code_pending:{token}")
+
+
 def consume_pending_2fa_token(token: str) -> int | None:
     key = f"{PENDING_2FA_PREFIX}{token}"
     user_id = cache.get(key)

@@ -530,12 +530,20 @@ def my_wipo(request):
 
 def _record_payload(request, p) -> dict:
     """A rights owner's record as members see it: their own, or a late relative's estate they manage."""
-    from apps.wipo.models import WipoShare, WipoWork
+    from apps.wipo.models import WipoCorrection, WipoShare, WipoWork
+    from apps.wipo.services import work_problems
 
     names = list(WipoName.objects.filter(party_id=p.party_id).order_by("id"))
     q = (request.query_params.get("q") or "").strip()
+    show = request.query_params.get("show") or ""
     wids = WipoShare.objects.filter(party_id=p.party_id).values("work")
     works = WipoWork.objects.filter(id__in=wids)
+    problems = work_problems(works)
+    counts = {"all": works.count(), "problems": len(problems), "no_iswc": works.filter(iswc="").count()}
+    if show == "problems":
+        works = works.filter(id__in=list(problems))
+    elif show == "no_iswc":
+        works = works.filter(iswc="")
     if q:
         works = works.filter(Q(title__icontains=q) | Q(main_id__icontains=q) | Q(iswc__icontains=q) | Q(search_text__contains=q.upper()))
     my_roles = {}
@@ -550,6 +558,11 @@ def _record_payload(request, p) -> dict:
     rows = [{"id": w.id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc, "status": w.status,
              "registration_date": w.registration_date, "roles": sorted(my_roles.get(w.id, {}).get("roles", [])), "shares": my_roles.get(w.id, {}).get("shares", {})}
             for w in works.order_by("title")[(page - 1) * 25: page * 25]]
+    reports: dict = {}
+    for c in WipoCorrection.objects.filter(raised_by=request.user, work_id__in=[r["id"] for r in rows]).order_by("-raised_at"):
+        reports.setdefault(c.work_id, []).append({"id": c.id, "text": c.proposed_value, "status": c.status, "close_note": c.close_note})
+    for r in rows:
+        r["problems"], r["reports"] = problems.get(r["id"], []), reports.get(r["id"], [])
     earned = StatementLine.objects.filter(wipo_name__party_id=p.party_id).aggregate(t=Sum("amount"))["t"] or 0
     mine = p.corrections.filter(raised_by=request.user).select_related("raised_by", "closed_by", "party", "work")
     return {"status": "linked", "groups": _groups.for_party(p), "record": {
@@ -557,7 +570,7 @@ def _record_payload(request, p) -> dict:
         "member_since": p.affiliation_start, "birth_date": p.birth_date, "death_date": p.death_date, "birth_place": p.birth_place, "ipi_base": p.ipi_base,
         "names": [{"full_name": n.full_name, "name_type": n.name_type, "main_id": n.main_id, "ipi": n.ipi} for n in names],
         "identifiers": p.identifiers, "contacts": p.contacts, "addresses": p.addresses, "affiliations": p.affiliations, "synced_at": p.synced_at},
-        "earned": _k(earned), "works": {"total": total, "page": page, "pages": max(1, (total + 24) // 25), "results": rows},
+        "earned": _k(earned), "works": {"total": total, "page": page, "pages": max(1, (total + 24) // 25), "results": rows, "counts": counts},
         "corrections": [_correction(c) for c in mine],
         "fields": [{"code": k, "label": v} for k, v in ws.PARTY_FIELDS.items()]}
 
@@ -584,19 +597,39 @@ def my_wipo_correction(request):
     p = _my_party(m)
     if not p:
         return bad("Link your WIPO Connect record first.")
+    if request.data.get("work"):
+        return _report_work(request, p)
     r = _guard(lambda: ws.raise_correction(request.user, "PARTY", p, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
+    return r if isinstance(r, Response) else Response(_correction(r), status=201)
+
+
+def _report_work(request, p):
+    """What is wrong with one of the member's own works, in their words. An officer decides what to change."""
+    from apps.wipo.models import WipoCorrection, WipoWork
+
+    w = WipoWork.objects.filter(pk=str(request.data["work"]) if str(request.data["work"]).isdigit() else 0, shares__party_id=p.party_id).first()
+    if not w:
+        return bad("That work is not on your record.", 404)
+    text = str(request.data.get("proposed_value") or "").strip()[:1000]
+    if len(text) < 5:
+        return bad("Say what is wrong with this work.")
+    if WipoCorrection.objects.filter(work=w, raised_by=request.user, status=WipoCorrection.Status.OPEN).exists():
+        return bad("You have already reported this work. ZAMCOPS is checking it.", 409)
+    r = _guard(lambda: ws.raise_correction(request.user, "WORK", w, "other", text, "Reported by the member", request))
     return r if isinstance(r, Response) else Response(_correction(r), status=201)
 
 
 # ------------------------------------------------------------------ opening an account with an IPI number or WIPO ID (public)
 from rest_framework.permissions import AllowAny  # noqa: E402
 
+from apps.zcore.ratelimit import client_ip  # noqa: E402
+
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def open_account_start(request):
     try:
-        return Response(ws.start_open_account(request.data.get("code") or "", request.META.get("REMOTE_ADDR", "")))
+        return Response(ws.start_open_account(request.data.get("code") or "", client_ip(request)))
     except ws.WipoError as e:
         return bad(str(e), 409)
     except OSError:
@@ -608,6 +641,7 @@ def open_account_start(request):
 def open_account_finish(request):
     from apps.zamapi import serializers as S
     from apps.accounts.authentication import issue_token, set_session_cookie
+    from apps.accounts.email_codes import trust_device
 
     if not request.data.get("consent"):
         return bad("You need to agree to the privacy notice to continue.")
@@ -616,7 +650,7 @@ def open_account_finish(request):
     except ws.WipoError as e:
         return bad(str(e), 409)
     token = issue_token(m.user)
-    return set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user)
+    return trust_device(set_session_cookie(Response({"token": token.key, "member": S.MemberSerializer(m).data}), token, m.user), m.user)
 
 
 # ------------------------------------------------------------------ KYC form responses
