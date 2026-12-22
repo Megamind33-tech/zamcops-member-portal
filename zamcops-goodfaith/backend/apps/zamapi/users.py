@@ -101,8 +101,6 @@ def _create_staff(request):
     roles = [r for r in (d.get("roles") or []) if r in OFFICER_ROLES]
     if "@" not in email or "." not in email.split("@")[-1]:
         return bad("Enter a valid email address.")
-    if not name:
-        return bad("Enter the officer's name.")
     if not roles:
         return bad("Choose at least one role.")
     closed, nothing = _closed(d, roles)
@@ -111,8 +109,11 @@ def _create_staff(request):
     if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
         return bad("An account with this email already exists.", 409)
     pw = _temp_password()
-    first, _, last = name.partition(" ")
-    u = User(username=email, email=email, first_name=first, last_name=last, role=Role.STAFF, is_staff=True, closed_pages=closed)
+    u = User(username=email, email=email, role=Role.STAFF, is_staff=True, closed_pages=closed)
+    try:
+        u.set_name(name)
+    except ValueError as e:
+        return bad(str(e))
     u.set_password(pw)
     u.save()
     u.groups.set(Group.objects.filter(name__in=roles))
@@ -154,6 +155,15 @@ def user_action(request, pk, action):
         u.groups.add(*Group.objects.filter(name__in=roles))
         summary = f"Set roles of {u.email} to {', '.join(roles) or 'none'}{_closed_note(closed, roles)}"
         extra["roles"], extra["closed_pages"] = roles, closed
+    elif action == "set_name":
+        if not (u.is_staff or u.is_superuser):
+            return bad("Correct a member's name on their member page.", 409)
+        before = u.shown_name
+        try:
+            u.set_name(request.data.get("name"))
+        except ValueError as e:
+            return bad(str(e))
+        summary = f"Changed the name of {u.email} from {before} to {u.shown_name}"
     elif action == "grant_super":
         if not u.is_staff:
             return bad("Only staff accounts can become super administrators.", 409)

@@ -8,11 +8,17 @@ def _ip(request):
     return (fwd.split(",")[0].strip() or request.META.get("REMOTE_ADDR")) or None
 
 
+def _label(actor):
+    email = getattr(actor, "email", "") if actor else ""
+    name = actor.get_full_name() if email else ""
+    return f"{name} ({email})" if name else email or "system"
+
+
 def log(actor, action, obj=None, summary="", request=None, **data):
     """Record one action. `actor` may be a User, or None for the system."""
     return AuditLog.objects.create(
         actor=actor if getattr(actor, "pk", None) else None,
-        actor_label=(getattr(actor, "email", "") or "system") if actor else "system",
+        actor_label=_label(actor)[:200],
         action=action,
         object_type=obj._meta.label if obj is not None else "",
         object_id=str(obj.pk) if obj is not None and obj.pk is not None else "",

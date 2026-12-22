@@ -3,6 +3,7 @@ It calls the same services the Django admin uses, so rules (e.g. a dispute block
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 
+from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
@@ -77,14 +78,22 @@ def _page(request, qs, mapper, size=30):
 
 
 # ------------------------------------------------------------------ who am I / overview
-@api_view(["GET"])
+@api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def staff_me(request):
     u = request.user
     if not u.is_staff:
         return bad("This area is for ZAMCOPS staff.", 403)
+    if request.method == "PATCH":
+        before = u.shown_name
+        try:
+            u.set_name(request.data.get("name"))
+        except ValueError as e:
+            return bad(str(e))
+        u.save(update_fields=["first_name", "last_name"])
+        audit.log(u, "user.set_name", u, f"Changed their name from {before} to {u.shown_name}", request)
     names = role_names(u)
-    return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
+    return Response({"name": u.shown_name, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
                      "areas": {**{page: can_open(u, page) for page in PAGES}, **{page: bool(u.is_superuser) for page in ("audit", "users", "signatures")},
                                "wipo_names": can_open(u, "wipo") and _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE), "wipo_claims": can_open(u, "wipo") and _can(u, FINANCE),
@@ -194,6 +203,38 @@ def application_action(request, pk, action):
         return bad(str(e), 409)
     m.refresh_from_db()
     return Response(_app_row(m))
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+@transaction.atomic
+def member_name(request, pk):
+    """Correct a member's name after they can no longer edit it. It prints on their card and certificates, so it needs a reason and they are told."""
+    from apps.zcore.models import Notification
+
+    if request.method != "POST":
+        return bad("Use POST.", 405)
+    _get_member(request, pk)
+    m = Member.objects.select_for_update().get(pk=pk)
+    legal = " ".join(str(request.data.get("legal_name") or "").split())
+    stage = " ".join(str(request.data.get("stage_name") or "").split())
+    reason = str(request.data.get("reason") or "").strip()
+    if not any(c.isalpha() for c in legal) or len(legal) > 200 or len(stage) > 200:
+        return bad("Write the member's legal name, as on their ID.")
+    if not reason:
+        return bad("Say why the name is being corrected.")
+    if (legal, stage) == (m.legal_name, m.stage_name):
+        return bad("That is already the name we have.", 409)
+    old, old_stage = m.legal_name, m.stage_name
+    m.legal_name, m.stage_name = legal, stage
+    m.save(update_fields=["legal_name", "stage_name", "name_key"])
+    party = svc.party_for_member(m)
+    if party.name != legal:
+        party.name = legal
+        party.save()
+    changes = [f"{a or 'none'} → {b or 'none'}" for a, b in ((old, legal), (old_stage, stage)) if a != b]
+    audit.log(request.user, "member.set_name", m, f"{m.member_number or 'Member'}: {'; '.join(changes)} ({reason})", request)
+    Notification.objects.create(user=m.user, title="Your name was corrected", body=f"ZAMCOPS now has your name as {legal}{f', stage name {stage}' if stage else ''}. If this is wrong, contact ZAMCOPS at once.", url="/membership")
+    return Response({"legal_name": legal, "stage_name": stage})
 
 
 @staff_only(MEMBERSHIP, PUBLISHER)

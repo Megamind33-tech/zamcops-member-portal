@@ -105,6 +105,7 @@ urlpatterns = [
     path("staff/transfers/<int:pk>/<str:action>/", cs.staff_transfer_action),
     path("staff/parties/<int:pk>/ipi/", cs.staff_party_ipi),
     path("staff/members/<int:pk>/ipi/", cs.staff_member_ipi),
+    path("staff/members/<int:pk>/name/", st.member_name),
     path("staff/estate-claims/", ecl.staff_estate_claims),
     path("staff/estate-claims/<int:pk>/file/<str:which>/", ecl.staff_estate_claim_file),
     path("staff/estate-claims/<int:pk>/<str:action>/", ecl.staff_estate_claim_action),

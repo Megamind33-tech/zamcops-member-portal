@@ -18,7 +18,7 @@ def _row(m: Mailing, tally: dict) -> dict:
     n = {s.lower(): tally.get(s, 0) for s in MailingRecipient.Status.values}
     return {"id": m.id, "subject": m.subject, "body": m.body, "audience": m.audience, "audience_label": ml.AUDIENCES.get(m.audience, m.audience),
             "status": m.status, "status_label": m.get_status_display(), "problem": m.problem, "created_at": m.created_at, "started_at": m.started_at,
-            "finished_at": m.finished_at, "by": (m.sent_by or m.created_by).email if (m.sent_by or m.created_by) else "", "total": sum(tally.values()),
+            "finished_at": m.finished_at, "by": (m.sent_by or m.created_by).shown_name if (m.sent_by or m.created_by) else "", "total": sum(tally.values()),
             "counts": n, "stalled": ml.stalled(m)}
 
 
