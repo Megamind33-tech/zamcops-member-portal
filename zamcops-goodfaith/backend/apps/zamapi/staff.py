@@ -18,6 +18,7 @@ from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
 from apps.repertoire.models import CatalogueSubmission, ISWCRecord, RightsClaim, Work
 from apps.zcore import audit
+from apps.zcore.access import PAGES, can_open
 from apps.zcore.models import AuditLog
 from apps.zcore.roles import ROLE_LABELS, role_names
 
@@ -85,10 +86,15 @@ def staff_me(request):
     names = role_names(u)
     return Response({"name": u.get_full_name() or u.username, "email": u.email, "roles": [{"code": n, "label": ROLE_LABELS.get(n, n)} for n in names],
                      "two_factor": u.is_2fa_enabled,
-                     "areas": {"members": _can(u, MEMBERSHIP, PUBLISHER), "applications": _can(u, MEMBERSHIP, PUBLISHER), "works": _can(u, REPERTOIRE, PUBLISHER), "imports": _can(u, MEMBERSHIP, PUBLISHER), "signatures": bool(u.is_superuser), "iswc": _can(u, REPERTOIRE, PUBLISHER), "catalogues": _can(u, PUBLISHER),
-                               "payments": _can(u, FINANCE), "royalties": _can(u, FINANCE), "pay_members": _can(u, FINANCE, DISTRIBUTION), "audit": _can(u), "users": bool(u.is_superuser),
-                               "disputes": _can(u, REPERTOIRE, PUBLISHER), "transfers": _can(u, PUBLISHER), "estates": _can(u, MEMBERSHIP, PUBLISHER, FINANCE), "emails": _can(u, MEMBERSHIP),
-                               "wipo": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE), "wipo_names": _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE), "wipo_claims": _can(u, FINANCE)}})
+                     "areas": {**{page: can_open(u, page) for page in PAGES}, **{page: bool(u.is_superuser) for page in ("audit", "users", "signatures")},
+                               "wipo_names": can_open(u, "wipo") and _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE), "wipo_claims": can_open(u, "wipo") and _can(u, FINANCE),
+                               "estate_manage": can_open(u, "estates") and _can(u, MEMBERSHIP, PUBLISHER), "estate_pay": can_open(u, "estates") and _can(u, FINANCE)}})
+
+
+# each figure on the overview, and the page it belongs to
+FIGURES = {"applications_waiting": "applications", "imports_ready_to_activate": "imports", "works_waiting": "works", "works_disputed": "works", "disputes_open": "disputes",
+           "disputes_overdue": "disputes", "transfers_waiting": "transfers", "iswc_requests": "iswc", "catalogues_waiting": "catalogues", "payments_pending": "payments",
+           "payments_failed": "payments", "payouts_waiting": "pay_members"}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION)
@@ -122,7 +128,7 @@ def overview(request):
     if _can(u, DISTRIBUTION):
         from apps.royalties.models import PayoutRequest
         out["payouts_waiting"] = PayoutRequest.objects.filter(status="REQUESTED").count()
-    return Response(out)
+    return Response({k: n for k, n in out.items() if can_open(u, FIGURES[k])})
 
 
 # ------------------------------------------------------------------ applications

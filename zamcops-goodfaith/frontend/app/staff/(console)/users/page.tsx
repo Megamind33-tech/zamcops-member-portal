@@ -7,11 +7,12 @@ import { useApi } from "@/lib/hooks";
 import { useStaff, type Page } from "@/lib/staff";
 
 type Role = { code: string; label: string };
+type StaffPage = Role & { group: string; roles: string[] };
 type Row = {
-  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; roles: Role[];
+  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; roles: Role[]; closed_pages: string[];
   last_login: string | null; joined: string; member: { id: number; number: string | null; category: string; status: string } | null;
 };
-type List = Page<Row> & { roles: Role[]; counts: { staff: number; member: number; suspended: number } };
+type List = Page<Row> & { roles: Role[]; pages_list: StaffPage[]; counts: { staff: number; member: number; suspended: number } };
 type Detail = Row & { history: { at: string; actor: string; action: string; summary: string }[] };
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Never");
@@ -45,13 +46,30 @@ function RolePicks({ all, value, onChange }: { all: Role[]; value: string[]; onC
   );
 }
 
-function AddStaff({ roles, onAdded, onClose }: { roles: Role[]; onAdded: (email: string, pw: string) => void; onClose: () => void }) {
-  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [picked, setPicked] = useState<string[]>([]);
+/** The pages the chosen roles open, ticked; unticking one closes it for this person. */
+function PagePicks({ pages, roles, closed, onChange }: { pages: StaffPage[]; roles: string[]; closed: string[]; onChange: (v: string[]) => void }) {
+  const given = pages.filter((p) => p.roles.some((r) => roles.includes(r)));
+  if (given.length === 0) return <p className="muted small">Choose a role to see its pages.</p>;
+  return (
+    <div className="stack">
+      {[...new Set(given.map((p) => p.group))].map((g) => (
+        <div key={g} role="group" aria-label={g}>
+          <p className="muted small">{g}</p>
+          <RolePicks all={given.filter((p) => p.group === g)} value={given.filter((p) => !closed.includes(p.code)).map((p) => p.code)}
+            onChange={(open) => onChange([...closed.filter((c) => !given.some((p) => p.code === c)), ...given.filter((p) => !open.includes(p.code)).map((p) => p.code)])} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AddStaff({ roles, pages, onAdded, onClose }: { roles: Role[]; pages: StaffPage[]; onAdded: (email: string, pw: string) => void; onClose: () => void }) {
+  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [picked, setPicked] = useState<string[]>([]); const [closed, setClosed] = useState<string[]>([]);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
     try {
-      const r = await post<{ user: Row; temporary_password: string }>("/staff/users/", { email, name, roles: picked });
+      const r = await post<{ user: Row; temporary_password: string }>("/staff/users/", { email, name, roles: picked, closed_pages: closed });
       onAdded(r.user.email, r.temporary_password);
     } catch (x) { setErr(x instanceof Error ? x.message : "Could not add."); } finally { setBusy(false); }
   }
@@ -62,29 +80,33 @@ function AddStaff({ roles, onAdded, onClose }: { roles: Role[]; onAdded: (email:
         <label className="field"><span>Full name</span><input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field"><span>Work email</span><input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <div className="field"><span>Roles</span><RolePicks all={roles} value={picked} onChange={setPicked} /></div>
+        <div className="field"><span>Pages they can open</span><PagePicks pages={pages} roles={picked} closed={closed} onChange={setClosed} /></div>
         <button className="btn" disabled={busy || picked.length === 0}>{busy ? "Adding…" : "Add staff"}</button>
       </form>
     </SlideOver>
   );
 }
 
-function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Role[]; meId: string; onClose: () => void; onChanged: () => void }) {
-  const { data: d, error, loading, reload } = useApi<Detail>(`/staff/users/${id}/`);
+function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; roles: Role[]; pages: StaffPage[]; meId: string; onClose: () => void; onChanged: () => void }) {
+  const { data: d, error, loading, reload, setData } = useApi<Detail>(`/staff/users/${id}/`);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
   const [pw, setPw] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [shut, setShut] = useState<string[] | null>(null);
   const act = async (action: string, body?: unknown, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setMsg(null);
     try {
       const r = await post<{ user: Row; temporary_password?: string }>(`/staff/users/${id}/${action}/`, body);
       if (r.temporary_password) setPw(r.temporary_password);
-      setMsg({ kind: "green", text: "Saved." }); setPicked(null); reload(); onChanged();
+      if (d) setData({ ...d, ...r.user });
+      setMsg({ kind: "green", text: "Saved." }); setPicked(null); setShut(null); reload(); onChanged();
     } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." }); }
   };
   const self = d?.email === meId;
   const isSuper = d?.roles.some((r) => r.code === "SUPER_ADMIN");
   const current = picked ?? d?.roles.map((r) => r.code).filter((c) => c !== "SUPER_ADMIN") ?? [];
+  const closed = shut ?? d?.closed_pages ?? [];
   return (
     <SlideOver title={d?.name ?? "User"} eyebrow={d ? (d.kind === "staff" ? "Staff" : d.kind === "member" ? "Member" : "Account") : "User"} onClose={onClose}>
       {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
@@ -103,7 +125,14 @@ function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Rol
             <>
               <h3>Roles</h3>
               {isSuper ? <p className="muted">Super administrator: every area.</p> : <RolePicks all={roles} value={current} onChange={setPicked} />}
-              {!isSuper && picked && <button className="btn" onClick={() => act("set_roles", { roles: picked })}>Save roles</button>}
+              {!isSuper && (
+                <>
+                  <h3>Pages they can open</h3>
+                  <p className="muted small">Untick a page to close it for this person.</p>
+                  <PagePicks pages={pages} roles={current} closed={closed} onChange={setShut} />
+                  {(picked || shut) && <button className="btn" onClick={() => act("set_roles", { roles: current, closed_pages: closed })}>Save access</button>}
+                </>
+              )}
             </>
           )}
 
@@ -175,8 +204,8 @@ export default function Users() {
           </>
         )}
       </section>
-      {adding && data && <AddStaff roles={data.roles} onClose={() => setAdding(false)} onAdded={(email, pw) => { setAdding(false); setSecret({ email, pw }); setKind("staff"); reload(); }} />}
-      {open !== null && data && <Panel id={open} roles={data.roles} meId={me?.email ?? ""} onClose={() => setOpen(null)} onChanged={reload} />}
+      {adding && data && <AddStaff roles={data.roles} pages={data.pages_list} onClose={() => setAdding(false)} onAdded={(email, pw) => { setAdding(false); setSecret({ email, pw }); setKind("staff"); reload(); }} />}
+      {open !== null && data && <Panel id={open} roles={data.roles} pages={data.pages_list} meId={me?.email ?? ""} onClose={() => setOpen(null)} onChanged={reload} />}
     </div>
   );
 }

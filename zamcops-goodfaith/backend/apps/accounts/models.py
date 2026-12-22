@@ -24,6 +24,7 @@ class User(AbstractUser):
     totp_secret = models.CharField(max_length=32, blank=True, default="")
     is_2fa_enabled = models.BooleanField(default=False)
     backup_codes = models.JSONField(default=list, blank=True)
+    closed_pages = models.JSONField(default=list, blank=True)  # staff pages a super administrator closed for this officer (zcore.access)
 
     @property
     def requires_2fa(self) -> bool:

@@ -9,8 +9,10 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import exceptions
-from rest_framework.authentication import TokenAuthentication
+from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.authtoken.models import Token
+
+from apps.zcore.access import refuse_closed_page
 
 COOKIE_NAME = "zamcops_session"
 CSRF_HEADER = "HTTP_X_REQUESTED_WITH"
@@ -48,7 +50,21 @@ def clear_session_cookie(response):
     return response
 
 
-class ExpiringTokenAuthentication(TokenAuthentication):
+class PageCheck:
+    """However an officer signs in, the pages closed for them stay closed."""
+
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        if result:
+            refuse_closed_page(request, result[0])
+        return result
+
+
+class CheckedSessionAuthentication(PageCheck, SessionAuthentication):
+    pass
+
+
+class CookieTokenAuthentication(TokenAuthentication):
     keyword = "Token"
 
     def authenticate(self, request):
@@ -68,3 +84,7 @@ class ExpiringTokenAuthentication(TokenAuthentication):
             token.delete()
             raise exceptions.AuthenticationFailed("Your session has expired. Please sign in again.")
         return user, token
+
+
+class ExpiringTokenAuthentication(PageCheck, CookieTokenAuthentication):
+    pass

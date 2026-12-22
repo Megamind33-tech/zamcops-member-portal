@@ -5,7 +5,7 @@ import { Pager, Tabs } from "@/components/StaffUi";
 import { Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { download } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import type { Page } from "@/lib/staff";
+import { useStaff, type Page } from "@/lib/staff";
 import { WipoRegister } from "@/components/WipoBrowse";
 
 type Row = { id: number; name: string; stage_name: string; member_number: string | null; category_label: string; status: string; status_label: string;
@@ -15,6 +15,7 @@ type Counts = { ACTIVE: number; SUSPENDED: number; LAPSED: number; DECEASED: num
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 export default function Members() {
+  const { me } = useStaff();
   const [source, setSource] = useState<"portal" | "wipo" | "names">("portal");
   const [status, setStatus] = useState("ACTIVE");
   const [category, setCategory] = useState("");
@@ -35,7 +36,7 @@ export default function Members() {
           <div className="s">active members{c ? ` · ${c.REGISTERED} registered in all` : ""}{c && c.no_ipi ? ` · ${c.no_ipi} active without an IPI` : ""}</div>
           <button className="btn" onClick={() => download(`/staff/members/export.csv?${filters}`, "zamcops-members.csv")}>Download this list (CSV)</button>
         </div>
-        <Tabs value={source} onChange={(v) => setSource(v as "portal" | "wipo" | "names")} items={[["portal", "Registered in the portal"], ["wipo", "WIPO Connect members"], ["names", "All WIPO Connect names"]]} />
+        {me?.areas.wipo && <Tabs value={source} onChange={(v) => setSource(v as "portal" | "wipo" | "names")} items={[["portal", "Registered in the portal"], ["wipo", "WIPO Connect members"], ["names", "All WIPO Connect names"]]} />}
         {source === "portal" && <>
         <div className="search"><input className="input" type="search" placeholder="Name, member number, IPI, phone, NRC" aria-label="Search members" value={q} onChange={(e) => reset(setQ)(e.target.value)} /></div>
         <Tabs value={status} onChange={reset(setStatus)} items={[["ACTIVE", "Active"], ["SUSPENDED", "Suspended"], ["LAPSED", "Lapsed"], ["DECEASED", "Deceased"], ["REGISTERED", "All registered"]]} />
