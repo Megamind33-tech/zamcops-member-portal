@@ -181,11 +181,13 @@ def send_test(m: Mailing, user):
         raise MailingError(f"The email provider did not accept it: {_why(e)}") from e
 
 
-def start(m: Mailing, user, count, request=None) -> Mailing:
-    """Fix the list of people and start sending. `count` is the number the officer saw and agreed to."""
+def start(m: Mailing, user, count, request=None, limit=None) -> Mailing:
+    """Fix the list of people and start sending. `count` is the size of the group the officer saw; `limit` sends to the first so many."""
     if not ready():
         raise MailingError("Email is not connected on the server yet.")
     with transaction.atomic():
+        if m.audience in INVITES:  # one at a time, so two officers sending together never pick the same people
+            list(Mailing.objects.select_for_update().filter(audience__in=INVITES).order_by("pk").values_list("pk", flat=True))
         m = Mailing.objects.select_for_update().get(pk=m.pk)
         if m.status != Mailing.Status.DRAFT:
             raise MailingError("This email has already been sent.")
@@ -194,6 +196,10 @@ def start(m: Mailing, user, count, request=None) -> Mailing:
             raise MailingError("Nobody is in that group.")
         if str(count) != str(len(people)):
             raise MailingError(f"The group changed: it is now {len(people)} people. Check and send again.")
+        if limit not in (None, ""):
+            if not str(limit).isdigit() or int(limit) < 1:
+                raise MailingError("Write how many people to send to now.")
+            people = people[: int(limit)]
         MailingRecipient.objects.bulk_create(people, batch_size=500)
         m.status, m.sent_by, m.started_at, m.checked_at = Mailing.Status.SENDING, user, timezone.now(), timezone.now()
         m.save()
@@ -278,9 +284,11 @@ def run(mailing_id: int) -> str:
         me.filter(status=R.WAITING, user__email_opt_out__isnull=False).update(status=R.SKIPPED)
         me.filter(status=R.WAITING, email__in=EmailStop.objects.values("email")).update(status=R.SKIPPED)
         if m.audience in INVITES:  # sending can take days: leave out anyone who has opened their account, or is gone from WIPO Connect
-            from apps.wipo.invites import opened
+            from apps.wipo.invites import already_sent, opened
 
             me.filter(status=R.WAITING).filter(Q(party__isnull=True) | Q(party__party_id__in=opened())).update(status=R.SKIPPED)
+            again = already_sent(m, me.filter(status=R.WAITING).values("email"))
+            me.filter(status=R.WAITING, email__in=again).update(status=R.SKIPPED)
         left = left_today()
         rows = list(me.filter(status=R.WAITING).select_related("party")[: BATCH if left is None else min(BATCH, left)])
         if not rows:
