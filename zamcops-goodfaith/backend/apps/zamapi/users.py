@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
+from apps.accounts import recovery
 from apps.accounts.models import Role
 from apps.zcore import audit
 from apps.zcore.access import PAGES, pages_for
@@ -40,6 +41,7 @@ def _row(u):
         "id": u.id, "email": u.email or u.username, "name": u.get_full_name() or (m.display_name if m else "") or u.username,
         "kind": _kind(u), "active": u.is_active, "two_factor": u.is_2fa_enabled,
         "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)], "closed_pages": u.closed_pages,
+        "helps_recovery": u.helps_recovery,
         "last_login": u.last_login, "joined": u.date_joined,
         "member": {"id": m.id, "number": m.member_number, "category": m.get_category_display(), "status": m.get_status_display()} if m else None,
     }
@@ -90,6 +92,7 @@ def users(request):
     resp.data["counts"] = {"staff": User.objects.filter(Q(is_staff=True) | Q(is_superuser=True)).count(),
                            "member": User.objects.filter(member__isnull=False).count(),
                            "suspended": User.objects.filter(is_active=False).count()}
+    resp.data["recovery_helpers"] = recovery.seniors().count()
     return resp
 
 
@@ -164,6 +167,11 @@ def user_action(request, pk, action):
         except ValueError as e:
             return bad(str(e))
         summary = f"Changed the name of {u.email} from {before} to {u.shown_name}"
+    elif action == "set_helper":
+        if not (u.is_staff or u.is_superuser):
+            return bad("Only officers can help with lost passwords.", 409)
+        u.helps_recovery = request.data.get("on") is True
+        summary = f"{u.email} {'now helps' if u.helps_recovery else 'no longer helps'} officers who lose their password"
     elif action == "grant_super":
         if not u.is_staff:
             return bad("Only staff accounts can become super administrators.", 409)
