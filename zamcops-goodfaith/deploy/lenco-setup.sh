@@ -2,6 +2,9 @@
 # Connect the portal to the ZAMCOPS Lenco account.
 #   bash deploy/lenco-setup.sh          connect, or change the key or who can pay
 #   bash deploy/lenco-setup.sh webhook  save the webhook secret key Lenco shows
+#   bash deploy/lenco-setup.sh fees     type the agreed service fee amounts (kept on this server only)
+#   bash deploy/lenco-setup.sh split    move the service fee to its own Lenco account after each payment
+#   bash deploy/lenco-setup.sh test     only test accounts can pay, nothing else changes
 #   bash deploy/lenco-setup.sh off      close online payment again
 # - Asks for the Lenco API token here on the server. It is not shown, logged or passed on a command line.
 # - Checks the token with Lenco before anything is saved. This check only reads; no money moves.
@@ -44,6 +47,54 @@ if [ "${1:-}" = webhook ]; then
   OLD=LENCO_WEBHOOK_SECRET; save "LENCO_WEBHOOK_SECRET=$HOOK"; unset HOOK
   restart; echo "Webhook secret key saved (not shown)."; exit 0
 fi
+test_emails() {
+  read -rp "Email of each test account, with commas between them: " EMAILS; EMAILS="${EMAILS// /}"
+  [[ "$EMAILS" =~ ^[A-Za-z0-9._%+,@-]+$ && "$EMAILS" == *@* ]] || { echo "Those do not look like email addresses. Nothing was changed."; exit 1; }
+}
+if [ "${1:-}" = test ]; then
+  test_emails
+  OLD='PAYMENTS_LIVE|PAYMENT_TEST_EMAILS'; save "PAYMENTS_LIVE=False" "PAYMENT_TEST_EMAILS=$EMAILS"
+  restart; $DC exec -T backend python manage.py lenco_check; exit 0
+fi
+if [ "${1:-}" = fees ]; then
+  ask() { read -rp "$1: K" N; [[ "$N" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "Type an amount such as 3 or 3.50. Nothing was changed."; exit 1; }; }
+  ask "Fee in one composer or author registration or activation"; A=$N
+  ask "Fee for each year a publisher pays"; B=$N
+  ask "Fee for each block of up to 10 songs, one song or one album"; C=$N
+  OLD='SERVICE_FEE_MEMBER|SERVICE_FEE_PUBLISHER_YEAR|SERVICE_FEE_SONG_BLOCK'
+  save "SERVICE_FEE_MEMBER=$A" "SERVICE_FEE_PUBLISHER_YEAR=$B" "SERVICE_FEE_SONG_BLOCK=$C"
+  restart; echo "Fees saved. They count from the next payment."; exit 0
+fi
+if [ "${1:-}" = split ]; then
+  case "$(value LENCO_API_URL)" in *sandbox*|"") echo "Connect the live Lenco system first: bash deploy/lenco-setup.sh"; exit 1;; esac
+  mapfile -t ROWS < <($DC exec -T backend python manage.py lenco_accounts | tr -d '\r')
+  [ "${#ROWS[@]}" -ge 2 ] || { echo "The token does not see two accounts. Nothing was changed."; exit 1; }
+  for i in "${!ROWS[@]}"; do echo "  $((i+1))) ${ROWS[$i]#*|}"; done
+  pick() { read -rp "$1 (number): " N; [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && [ "$N" -le "${#ROWS[@]}" ] || { echo "Choose a number from the list. Nothing was changed."; exit 1; }; }
+  pick "Which account receives the members' payments"; M="${ROWS[$((N-1))]}"
+  pick "Which account receives the service fee"; F="${ROWS[$((N-1))]}"
+  [ "$M" != "$F" ] || { echo "Those are the same account. Nothing was changed."; exit 1; }
+  read -rp "Reference of a real payment that was PAID, to check where the money lands: " R
+  [[ "$R" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "That is not a payment reference. Nothing was changed."; exit 1; }
+  GOT=$($DC exec -T backend python manage.py lenco_accounts --payment "$R" | tr -d '\r')
+  if [ "$GOT" != "${M%%|*}" ]; then
+    WHERE="an account Lenco did not name"; for X in "${ROWS[@]}"; do if [ "$GOT" = "${X%%|*}" ]; then WHERE="${X#*|}"; fi; done
+    echo "That payment landed in: $WHERE. Members' payments must land in: ${M#*|}."
+    echo "Ask Lenco to settle collections there first. Nothing was changed."; exit 1
+  fi
+  echo "Payments land in ${M#*|}, as they should."
+  read -rp "Move K1 of REAL money from ${M#*|} to ${F#*|} as a test? (yes/no): " T
+  [ "$T" = yes ] || { echo "Nothing was changed."; exit 1; }
+  OLD='LENCO_MAIN_ACCOUNT|LENCO_FEE_ACCOUNT|LENCO_SPLIT'
+  save "LENCO_MAIN_ACCOUNT=${M%%|*}" "LENCO_FEE_ACCOUNT=${F%%|*}" "LENCO_SPLIT=False"
+  restart
+  $DC exec -T backend python manage.py lenco_split_test || { echo "The split stays off."; exit 1; }
+  save "LENCO_MAIN_ACCOUNT=${M%%|*}" "LENCO_FEE_ACCOUNT=${F%%|*}" "LENCO_SPLIT=True"
+  restart
+  CRON="23 3 * * * cd $(pwd) && $DC exec -T backend python manage.py move_service_fees >/dev/null 2>&1"
+  { crontab -l 2>/dev/null | grep -v move_service_fees || true; echo "$CRON"; } | crontab -
+  echo "The split is on. Fees move about a minute after each payment, and a nightly run at 03:23 catches any left over."; exit 0
+fi
 if [ "${1:-}" = off ]; then
   # The key stays: Lenco may still report on payments already started.
   KEY=$(value LENCO_API_KEY)
@@ -85,9 +136,9 @@ else
 fi
 LIVE=False; EMAILS=""
 case "$WHO" in
-  1) read -rp "Email of each test account, with commas between them: " EMAILS; EMAILS="${EMAILS// /}"
-     [[ "$EMAILS" =~ ^[A-Za-z0-9._%+,@-]+$ && "$EMAILS" == *@* ]] || { echo "Those do not look like email addresses. Nothing was changed."; exit 1; };;
-  2) read -rp "Every member will be charged real money. Type OPEN to go on: " SURE
+  1) test_emails;;
+  2) [ -n "$(value SERVICE_FEE_MEMBER)" ] || { echo "The service fees are not on this server yet. First run: bash deploy/lenco-setup.sh fees"; echo "Nothing was changed."; exit 1; }
+     read -rp "Every member will be charged real money. Type OPEN to go on: " SURE
      [ "$SURE" = OPEN ] || { echo "Nothing was changed."; exit 1; }; LIVE=True;;
   *) echo "Choose 1 or 2. Nothing was changed."; exit 1;;
 esac
