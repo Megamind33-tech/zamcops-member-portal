@@ -76,6 +76,7 @@ class TwoFactorAuthTests(TestCase):
         setup = self.client.post("/api/auth/2fa/setup/", format="json")
         self.assertEqual(setup.status_code, 200)
         secret = setup.data["secret"]
+        self.assertIn("issuer=ZAMCOPS", setup.data["provisioning_uri"])  # the name shown in the person's authenticator app
         code = pyotp.TOTP(secret).now()
         confirm = self.client.post("/api/auth/2fa/confirm/", {"code": code}, format="json")
         self.assertEqual(confirm.status_code, 200)

@@ -10,7 +10,7 @@ def generate_totp_secret() -> str:
     return pyotp.random_base32()
 
 
-def build_provisioning_uri(*, secret: str, username: str, issuer: str = "Good Faith") -> str:
+def build_provisioning_uri(*, secret: str, username: str, issuer: str = "ZAMCOPS") -> str:
     totp = pyotp.TOTP(secret)
     return totp.provisioning_uri(name=username, issuer_name=issuer)
 
