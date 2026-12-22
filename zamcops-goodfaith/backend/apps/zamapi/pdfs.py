@@ -10,6 +10,8 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from . import engraving as en
+
 ORANGE = colors.HexColor("#E8590C")
 INK = colors.HexColor("#1c1b18")
 MUTED = colors.HexColor("#6a665d")
@@ -116,55 +118,74 @@ def _verify_url(number: str) -> str:
     return f"{settings.PUBLIC_SITE_URL.rstrip('/')}/verify/{number}"
 
 
+def _qr_box(c, url, x, y, size):
+    c.setFillColor(colors.white)
+    c.setStrokeColor(en.GREEN)
+    c.setLineWidth(0.6)
+    c.rect(x, y, size, size, stroke=1, fill=1)
+    c.drawImage(_qr(url), x + 1.2 * mm, y + 1.2 * mm, size - 2.4 * mm, size - 2.4 * mm)
+
+
 def membership_certificate(member) -> bytes:
+    _fonts()
     buf = io.BytesIO()
     w, h = landscape(A4)
+    mid = w / 2
     c = canvas.Canvas(buf, pagesize=(w, h))
     c.setTitle(f"ZAMCOPS membership certificate {member.member_number}")
-    from . import guilloche as gl
-
-    _fonts()
-    c.setFillColor(colors.HexColor("#FFFBF4"))
+    c.setFillColor(en.CREAM)
     c.rect(0, 0, w, h, stroke=0, fill=1)
     draw_print(c, w, h)
-    c.saveState()
-    c.setStrokeAlpha(0.35)
-    _stroke_lines(c, [[(x, y * 26 * mm + 14 * mm) for x, y in l] for l in gl.waves(w, 1.0, bands=26)], colors.HexColor("#BFDCCB"), 0.14, clip=(0, 0, w, 40 * mm))
-    c.restoreState()
-    c.setFillColor(CARD_INK)
-    c.rect(0, h - 9 * mm, w, 9 * mm, stroke=0, fill=1)
-    c.rect(0, 0, w, 9 * mm, stroke=0, fill=1)
-    c.setStrokeColor(ORANGE)
-    c.setLineWidth(3)
-    c.rect(12 * mm, 12 * mm, w - 24 * mm, h - 24 * mm)
-    c.setLineWidth(0.6)
-    c.rect(16 * mm, 16 * mm, w - 32 * mm, h - 32 * mm)
-    if not _logo(c, w / 2 - 28 * mm, h - 50 * mm, 56 * mm):
-        c.setFillColor(ORANGE)
-        c.setFont("Barlow-Bold", 30)
-        c.drawCentredString(w / 2, h - 42 * mm, "ZAMCOPS")
+    # clear paper around the print, then the engraved border
+    out, t = 8 * mm, 11 * mm
+    c.setFillColor(en.CREAM)
+    for box in ((0, 0, w, out + t), (0, h - out - t, w, out + t), (0, 0, out + t, h), (w - out - t, 0, out + t, h)):
+        c.rect(*box, stroke=0, fill=1)
+    en.frame(c, out, out, w - 2 * out, h - 2 * out, t)
+
+    _logo(c, mid - 25 * mm, h - 41 * mm, 50 * mm)
     c.setFillColor(MUTED)
-    c.setFont("Barlow", 11)
-    c.drawCentredString(w / 2, h - 58 * mm, "Zambian Music Copyright Protection Society")
+    c.setFont("Caslon", 11)
+    c.drawCentredString(mid, h - 47 * mm, "Zambian Music Copyright Protection Society")
+    c.setFillColor(en.GREEN)
+    c.setFont("BarlowCond", 46)
+    c.drawCentredString(mid, h - 65 * mm, "Certificate of Membership")
     c.setFillColor(INK)
-    c.setFont("BarlowCond", 32)
-    c.drawCentredString(w / 2, h - 75 * mm, "Certificate of Membership")
-    c.setFont("Barlow", 12)
-    c.drawCentredString(w / 2, h - 90 * mm, "This certifies that")
-    c.setFont("BarlowCond", 38)
-    c.drawCentredString(w / 2, h - 106 * mm, member.legal_name)
-    c.setFont("Barlow", 12)
-    c.drawCentredString(w / 2, h - 120 * mm, f"is a registered {member.get_category_display()} of ZAMCOPS")
-    c.setFont("Barlow-Bold", 14)
-    c.drawCentredString(w / 2, h - 134 * mm, f"Membership number {member.member_number}")
-    c.setFont("Barlow", 11)
+    c.setFont("Caslon-Italic", 14)
+    c.drawCentredString(mid, h - 76 * mm, "This certifies that")
+    name, font, size = _fit_text(c, member.legal_name, "CaslonDisplay", 44, 205 * mm)
+    c.setFont(font, size)
+    c.drawCentredString(mid, h - 92.5 * mm, name)
+    c.setStrokeColor(ORANGE)
+    c.setLineWidth(0.8)
+    for a, b in ((mid - 75 * mm, mid - 4 * mm), (mid + 4 * mm, mid + 75 * mm)):
+        c.line(a, h - 98.5 * mm, b, h - 98.5 * mm)
+    c.setFillColor(ORANGE)
+    c.circle(mid, h - 98.5 * mm, 1.7 * mm, stroke=0, fill=1)
+    c.setFillColor(en.CREAM)
+    c.circle(mid, h - 98.5 * mm, 0.6 * mm, stroke=0, fill=1)
+    c.setFillColor(INK)
+    c.setFont("Caslon", 13)
+    c.drawCentredString(mid, h - 107 * mm, f"is a registered {member.get_category_display()} of ZAMCOPS")
+    # the number that identifies the member, and the dates
+    pw, ph, py = 176 * mm, 17 * mm, h - 130 * mm
+    c.setFillColor(en.GREEN)
+    c.rect(mid - pw / 2, py, pw, ph, stroke=0, fill=1)
+    for cx, label, value, f, z in ((mid - 58 * mm, "Member since", f"{member.registered_on:%d %B %Y}", "Caslon", 12), (mid, "ZAMCOPS member number", member.member_number, "PlexMono-SemiBold", 17),
+                                   (mid + 58 * mm, "Valid until", f"{member.expires_on:%d %B %Y}", "Caslon", 12)):
+        c.setFillColor(colors.HexColor("#B9D3C5"))
+        c.setFont("Barlow", 8.5)
+        c.drawCentredString(cx, py + 11.4 * mm, label)
+        c.setFillColor(colors.white)
+        c.setFont(f, z)
+        c.drawCentredString(cx, py + 4.6 * mm, value)
+    en.seal(c, mid - 17.5 * mm, 25.5 * mm, 35 * mm)
+    _sign_block(c, 34 * mm, 45 * mm, fallback_title="Authorised officer")
+    _qr_box(c, _verify_url(member.member_number), w - 64 * mm, 36 * mm, 30 * mm)
     c.setFillColor(MUTED)
-    c.drawCentredString(w / 2, h - 146 * mm, f"Member since {member.registered_on:%d %B %Y} · Valid until {member.expires_on:%d %B %Y}")
-    _sign_block(c, 30 * mm, 46 * mm, fallback_title="Authorised officer")
-    c.drawImage(_qr(_verify_url(member.member_number)), w - 62 * mm, 24 * mm, 34 * mm, 34 * mm)
     c.setFont("Barlow", 8)
-    c.drawRightString(w - 28 * mm, 20 * mm, "Scan to verify this certificate")
-    c.drawString(28 * mm, 24 * mm, "Validity is confirmed only by the verification page, which reflects the current membership status.")
+    c.drawCentredString(w - 49 * mm, 31.5 * mm, "Scan to check that this")
+    c.drawCentredString(w - 49 * mm, 28 * mm, "membership is valid today")
     c.showPage()
     c.save()
     return buf.getvalue()
@@ -213,9 +234,8 @@ def payment_receipt(payment) -> bytes:
     c.setFont("Barlow", 8.5)
     c.drawString(left, h - 40 * mm, "Zambian Music Copyright Protection Society")
     c.drawRightString(right, h - 40 * mm, "Lusaka, Zambia")
-    c.setFillColor(ORANGE)
-    c.rect(left, h - 45 * mm, right - left, 0.9 * mm, stroke=0, fill=1)
-    c.setFillColor(INK)
+    _letter_band(c, h - 49 * mm, w)
+    c.setFillColor(en.GREEN)
     c.setFont("BarlowCond", 34)
     c.drawString(left, h - 64 * mm, "Receipt")
     c.setFont("PlexMono-SemiBold", 11)
@@ -226,8 +246,9 @@ def payment_receipt(payment) -> bytes:
     c.drawRightString(right, h - 64.5 * mm, f"{when:%d %B %Y, %H:%M}")
     # the amount, on the dark band the certificate and letter also carry
     top, band = h - 74 * mm, 34 * mm
-    c.setFillColor(CARD_INK)
-    c.roundRect(left, top - band, right - left, band, 2.5 * mm, stroke=0, fill=1)
+    c.setFillColor(en.GREEN)
+    c.rect(left, top - band, right - left, band, stroke=0, fill=1)
+    en.rosette(c, right - 4 * mm, top - band / 2, 62 * mm, ORANGE, clip=(left, top - band, right - left, band), alpha=0.5)
     c.setFillColor(colors.HexColor("#9DB5A8"))
     c.setFont("Barlow", 10)
     c.drawString(left + 8 * mm, top - 9 * mm, "Amount received")
@@ -265,11 +286,7 @@ def payment_receipt(payment) -> bytes:
     c.setFont("Barlow", 9.5)
     for n, line in enumerate(["Scan the code with a phone camera. A genuine receipt opens on the", "ZAMCOPS website with the same number and amount.", "Issued after the payment was confirmed. No signature is needed."]):
         c.drawString(left + 41 * mm, (42.5 - n * 5) * mm, line)
-    c.setFillColor(CARD_INK)
-    c.rect(0, 0, w, 10 * mm, stroke=0, fill=1)
-    c.setFillColor(colors.HexColor("#9DB5A8"))
-    c.setFont("Barlow", 8)
-    c.drawString(left, 4 * mm, f"{settings.PUBLIC_SITE_URL.rstrip('/').split('://')[-1]}/verify/receipt/{r.number}")
+    _letter_foot(c, w, f"{settings.PUBLIC_SITE_URL.rstrip('/').split('://')[-1]}/verify/receipt/{r.number}")
     c.showPage()
     c.save()
     return buf.getvalue()
@@ -288,9 +305,30 @@ def _fonts():
     from reportlab.pdfbase.ttfonts import TTFont
 
     for name, file in [("Barlow", "Barlow-Regular.ttf"), ("Barlow-SemiBold", "Barlow-SemiBold.ttf"), ("Barlow-Bold", "Barlow-Bold.ttf"),
-                       ("BarlowCond", "BarlowCondensed-SemiBold.ttf"), ("PlexMono", "IBMPlexMono-Regular.ttf"), ("PlexMono-SemiBold", "IBMPlexMono-SemiBold.ttf")]:
+                       ("BarlowCond", "BarlowCondensed-SemiBold.ttf"), ("Caslon", "LibreCaslonText-Regular.ttf"), ("Caslon-Italic", "LibreCaslonText-Italic.ttf"),
+                       ("Caslon-Bold", "LibreCaslonText-Bold.ttf"), ("CaslonDisplay", "LibreCaslonDisplay-Regular.ttf"), ("PlexMono", "IBMPlexMono-Regular.ttf"), ("PlexMono-SemiBold", "IBMPlexMono-SemiBold.ttf")]:
         pdfmetrics.registerFont(TTFont(name, str(FONTS / file)))
     _fonts_ready = True
+
+
+def _face(text: str, font: str) -> str:
+    """`font`, or Barlow when a name has a letter that font lacks, so no letter is ever lost."""
+    from reportlab.pdfbase import pdfmetrics
+
+    have = pdfmetrics.getFont(font).face.charToGlyph
+    return font if all(ord(ch) in have for ch in text) else "Barlow-SemiBold"
+
+
+def _fit_text(c, text: str, font: str, size: float, width: float, least: float = 11) -> tuple[str, str, float]:
+    """(text, font, size) that fits on one line; only a title that is still too long at the smallest size is cut."""
+    font = _face(text, font)
+    while size > least and c.stringWidth(text, font, size) > width:
+        size -= 0.5
+    if c.stringWidth(text, font, size) > width:
+        while text and c.stringWidth(text + "…", font, size) > width:
+            text = text[:-1]
+        text = text.rstrip() + "…"
+    return text, font, size
 
 
 CARD_INK = colors.HexColor("#0D1914")
@@ -486,105 +524,175 @@ def clearance_number(work) -> str:
     return f"ZAMCOPS/CL/{work.reference}"
 
 
+def _letter_band(c, y, w):
+    """The engraved band under a letterhead, edge to edge."""
+    en.band(c, 0, y, w, 6 * mm)
+    c.setFillColor(en.GREEN)
+    c.rect(0, y + 6 * mm, w, 0.5 * mm, stroke=0, fill=1)
+    c.rect(0, y - 0.5 * mm, w, 0.5 * mm, stroke=0, fill=1)
+
+
+def _letter_foot(c, w, left_text, right_text=""):
+    c.setFillColor(en.GREEN)
+    c.rect(0, 0, w, 10 * mm, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#CFE0D6"))
+    c.setFont("Barlow", 8)
+    c.drawString(20 * mm, 4 * mm, left_text)
+    c.drawRightString(w - 20 * mm, 4 * mm, right_text)
+
+
 def work_clearance_letter(work) -> bytes:
     """Letter of Clearance: ZAMCOPS's confirmation that a work was reviewed and registered. Only issued for APPROVED works.
 
     It states what was registered and who declared which share. It is not a licence, and it does not assert an ISWC that has not been allocated."""
     from decimal import Decimal
+    from xml.sax.saxutils import escape
+
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.utils import simpleSplit
+    from reportlab.platypus import Paragraph, Table, TableStyle
 
     _fonts()
     buf = io.BytesIO()
     w, h = A4
+    left, right = 20 * mm, w - 20 * mm
+    full = right - left
     c = canvas.Canvas(buf, pagesize=A4)
-    ref = clearance_number(work)
+    ref, url = clearance_number(work), _work_verify_url(work.reference)
     c.setTitle(f"ZAMCOPS letter of clearance {ref}")
-    # letterhead: the ZAMCOPS print, wordmark, orange rule
-    draw_print(c, w, h)
-    _logo(c, 20 * mm, h - 34 * mm, 48 * mm)
-    c.setFillColor(MUTED)
-    c.setFont("Barlow", 8.5)
-    c.drawString(20 * mm, h - 40 * mm, "Zambian Music Copyright Protection Society")
-    c.drawRightString(w - 20 * mm, h - 24 * mm, "Lusaka, Zambia")
-    c.setFillColor(ORANGE)
-    c.rect(20 * mm, h - 45 * mm, w - 40 * mm, 0.9 * mm, stroke=0, fill=1)
-    # heading
-    c.setFillColor(INK)
-    c.setFont("BarlowCond", 30)
-    c.drawString(20 * mm, h - 62 * mm, "Letter of Clearance")
-    c.setFillColor(MUTED)
-    c.setFont("Barlow-SemiBold", 9)
-    c.drawString(20 * mm, h - 69 * mm, "REGISTRATION OF A MUSICAL WORK")
-    c.setFillColor(INK)
-    c.setFont("PlexMono-SemiBold", 9)
-    c.drawRightString(w - 20 * mm, h - 62 * mm, ref)
-    c.setFont("Barlow", 9)
-    c.setFillColor(MUTED)
     when = work.reviewed_at or work.created_at
-    c.drawRightString(w - 20 * mm, h - 68 * mm, f"Issued {when:%d %B %Y}")
-    # body
-    y = h - 84 * mm
-    c.setFillColor(INK)
-    c.setFont("Barlow", 10.5)
-    who = work.submitted_by
-    intro = (f"To whom it may concern. The Zambian Music Copyright Protection Society (ZAMCOPS) confirms that the musical work described below was submitted by "
-             f"{who.legal_name} (ZAMCOPS member no. {who.member_number or 'on file'}), was reviewed by ZAMCOPS, and has been registered in the ZAMCOPS repertoire.")
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import Paragraph, Table, TableStyle
+    pages = [1]
 
-    st = ParagraphStyle("b", fontName="Barlow", fontSize=10.5, leading=15, textColor=INK)
-    p = Paragraph(intro, st)
-    _, ph = p.wrap(w - 40 * mm, 100 * mm)
-    p.drawOn(c, 20 * mm, y - ph)
-    y -= ph + 8 * mm
+    def paper():
+        draw_print(c, w, h)
+        _logo(c, left, h - 33 * mm, 52 * mm)
+        c.setFillColor(MUTED)
+        c.setFont("Barlow", 8.5)
+        for n, line in enumerate(["Zambian Music Copyright Protection Society", "3rd Floor, Anchor House, Cairo Road", "P.O. Box 51259, Lusaka, Zambia"]):
+            c.drawRightString(right, h - (22 + n * 4.4) * mm, line)
+        _letter_band(c, h - 46 * mm, w)
+        _letter_foot(c, w, url.split("://")[-1], ref if pages[0] == 1 else f"{ref}, page {pages[0]}")
+
+    def para(text, y, font="Caslon", size=11, lead=16, color=INK, width=full):
+        q = Paragraph(text, ParagraphStyle("p", fontName=font, fontSize=size, leading=lead, textColor=color))
+        _, ph = q.wrap(width, 200 * mm)
+        q.drawOn(c, left, y - ph)
+        return y - ph
+
+    def styled(text, font):
+        return f'<font name="{_face(text, font)}">{escape(text)}</font>'
+
+    paper()
+    c.setFillColor(en.GREEN)
+    c.setFont("BarlowCond", 40)
+    c.drawString(left, h - 66 * mm, "Letter of Clearance")
+    c.setFillColor(INK)
+    c.setFont("PlexMono-SemiBold", 9.5)
+    c.drawRightString(right, h - 61 * mm, ref)
+    c.setFillColor(MUTED)
+    c.setFont("Caslon", 10)
+    c.drawRightString(right, h - 66.5 * mm, f"{when:%d %B %Y}")
+    who = work.submitted_by
+    y = para("To whom it may concern,", h - 74 * mm)
+    y = para(f"ZAMCOPS has reviewed the musical work named below and registered it in its repertoire. It was submitted by {styled(who.legal_name, 'Caslon-Bold')}"
+             + (f", ZAMCOPS member number {styled(who.member_number, 'Caslon-Bold')}." if who.member_number else "."), y - 2 * mm)
+    # the work itself
+    ph = 37 * mm
+    y -= 6 * mm + ph
+    c.setFillColor(en.GREEN)
+    c.rect(left, y, full, ph, stroke=0, fill=1)
+    en.rosette(c, right - 4 * mm, y + ph / 2, 62 * mm, ORANGE, clip=(left, y, full, ph), alpha=0.7)
+    c.setStrokeColor(colors.HexColor("#F3B587"))
+    c.setLineWidth(0.4)
+    c.rect(left + 1.4 * mm, y + 1.4 * mm, full - 2.8 * mm, ph - 2.8 * mm)
+    room = full - 44 * mm
+    title, font, size = _fit_text(c, work.title, "CaslonDisplay", 30, room, 19)
+    c.setFillColor(colors.white)
+    if title == work.title:
+        c.setFont(font, size)
+        c.drawString(left + 8 * mm, y + 21.5 * mm, title)
+    else:  # a long title takes two lines, smaller until it fits
+        size = 16
+        while len(lines := simpleSplit(work.title, font, size, room)) > 2 and size > 7:
+            size -= 0.5
+        c.setFont(font, size)
+        for n, line in enumerate(lines[:2]):
+            c.drawString(left + 8 * mm, y + (26 - n * 6.5) * mm, line)
     iswc = getattr(work, "iswc", None)
-    rows = [("Title", work.title)]
-    alts = [a.title for a in work.alt_titles.all()]
-    if alts:
-        rows.append(("Other titles", "; ".join(alts)))
-    rows += [("ZAMCOPS work reference", work.reference), ("Type", work.get_work_type_display()), ("Language", work.language or "—")]
+    x = left + 8 * mm
+    for label, value, step in (("Work reference", work.reference, 43), ("ISWC", iswc.iswc if iswc and iswc.iswc else "Not yet allocated", 37), ("Type", work.get_work_type_display(), 28), ("Registered", f"{when:%d %b %Y}", 0)):
+        c.setFillColor(colors.HexColor("#B9D3C5"))
+        c.setFont("Barlow", 8)
+        c.drawString(x, y + 12.2 * mm, label)
+        c.setFillColor(colors.white)
+        value, f, z = _fit_text(c, value, "Barlow-SemiBold", 10.5, (step or 30) * mm - 3 * mm, 7)
+        c.setFont(f, z)
+        c.drawString(x, y + 7.2 * mm, value)
+        x += step * mm
+    more = []
+    if alts := [a.title for a in work.alt_titles.all()]:
+        more.append(f"Also known as {escape('; '.join(alts))}.")
     if work.album_id:
-        rows.append(("Released on", f"“{work.album.title}” (album)"))
+        more.append(f"Released on the album {escape(work.album.title)}.")
     if work.on_behalf_of_id:
-        rows.append(("Registered on behalf of", work.on_behalf_of.name))
-    rows += [("ISWC", iswc.iswc if iswc and iswc.iswc else "Not yet allocated"), ("Registered on", f"{when:%d %B %Y}")]
-    t = Table([[Paragraph(f'<font color="#6a665d" size="8">{k.upper()}</font>', st), Paragraph(f"<b>{v}</b>", st)] for k, v in rows], colWidths=[48 * mm, w - 40 * mm - 48 * mm])
-    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#DDD6C6")), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
-    _, th = t.wrap(w - 40 * mm, 200 * mm)
-    t.drawOn(c, 20 * mm, y - th)
-    y -= th + 9 * mm
-    # ownership as declared and accepted
-    c.setFont("Barlow-Bold", 11)
-    c.drawString(20 * mm, y, "Registered writers and declared ownership shares")
+        more.append(f"Registered on behalf of {escape(work.on_behalf_of.name)}.")
+    if work.language:
+        more.append(f"Language: {escape(work.language)}.")
+    if more:
+        y = para(" ".join(more), y - 3.5 * mm, font="Barlow", size=9.5, lead=13, color=MUTED)
+    # who wrote it and who owns it
+    y -= 11 * mm
+    c.setFillColor(en.GREEN)
+    c.setFont("BarlowCond", 18)
+    c.drawString(left, y, "Registered writers and declared ownership shares")
     y -= 3 * mm
     shares = {}
     for k in work.claims.all():
         if k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current:
             shares[k.holder_id] = shares.get(k.holder_id, Decimal("0")) + k.percentage
-    data = [["WRITER", "ROLE", "ZAMCOPS MEMBER", "SHARE"]]
-    for ctb in work.contributions.select_related("party"):
+    cell = ParagraphStyle("w", fontName="Caslon", fontSize=11.5, leading=14.5, textColor=INK)
+    data, listed = [["Name", "Role", "ZAMCOPS member number", "Share"]], set()
+    for ctb in work.contributions.select_related("party__member"):
         pty = ctb.party
-        data.append([pty.name, ctb.get_role_display(), "Yes" if pty.is_member else "No", f"{shares.get(pty.id, Decimal('0')).normalize():f}%"])
-    wt = Table(data, colWidths=[62 * mm, 48 * mm, 32 * mm, 28 * mm - 0.1 * mm])
-    wt.setStyle(TableStyle([("FONT", (0, 0), (-1, 0), "Barlow-SemiBold", 7.5), ("TEXTCOLOR", (0, 0), (-1, 0), MUTED), ("FONT", (0, 1), (-1, -1), "Barlow", 10),
-                            ("ALIGN", (3, 0), (3, -1), "RIGHT"), ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#DDD6C6")),
-                            ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
-    _, wh = wt.wrap(w - 40 * mm, 200 * mm)
-    wt.drawOn(c, 20 * mm, y - wh)
-    y -= wh + 9 * mm
-    note = ParagraphStyle("n", fontName="Barlow", fontSize=9, leading=13, textColor=MUTED)
-    n = Paragraph("This letter confirms registration of the work and the ownership shares declared to ZAMCOPS at the date of issue. It is not a licence to use the work, "
-                  "and it does not transfer or create any right. It is issued electronically and is valid without a signature; its validity is confirmed only by the verification page reached by the code below, which shows the current status of the registration.", note)
-    _, nh = n.wrap(w - 40 * mm - 40 * mm, 100 * mm)
-    n.drawOn(c, 20 * mm, y - nh)
-    _sign_block(c, 20 * mm, 52 * mm)
-    c.drawImage(_qr(_work_verify_url(work.reference)), w - 52 * mm, 28 * mm, 32 * mm, 32 * mm)
-    c.setFont("Barlow", 7.5)
-    c.drawRightString(w - 20 * mm, 24 * mm, "Scan to verify this letter")
-    c.setFillColor(CARD_INK)
-    c.rect(0, 0, w, 10 * mm, stroke=0, fill=1)
-    c.setFillColor(colors.HexColor("#9DB5A8"))
-    c.setFont("Barlow", 7.5)
-    c.drawString(20 * mm, 4 * mm, f"{ref}  ·  {_work_verify_url(work.reference).replace('https://', '').replace('http://', '')}")
+        share = "" if pty.id in listed else f"{shares.get(pty.id, Decimal('0')).normalize():f}%"  # one person in two roles still has one share
+        listed.add(pty.id)
+        number = (pty.member.member_number or "Number not yet issued") if pty.is_member else "Not a member"
+        data.append([Paragraph(styled(pty.name, "Caslon-Bold"), cell), Paragraph(escape(ctb.get_role_display()), ParagraphStyle("r", parent=cell, fontName="Barlow", fontSize=10)), number, share])
+    base = [("FONT", (0, 0), (-1, 0), "Barlow-SemiBold", 8.5), ("TEXTCOLOR", (0, 0), (-1, 0), MUTED), ("FONT", (2, 1), (2, -1), "PlexMono-SemiBold", 9.5), ("FONT", (3, 1), (3, -1), "Barlow-Bold", 13), ("ALIGN", (3, 0), (3, -1), "RIGHT"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, 0), 1, en.GREEN), ("LINEBELOW", (0, 1), (-1, -1), 0.3, colors.HexColor("#C9C2B2")), ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (3, 0), (3, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]
+    table = Table(data, colWidths=[62 * mm, 38 * mm, 48 * mm, full - 148 * mm], repeatRows=1, style=TableStyle(base))
+    close = 91 * mm  # the note, signature, seal and code need this much at the foot of the last page
+    while True:
+        _, th = table.wrap(full, 1000 * mm)
+        if y - th >= close:
+            break
+        room = y - 16 * mm
+        if th <= room:  # every row fits but the foot does not: take the last rows over with it, so it never stands alone
+            room = max(th - 30 * mm, 24 * mm)
+        part = table.split(full, room)
+        if len(part) > 1:
+            _, th = part[0].wrap(full, 1000 * mm)
+            part[0].drawOn(c, left, y - th)
+            table = part[1]
+        c.showPage()
+        pages[0] += 1
+        paper()
+        title, font, size = _fit_text(c, work.title, "Caslon-Bold", 13, full, 9)
+        c.setFillColor(en.GREEN)
+        c.setFont(font, size)
+        c.drawString(left, h - 57 * mm, title)
+        y = h - 62 * mm
+    table.drawOn(c, left, y - th)
+    y -= th
+    para("This letter confirms the registration and the shares declared to ZAMCOPS on the date above. It is not a licence to use the work, and it does not transfer or create any right. "
+         "It is valid without a signature. Scan the code to see the current status of the registration.", y - 5 * mm, font="Barlow", size=9, lead=13, color=MUTED)
+    _sign_block(c, left, 34 * mm)
+    en.seal(c, w / 2 - 3 * mm, 15 * mm, 37 * mm)
+    _qr_box(c, url, right - 30 * mm, 26 * mm, 30 * mm)
+    c.setFillColor(MUTED)
+    c.setFont("Barlow", 8)
+    c.drawCentredString(right - 15 * mm, 21.5 * mm, "Scan to check this letter")
     c.showPage()
     c.save()
     return buf.getvalue()
