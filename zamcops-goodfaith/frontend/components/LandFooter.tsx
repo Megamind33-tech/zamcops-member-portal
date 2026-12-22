@@ -16,7 +16,7 @@ function MusicShapes() {
   );
 }
 
-const LINKS = [["#works", "Register your works"], ["#royalties", "Your royalties"], ["#estates", "When a member dies"], ["/login", "Sign in"], ["/staff/login", "Staff sign in"]];
+const LINKS = [["/register", "Join ZAMCOPS"], ["/login", "Sign in"], ["/open-account", "Open your account"], ["#estates", "A late member’s songs"]];
 
 /** The landing page's closing call and footer: an orange field that runs over a wave into a green one with the links and contacts. */
 export function LandFooter() {
@@ -25,7 +25,7 @@ export function LandFooter() {
       <div className="foot-top">
         <div className="land-in">
           <div className="foot-call">
-            <h2 className="land-h">Put your next song on record</h2>
+            <h2 className="land-h">Any format. <span>Still your song.</span></h2>
             <Link href="/register" className="btn">Join ZAMCOPS</Link>
           </div>
           <MusicShapes />
@@ -39,7 +39,7 @@ export function LandFooter() {
           <div className="foot-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/zamcops-wordmark.png" alt="ZAMCOPS" width={204} height={48} />
-            <p>Zambian Music Copyright Protection Society, member portal</p>
+            <p>Zambian Music Copyright Protection Society</p>
             <a className="btn" href="https://zamcops.org">Visit zamcops.org</a>
           </div>
           <nav aria-label="Footer">
@@ -58,14 +58,12 @@ export function LandFooter() {
             <section aria-labelledby="maker">
               <h3 id="maker">Orange Mobility Solutions</h3>
               <address>
-                <span>Built this portal and maintains it for ZAMCOPS.</span>
+                <span>Portal design and maintenance</span>
                 <a href="tel:+260976092585">+260 976 092585</a>
                 <a href="mailto:chansamax198@gmail.com">chansamax198@gmail.com</a>
               </address>
             </section>
           </div>
-          <small>Photos: Hassan Kibwana and Ayoola Salako / Unsplash</small>
-          <label className="still"><input type="checkbox" id="still" /> Stop the moving drawings</label>
         </div>
       </div>
     </footer>
