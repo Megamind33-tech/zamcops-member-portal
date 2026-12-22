@@ -21,6 +21,14 @@ def is_locked(m) -> bool:
     )
 
 
+RENEW_FIRST = "Your membership has ended. Renew it to use this again."
+
+
+def is_expired(m) -> bool:
+    """A full member whose membership ran out and was not renewed in time. They can look at what they have and renew."""
+    return m.status == Member.Status.LAPSED and bool(m.confirmed_at)
+
+
 class IsUnlockedMember(IsMember):
     """A member who owes the activation fee can see and pay it, and nothing else."""
     message = "Pay your activation fee to unlock your account. It is non-refundable and must be paid within your 3-month registration window."
@@ -39,7 +47,17 @@ class IsActiveMember(IsMember):
         if m.status == Member.Status.ACTIVE and not m.fee_paid_at:
             self.message = "Pay your activation fee to unlock this. It is non-refundable and must be paid within your 3-month registration window."
             return False
+        if is_expired(m):
+            self.message = RENEW_FIRST
         return m.status == Member.Status.ACTIVE
+
+
+class SeesOwnWorks(IsActiveMember):
+    """Active members, and members whose membership has ended: they still see their works, but change nothing."""
+
+    def has_permission(self, request, view):
+        ok = super().has_permission(request, view)
+        return ok or (request.method == "GET" and IsMember.has_permission(self, request, view) and is_expired(request.user.member))
 
 
 class IsPublisherMember(IsActiveMember):

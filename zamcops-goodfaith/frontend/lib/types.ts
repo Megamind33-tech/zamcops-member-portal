@@ -19,7 +19,7 @@ export type Payment = {
 };
 
 export type Dashboard = {
-  member: { name: string; category: Category; category_label: string; number: string | null; status: string; status_label: string; phase: string; registered_on: string | null; expires_on: string | null; days_left: number | null; fee_paid?: boolean; is_member?: boolean; fee_due?: string | null; registration_deadline?: string | null };
+  member: { name: string; category: Category; category_label: string; number: string | null; status: string; status_label: string; phase: string; registered_on: string | null; expires_on: string | null; days_left: number | null; closes_on: string | null; fee_paid?: boolean; is_member?: boolean; fee_due?: string | null; registration_deadline?: string | null };
   works: { total: number; approved: number; pending: number; draft: number; rejected: number };
   outstanding_payments: { count: number; total: Money; items: Payment[] };
   activity: { at: string; kind: string; title: string; detail: string }[];

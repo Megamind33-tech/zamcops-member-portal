@@ -1,5 +1,6 @@
 """Membership lifecycle: draft → pay → officer review → active → renew."""
 import calendar
+import logging
 from datetime import timedelta
 from datetime import date
 
@@ -11,6 +12,8 @@ from apps.zcore import audit
 from apps.zcore.models import Notification, Sequence
 
 from .models import CATEGORY_PREFIX, Category, Member, MembershipPeriod
+
+log = logging.getLogger(__name__)
 
 
 class MembershipError(Exception):
@@ -121,6 +124,9 @@ def on_activation_paid(payment):
         m.registration_deadline = add_months(timezone.localdate(), settings.REGISTRATION_WINDOW_MONTHS)
         m.status = Member.Status.ACTIVE if m.member_number else Member.Status.DRAFT
         fields += ["registration_deadline", "status"]
+        if m.expires_on and m.expires_on < timezone.localdate():  # or the nightly check would close the account they just paid for
+            m.expires_on = add_months(timezone.localdate(), settings.MEMBERSHIP_TERM_MONTHS)
+            fields.append("expires_on")
     m.save(update_fields=fields)
     body = "Your activation fee was received. A ZAMCOPS officer will activate your account shortly." if m.legacy_import and m.status == Member.Status.PENDING_PAYMENT else "Your fee was received. Complete your registration by getting your first work approved."
     Notification.objects.create(user=m.user, title="Payment received", body=body)
@@ -263,9 +269,54 @@ def sweep_registration_windows() -> int:
     return n
 
 
-def sweep_lapsed() -> int:
+def closes_on(member: Member) -> date | None:
+    """The last day a membership can be renewed before the account closes."""
+    return member.expires_on + timedelta(days=settings.MEMBERSHIP_GRACE_DAYS) if member.expires_on else None
+
+
+def ended_memberships():
+    """Full members whose renewal time has run out. Someone still completing registration has their own window."""
     cutoff = timezone.localdate() - timedelta(days=settings.MEMBERSHIP_GRACE_DAYS)
-    return Member.objects.filter(status=Member.Status.ACTIVE, expires_on__lt=cutoff).update(status=Member.Status.LAPSED)
+    return Member.objects.filter(status=Member.Status.ACTIVE, confirmed_at__isnull=False, expires_on__lt=cutoff)
+
+
+def _tell(member: Member, title: str, body: str) -> bool:
+    """Tell a member once, in the portal and by email. The title holds the date, so each year has its own."""
+    from apps.zcore.mail_design import send_notice
+
+    note, new = Notification.objects.get_or_create(user=member.user, title=title, defaults={"body": body})
+    if new and member.user.has_usable_password():
+        try:
+            send_notice(member.email, title, title, body, "Sign in to the member portal and open My Membership to renew.")
+        except Exception:  # the notice in the portal stays; one bad address must not stop the nightly job
+            log.warning("Renewal email could not be sent to member %s", member.pk)
+    return new
+
+
+def sweep_lapsed() -> int:
+    n = 0
+    for m in ended_memberships().select_related("user"):
+        if not Member.objects.filter(pk=m.pk, status=Member.Status.ACTIVE, expires_on=m.expires_on).update(status=Member.Status.LAPSED):
+            continue  # renewed a moment ago
+        audit.log(None, "member.lapsed", m, f"expired {m.expires_on}")
+        _tell(m, f"Your ZAMCOPS membership ended on {m.expires_on:%d %B %Y}",
+              "It was not renewed in time, so your account is closed for new work. Your works and royalties are safe. Renew to open everything again.")
+        n += 1
+    return n
+
+
+def remind_renewals() -> int:
+    """Once in the last 30 days, and once when it has ended but can still be renewed."""
+    today = timezone.localdate()
+    n = 0
+    for m in Member.objects.filter(status=Member.Status.ACTIVE, confirmed_at__isnull=False, expires_on__lte=today + timedelta(days=30),
+                                   expires_on__gte=today - timedelta(days=settings.MEMBERSHIP_GRACE_DAYS)).select_related("user"):
+        if m.expires_on >= today:
+            n += _tell(m, f"Your ZAMCOPS membership ends on {m.expires_on:%d %B %Y}", "Renew before then to keep your account open.")
+        else:
+            n += _tell(m, f"Renew your ZAMCOPS membership by {closes_on(m):%d %B %Y}",
+                       f"It ended on {m.expires_on:%d %B %Y}. After {closes_on(m):%d %B %Y} your account closes until you renew.")
+    return n
 
 
 def set_photo(member, upload):

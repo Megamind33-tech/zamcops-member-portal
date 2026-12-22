@@ -37,7 +37,7 @@ from apps.zcore import audit
 from apps.zcore.models import Notification
 
 from . import papers, pdfs, serializers as S
-from .permissions import IsActiveMember, IsMember, IsUnlockedMember, IsPublisherMember, has_staff_role, work_scope
+from .permissions import IsActiveMember, IsMember, SeesOwnWorks, IsUnlockedMember, IsPublisherMember, has_staff_role, is_expired, work_scope
 
 MULTI = [MultiPartParser, FormParser, JSONParser]
 
@@ -300,7 +300,7 @@ def dashboard(request):
     next_actions = []
     if m.status == "DRAFT":
         next_actions.append({"code": "complete_application", "label": "Complete your application", "missing": ms.missing_fields(m)})
-    if m.status == "PENDING_PAYMENT":
+    if m.status == "PENDING_PAYMENT" and not m.fee_paid_at:
         next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
     if m.status in {"ACTIVE", "LAPSED"} and (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)):
         next_actions.insert(0, {"code": "pay_activation", "label": f"Pay your activation fee (K{ms.registration_fee(m).amount:.0f}) to unlock your account"})
@@ -308,7 +308,7 @@ def dashboard(request):
         next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to complete registration"})
     if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:
         next_actions.append({"code": "renew", "label": "Renew your membership"})
-    if not m.signature and m.status != "REJECTED":
+    if not m.signature and m.status != "REJECTED" and not (m.legacy_import and m.status == "PENDING_PAYMENT"):  # they sign once activated
         next_actions.append({"code": "sign_application", "label": "Sign your application, so your forms can be issued"})
     if m.status == "ACTIVE" and m.fee_paid_at:
         next_actions.append({"code": "register_work", "label": "Register a work"})
@@ -322,6 +322,7 @@ def dashboard(request):
         "member": {"name": m.display_name, "category": m.category, "category_label": m.get_category_display(), "number": m.member_number,
                    "status": m.status, "status_label": m.get_status_display(), "phase": ms.current_status(m),
                    "registered_on": m.registered_on, "expires_on": m.expires_on, "days_left": days_left,
+                   "closes_on": ms.closes_on(m),
                    "fee_paid": bool(m.fee_paid_at), "is_member": m.is_member,
                    "fee_due": str(ms.registration_fee(m).amount) if (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)) else None, "registration_deadline": m.registration_deadline},
         "works": {"total": sum(counts.values()), "approved": counts.get("APPROVED", 0), "pending": counts.get("SUBMITTED", 0),
@@ -503,7 +504,7 @@ def _editable(w):
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsActiveMember])
+@permission_classes([SeesOwnWorks])
 def works(request):
     m = _member(request)
     if request.method == "POST":
@@ -537,9 +538,12 @@ def works(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsActiveMember])
+@permission_classes([SeesOwnWorks])
 def work_detail(request, pk):
-    return Response(work_dict(_own_work(request, pk), True))
+    d = work_dict(_own_work(request, pk), True)
+    if is_expired(_member(request)):
+        d["editable"] = False
+    return Response(d)
 
 
 def _guard(fn):

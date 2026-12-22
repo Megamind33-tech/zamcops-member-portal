@@ -20,7 +20,7 @@ from apps.royalties.models import PayoutItem, PayoutRequest, RoyaltyEntry
 from apps.zcore import audit
 
 from . import papers, pdfs
-from .permissions import IsUnlockedMember, IsUnlockedPublisher
+from .permissions import IsUnlockedMember, IsUnlockedPublisher, is_expired
 from .staff import FINANCE, staff_only
 from .views import _data_url, _member, bad, work_dict
 
@@ -94,6 +94,8 @@ def _payout_dict(r: PayoutRequest, staff: bool = False) -> dict:
 
 
 def _reason_cannot_request(m: Member, available) -> str | None:
+    if is_expired(m):
+        return "Your membership has ended. Your royalties are safe: renew your membership to collect them."
     if not m.is_member:
         return "Payouts open once your membership is complete: fee paid and your first work approved."
     if available <= 0:

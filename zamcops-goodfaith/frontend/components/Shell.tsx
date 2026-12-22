@@ -32,12 +32,14 @@ export const NAV: Item[] = [
 ];
 
 /** What a member can open before they have paid: existing members (locked) see only the fee and Payments; new applicants also need My Membership to apply and pay. */
-export function lockState(m: { status: string; legacy_import: boolean; fee_paid_at?: string | null; confirmed_at?: string | null }): "open" | "locked" | "applicant" {
+export function lockState(m: { status: string; legacy_import: boolean; fee_paid_at?: string | null; confirmed_at?: string | null }): "open" | "locked" | "applicant" | "expired" {
   if ((m.status === "ACTIVE" && !m.fee_paid_at) || (m.status === "LAPSED" && !m.confirmed_at) || (m.legacy_import && m.status === "PENDING_PAYMENT" && !m.fee_paid_at)) return "locked";
   if (!m.fee_paid_at) return "applicant";
+  if (m.status === "LAPSED") return "expired"; // the membership ran out: look at what is here and renew, change nothing
   return "open";
 }
-const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/pay", "/account", "/wipo", "/estates"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/pay", "/account", "/wipo", "/estates"] };
+const ALLOWED: Record<string, string[]> = { locked: ["/home", "/payments", "/pay", "/account", "/wipo", "/estates"], applicant: ["/home", "/membership", "/artists", "/royalties", "/payments", "/pay", "/account", "/wipo", "/estates"],
+  expired: ["/home", "/membership", "/works", "/royalties", "/payments", "/pay", "/account", "/wipo", "/estates"] };
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
@@ -57,7 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const lock = member ? lockState(member) : "open";
   const allowed = ALLOWED[lock];
-  const blocked = !!allowed && !allowed.some((h) => path === h || path.startsWith(h + "/"));
+  const blocked = !!allowed && !allowed.some((h) => path === h || path.startsWith(h + "/")) || (lock === "expired" && path === "/works/new");
 
   useEffect(() => {
     if (!loading && !member && !notMember) router.replace("/login");
@@ -79,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const items = NAV.filter((i) => (!i.publisherOnly || member.category === "PUBLISHER") && (!allowed || allowed.includes(i.href)));
   const out = async () => { await logout(); router.replace("/login"); };
   const pick = (h: string) => items.find((i) => i.href === h);
-  const tabs = (allowed ? [items[0], pick("/membership"), pick("/payments"), pick("/account")] : [items[0], pick("/works"), pick("/royalties"), pick("/payments")]).filter((i): i is (typeof items)[number] => !!i);
+  const tabs = (allowed && lock !== "expired" ? [items[0], pick("/membership"), pick("/payments"), pick("/account")] : [items[0], pick("/works"), pick("/royalties"), pick(lock === "expired" ? "/membership" : "/payments")]).filter((i): i is (typeof items)[number] => !!i);
 
   const here = items.filter((i) => isCurrent(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
   const rest = items.filter((i) => !tabs.includes(i));

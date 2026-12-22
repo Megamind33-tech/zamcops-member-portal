@@ -101,6 +101,7 @@ class ImportTests(TestCase):
         settle(Payment.objects.get(reference=p2.data["reference"]))  # the provider confirms this one
         m.refresh_from_db()
         self.assertEqual(m.status, "PENDING_PAYMENT")  # paid but still not active until staff act
+        self.assertEqual(c.get("/api/zam/me/dashboard/").data["next_actions"], [])  # nothing left for them to do, and not asked to pay again
         self.assertEqual((self.mo.get(f"{S}/imports/awaiting/?paid=1").data["total"], self.mo.get(f"{S}/imports/awaiting/?paid=0").data["total"]), (1, 0))
 
     def test_activation_registers_the_held_works(self):

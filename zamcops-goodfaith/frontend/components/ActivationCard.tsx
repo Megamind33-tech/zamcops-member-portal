@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Alert, Badge } from "@/components/ui";
 import { post } from "@/lib/api";
+import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { startPayment } from "@/lib/pay";
 import type { Payment } from "@/lib/types";
@@ -23,12 +24,12 @@ export function ActivationCard({ amount, deadline, lapsed }: { amount?: string |
       <section className="panel">
         <div className="balance">
           <div className="k">{lapsed ? "Registration window ended" : "Account activation"}</div>
-          <div className="fig">{lapsed ? "Pay again to restart" : amount ? `K${Number(amount)}` : "Activation fee"}</div>
-          <div className="s">{lapsed ? "The 3-month window ended before your registration was completed. The fee is non-refundable: pay it again to start a new 3-month window." : "The activation fee is non-refundable. To become a member, pay it and get your first work approved"}{!lapsed && deadline ? ` by ${deadline}.` : !lapsed ? " within 3 months." : ""}</div>
+          <div className="fig">{lapsed ? "Pay again to restart" : paid ? "Fee paid" : amount ? `K${Number(amount)}` : "Activation fee"}</div>
+          <div className="s">{lapsed ? "The 3-month window ended before your registration was completed. The fee is non-refundable: pay it again to start a new 3-month window." : paid ? "Thank you. There is nothing more to pay." : "The activation fee is non-refundable. To become a member, pay it and get your first work approved"}{!lapsed && !paid && deadline ? ` by ${date(deadline)}.` : !lapsed && !paid ? " within 3 months." : ""}</div>
         </div>
         {err && <Alert kind="red">{err}</Alert>}
         {paid ? (
-          <p><Badge status="VERIFIED" label="Fee paid" /> Thank you. If ZAMCOPS added you, an officer will activate your account and register your works; otherwise register your first work now.</p>
+          <p><Badge status="VERIFIED" label="Fee paid" /> If ZAMCOPS added you, an officer will activate your account and register your works; otherwise register your first work now.</p>
         ) : (
           <button className="btn" onClick={pay} disabled={busy || pays.loading}>{busy ? "Starting payment…" : amount ? `Pay K${Number(amount)} activation fee` : "Pay the activation fee"}</button>
         )}

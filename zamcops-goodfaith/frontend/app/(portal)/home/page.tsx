@@ -49,8 +49,10 @@ export default function Home() {
   }
 
   const status = active && !isMember ? (!m.fee_paid ? "Pay your activation fee to unlock your account." : `Get your first work approved by ${date(m.registration_deadline)} to become a member.`)
-    : isMember ? (m.days_left !== null && m.days_left >= 0 ? `${m.category_label}, member ${m.number}. Valid until ${date(m.expires_on)}.` : "Your membership needs renewing.")
+    : isMember ? (m.days_left !== null && m.days_left >= 0 ? `${m.category_label}, member ${m.number}. Valid until ${date(m.expires_on)}.` : `Your membership ended on ${date(m.expires_on)}. Renew by ${date(m.closes_on)} to keep your account open.`)
+    : m.status === "LAPSED" ? `Your membership ended on ${date(m.expires_on)}. Your works and royalties are safe. Renew to open everything again.`
     : m.status === "DRAFT" ? "Finish your profile and documents to apply."
+    : m.status === "PENDING_PAYMENT" && m.fee_paid ? "Your fee is paid. ZAMCOPS will now activate your account and your works."
     : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee."
     : m.status === "SUBMITTED" ? "ZAMCOPS is reviewing your application." : m.status_label;
   const hello = (
@@ -75,7 +77,7 @@ export default function Home() {
       {first && (
         <section className="next" aria-label="Next step">
           <div><h2>{first.label}</h2>{first.missing && first.missing.length > 0 ? <p>Still needed: {first.missing.map(words).join(", ")}</p> : <p>This is your next step.</p>}</div>
-          <Link className="btn" href={ACTION_LINK[first.code] ?? "/home"}>{first.code === "register_work" || first.code === "first_work" ? "Register a work" : "Continue"}</Link>
+          <Link className="btn" href={ACTION_LINK[first.code] ?? "/home"}>{first.code === "register_work" || first.code === "first_work" ? "Register a work" : first.code === "renew" ? "Renew membership" : "Continue"}</Link>
         </section>
       )}
 
