@@ -156,6 +156,8 @@ if AWS_STORAGE_BUCKET_NAME:
     AWS_DEFAULT_ACL = None
     AWS_QUERYSTRING_AUTH = True
 
+LABEL_API_ENABLED = True  # the unused record-label addresses (config/urls.py); prod.py closes them
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Celery

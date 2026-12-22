@@ -278,5 +278,5 @@ def payload_to_csv_zip(payload: dict[str, Any]) -> bytes:
 def export_filename(label: Label, export_format: str) -> str:
     stamp = timezone.now().strftime("%Y%m%d")
     if export_format == "json":
-        return f"goodfaith-{label.slug}-{stamp}.json"
-    return f"goodfaith-{label.slug}-{stamp}.zip"
+        return f"zamcops-{label.slug}-{stamp}.json"
+    return f"zamcops-{label.slug}-{stamp}.zip"
