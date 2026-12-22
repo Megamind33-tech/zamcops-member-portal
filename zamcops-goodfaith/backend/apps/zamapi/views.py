@@ -343,7 +343,7 @@ def payment_dict(p: Payment) -> dict:
     return {"reference": p.reference, "purpose": p.purpose, "purpose_label": p.get_purpose_display(), "amount": str(p.amount), "years": p.years,
             "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at,
             "verified_at": p.verified_at, "failure_reason": p.failure_reason, "has_receipt": hasattr(p, "receipt"),
-            "about": p.about}
+            "about": p.about, "waiting": p.status == "PENDING" and bool(p.charge_sent_at)}
 
 
 def _own_payment(request, reference) -> Payment:
@@ -388,6 +388,26 @@ def payment_verify(request, reference):
 
 @api_view(["POST"])
 @permission_classes([IsMember])
+def payment_mobile_money(request, reference):
+    """Send the approval prompt to the member's phone. Nothing is paid until the provider says so."""
+    try:
+        p = pay.request_mobile_money(_own_payment(request, reference), request.data.get("phone"), str(request.data.get("operator") or ""))
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+    return Response(payment_dict(p))
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
+def payment_retry(request, reference):
+    try:
+        return Response(payment_dict(pay.retry_payment(_own_payment(request, reference))))
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
 def payment_mock_settle(request, reference):
     """Development only: stand in for the gateway's own page."""
     if not settings.MOCK_PROVIDER_ENABLED:
@@ -415,8 +435,7 @@ def payment_receipt_pdf(request, reference):
 @permission_classes([AllowAny])
 @parser_classes([JSONParser])
 def payment_webhook(request):
-    p = pay.handle_webhook(request.body, request.headers)
-    return Response(status=200 if p else 400)
+    return Response(status=200 if pay.handle_webhook(request.body, request.headers) else 400)
 
 
 # ------------------------------------------------------------------ works
@@ -512,7 +531,7 @@ def _guard(fn):
     def wrapper(request, *a, **kw):
         try:
             return fn(request, *a, **kw)
-        except (svc.RepertoireError, iswc_mod.ISWCError) as e:
+        except (svc.RepertoireError, iswc_mod.ISWCError, pay.PaymentError) as e:
             return bad(str(e), 409)
         except DjangoValidationError as e:
             return bad("; ".join(e.messages), 400)

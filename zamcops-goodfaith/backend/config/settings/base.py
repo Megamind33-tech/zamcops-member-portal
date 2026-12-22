@@ -174,6 +174,11 @@ UPLOAD_MAX_BYTES = {"document": 10 * 1024 * 1024, "image": 5 * 1024 * 1024, "aud
 MALWARE_SCANNER = env("MALWARE_SCANNER", default="apps.zcore.uploads.no_scan")
 PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="apps.payments.providers.mock.MockProvider")
 PAYMENT_WEBHOOK_SECRET = env("PAYMENT_WEBHOOK_SECRET", default="")
+# Lenco: written by deploy/lenco-setup.sh. While PAYMENTS_LIVE is off, only the accounts in PAYMENT_TEST_EMAILS can pay.
+LENCO_API_KEY = env("LENCO_API_KEY", default="")
+LENCO_API_URL = env("LENCO_API_URL", default="https://api.lenco.co/access/v2")
+PAYMENTS_LIVE = env.bool("PAYMENTS_LIVE", default=False)
+PAYMENT_TEST_EMAILS = [e.strip().lower() for e in env("PAYMENT_TEST_EMAILS", default="").split(",") if e.strip()]
 PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")
 # Set on the server only. This repository is public: never write the real figures here, in tests or in a pull request.
 SERVICE_FEE_MEMBER = Decimal(env("SERVICE_FEE_MEMBER", default="0"))

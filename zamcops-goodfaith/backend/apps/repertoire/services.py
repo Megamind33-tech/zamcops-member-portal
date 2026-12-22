@@ -9,7 +9,7 @@ from apps.zcore import audit
 from apps.zcore.models import Notification, Sequence
 from apps.memberships.models import Member
 
-from .models import Contribution, Party, RightsClaim, Work
+from .models import Album, Contribution, Party, RightsClaim, Work
 
 HUNDRED = Decimal("100")
 C = RightsClaim
@@ -345,7 +345,7 @@ def registration_fee(item):
     from apps.payments.services import payments_open
 
     covered = item.submitted_at or getattr(item, "catalogue_id", None) or getattr(item, "album_id", None)
-    if covered or item.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists() or not payments_open():
+    if covered or item.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists() or not payments_open(item.member if isinstance(item, Album) else item.submitted_by):
         return Decimal("0.00")
     return settings.SERVICE_FEE_SONG_BLOCK
 

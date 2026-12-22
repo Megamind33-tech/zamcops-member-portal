@@ -1,6 +1,7 @@
 """Payment lifecycle. The only code allowed to mark a payment SUCCEEDED is
 `confirm_payment`, and it only does so from a provider-originated Verification."""
 import logging
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -26,9 +27,31 @@ def get_provider():
     return import_string(settings.PAYMENT_PROVIDER)()
 
 
-def payments_open() -> bool:
-    """False until a real provider is connected. The mock gateway counts only where it is switched on."""
-    return get_provider().name != "mock" or settings.MOCK_PROVIDER_ENABLED
+def payments_open(member: Member) -> bool:
+    """Can this member pay online? The mock gateway counts only where it is switched on. With Lenco connected, only the
+    named test accounts can pay until PAYMENTS_LIVE is on."""
+    if get_provider().name == "mock":
+        return settings.MOCK_PROVIDER_ENABLED
+    from .providers.lenco import sandbox
+
+    everyone = settings.PAYMENTS_LIVE and not sandbox()  # pretend money must never open to all members
+    return bool(settings.LENCO_API_KEY) and (everyone or member.user.email.lower() in settings.PAYMENT_TEST_EMAILS)
+
+
+def _settle_earlier(member, purpose, amount, **about):
+    """Before replacing an open payment by one with another amount, make sure the member is not approving it right now."""
+    old = Payment.objects.filter(member=member, purpose=purpose, status=Payment.Status.PENDING, charge_sent_at__isnull=False, **about).exclude(amount=amount).first()
+    if not old:
+        return
+    v = get_provider().verify(old)
+    if confirm_payment(old.pk, v).status == Payment.Status.SUCCEEDED:
+        raise PaymentError("Your earlier payment has just been confirmed. Refresh the page.")
+    if v.state == "PENDING" and not (v.raw.get("not_found") and _stale(old)):
+        raise PaymentError("You already have a payment waiting for approval on your phone. Approve or decline it, then try again.")
+
+
+def _stale(p: Payment) -> bool:
+    return p.charge_sent_at is not None and timezone.now() - p.charge_sent_at > timedelta(minutes=5)
 
 
 def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1) -> Decimal:
@@ -66,12 +89,13 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
 
     Reusing the open payment is the duplicate-payment guard: a double click or
     page refresh yields the same reference, never two charges."""
-    if not payments_open():
+    if not payments_open(member):
         raise PaymentError("Online payment is not open yet. ZAMCOPS is connecting its payment provider. Your registration window is protected: nothing is charged and nothing is lost. We will tell you as soon as you can pay.")
     if amount is None:
         amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0, years=years)
     if amount <= 0:
         raise PaymentError("Nothing to pay.")
+    _settle_earlier(member, purpose, amount, catalogue=catalogue, work=work, album=album)
     with transaction.atomic():
         existing = Payment.objects.select_for_update().filter(
             member=member, purpose=purpose, catalogue=catalogue, work=work, album=album, status=Payment.Status.PENDING
@@ -136,7 +160,7 @@ def confirm_payment(payment_id: int, verification, actor=None) -> Payment:
         p.failure_reason = ""
         p.save(update_fields=["status", "verified_at", "failure_reason"])
         Receipt.issue(p)
-        if p.service_fee > 0:
+        if p.service_fee > 0 and p.provider != "lenco-sandbox":  # pretend money earns nothing
             TechFeeEntry.objects.create(payment=p, member=p.member, amount=p.service_fee)
         audit.log(actor, "payment.succeeded", p, f"{p.currency} {p.amount} ref {p.reference}")
         _fulfil(p)
@@ -168,16 +192,77 @@ def verify_and_confirm(payment: Payment, actor=None) -> Payment:
     return confirm_payment(payment.pk, get_provider().verify(payment), actor)
 
 
-def handle_webhook(body: bytes, headers) -> Payment | None:
+def request_mobile_money(p: Payment, phone, operator: str) -> Payment:
+    """Ask the member to approve this payment on their phone. Safe to repeat: one payment is one charge."""
+    from .providers.lenco import OPERATORS, LencoError, clean_phone
+
+    provider = get_provider()
+    if not provider.name.startswith("lenco") or not payments_open(p.member):
+        raise PaymentError("Mobile money is not open yet.")
+    if p.status != Payment.Status.PENDING:
+        raise PaymentError("This payment is closed. Go back and start again.")
+    if operator not in OPERATORS:
+        raise PaymentError("Choose Airtel, MTN or Zamtel.")
+    try:
+        phone = clean_phone(phone)
+    except ValueError as e:
+        raise PaymentError(str(e)) from None
+    if p.charge_sent_at:
+        v = provider.verify(p)
+        if not v.raw.get("not_found"):
+            return confirm_payment(p.pk, v)
+    # Saved before the call: if the answer is lost, the portal still knows to ask Lenco what happened.
+    p.charge_sent_at = timezone.now()
+    p.provider = provider.name  # the system really asked: sandbox or live
+    p.save(update_fields=["charge_sent_at", "provider"])
+    try:
+        v = provider.charge(p.reference, p.amount, phone, operator)
+    except LencoError as e:
+        log.warning("Lenco refused %s: %s %s", p.reference, e.status, e)
+        if e.sure and "duplicate" not in str(e).lower():
+            Payment.objects.filter(pk=p.pk).update(charge_sent_at=None)
+            if e.status in {401, 403}:
+                raise PaymentError("Online payment is not working right now. Nothing was charged. Please tell ZAMCOPS.") from None
+            raise PaymentError("The payment was not accepted. Check the number and network, then try again. Nothing was charged.") from None
+        v = None  # unknown or already sent: the page keeps asking
+    if not getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+        from .tasks import check_payment
+
+        try:
+            for minutes in (3, 15, 50):
+                check_payment.apply_async((p.pk,), countdown=minutes * 60, retry=False, ignore_result=True)  # never keep the member waiting
+        except Exception:  # the notice from Lenco and the page still settle it
+            log.exception("Could not schedule payment checks for %s", p.reference)
+    return confirm_payment(p.pk, v) if v else p
+
+
+def retry_payment(p: Payment) -> Payment:
+    """A fresh payment after a failed one, unless the same thing has been paid or started since."""
+    if p.status != Payment.Status.FAILED:
+        return p
+    about = {"catalogue": p.catalogue, "work": p.work, "album": p.album}
+    later = Payment.objects.filter(member=p.member, purpose=p.purpose, created_at__gt=p.created_at, **about).exclude(status__in=["FAILED", "CANCELLED"]).first()
+    if later:
+        return later
+    v = get_provider().verify(p)
+    last = confirm_payment(p.pk, v)  # a late success at the provider counts as paid
+    if last.status != Payment.Status.FAILED:
+        return last
+    if v.state == "PAID":  # money arrived but did not match: a person must look, never charge again
+        raise PaymentError(f"Your payment needs checking by ZAMCOPS. Do not pay again. Give them this number: {p.reference}.")
+    return start_payment(p.member, p.purpose, amount=p.amount, years=p.years, **about)[0]
+
+
+def handle_webhook(body: bytes, headers) -> bool:
+    """True when the notice is genuine, even if it is not about a payment here: otherwise the provider keeps resending it."""
     parsed = get_provider().parse_webhook(body, headers)
     if not parsed:
-        return None
+        return False
     reference, verification = parsed
-    try:
-        p = Payment.objects.get(reference=reference)
-    except Payment.DoesNotExist:
-        return None
-    return confirm_payment(p.pk, verification)
+    p = Payment.objects.filter(reference=reference).first() if reference else None
+    if p:
+        confirm_payment(p.pk, verification)
+    return True
 
 
 def record_refund(payment: Payment, amount: Decimal, reason: str, actor, external_reference: str = "") -> Refund:

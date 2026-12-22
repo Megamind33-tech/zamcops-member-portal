@@ -46,6 +46,7 @@ class Payment(models.Model):
     provider = models.CharField(max_length=60, blank=True)
     provider_reference = models.CharField(max_length=120, blank=True)
     failure_reason = models.CharField(max_length=240, blank=True)
+    charge_sent_at = models.DateTimeField(null=True, blank=True, help_text="When the member was first asked to approve this on their phone.")
     created_at = models.DateTimeField(auto_now_add=True)
     verified_at = models.DateTimeField(null=True, blank=True)
 

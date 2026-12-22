@@ -98,16 +98,17 @@ class PaymentTests(TestCase):
         MockProvider.settle(p.reference, True)
         c = MockCharge.objects.get(reference=p.reference)
         body = json.dumps({"reference": p.reference, "state": "PAID", "txn_id": c.txn_id, "amount": "105.00", "currency": "ZMW"}).encode()
-        self.assertIsNone(pay.handle_webhook(body, {"X-Signature": "bad"}))
+        self.assertFalse(pay.handle_webhook(body, {"X-Signature": "bad"}))
         p.refresh_from_db()
         self.assertEqual(p.status, "PENDING")
         with self.settings(PAYMENT_WEBHOOK_SECRET="s3cret"):
-            good = pay.handle_webhook(body, {"X-Signature": MockProvider.sign(body)})
-        self.assertEqual(good.status, "SUCCEEDED")
+            self.assertTrue(pay.handle_webhook(body, {"X-Signature": MockProvider.sign(body)}))
+        p.refresh_from_db()
+        self.assertEqual(p.status, "SUCCEEDED")
 
     def test_webhook_refused_when_no_secret_configured(self):
         with self.settings(PAYMENT_WEBHOOK_SECRET=""):
-            self.assertIsNone(pay.handle_webhook(b"{}", {"X-Signature": MockProvider.sign(b"{}")}))
+            self.assertFalse(pay.handle_webhook(b"{}", {"X-Signature": MockProvider.sign(b"{}")}))
 
     def test_service_fee_by_kind_of_payment(self):
         def fee(p):
