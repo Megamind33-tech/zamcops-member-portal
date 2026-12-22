@@ -25,7 +25,7 @@ export const NAV: Item[] = [
   { href: "/statements", label: "Past Statements", icon: IconList, group: "Money" },
   { href: "/payments", label: "Payments", icon: IconCoin, group: "Money" },
   { href: "/membership", label: "My Membership", icon: IconCard, group: "Membership" },
-  { href: "/wipo", label: "My WIPO Record", icon: IconGlobe, group: "Membership" },
+  { href: "/wipo", label: "My ZAMCOPS Record", icon: IconGlobe, group: "Membership" },
   { href: "/estates", label: "Late relative's estate", icon: IconHeir, group: "Membership" },
   { href: "/documents", label: "Documents", icon: IconFile, group: "Membership" },
   { href: "/account", label: "Account", icon: IconUser, group: "Membership" },

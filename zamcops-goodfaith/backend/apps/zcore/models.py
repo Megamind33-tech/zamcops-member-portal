@@ -87,10 +87,11 @@ class MailingRecipient(models.Model):
         TAKEN = "TAKEN", "Being sent"
         SENT = "SENT", "Sent"
         FAILED = "FAILED", "Failed"
-        SKIPPED = "SKIPPED", "Unsubscribed"
+        SKIPPED = "SKIPPED", "Left out"
 
     mailing = models.ForeignKey(Mailing, on_delete=models.CASCADE, related_name="recipients")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    party = models.ForeignKey("wipo.WipoParty", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Invitations: a rights owner without an account.")
     email = models.EmailField()
     name = models.CharField(max_length=200)
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.WAITING)
@@ -99,7 +100,7 @@ class MailingRecipient(models.Model):
 
     class Meta:
         ordering = ["id"]
-        constraints = [models.UniqueConstraint(fields=["mailing", "user"], name="uniq_mailing_user")]
+        constraints = [models.UniqueConstraint(fields=["mailing", "user"], name="uniq_mailing_user"), models.UniqueConstraint(fields=["mailing", "party"], name="uniq_mailing_party")]
         indexes = [models.Index(fields=["mailing", "status"]), models.Index(fields=["status", "taken_at"])]
 
 
@@ -107,4 +108,11 @@ class EmailOptOut(models.Model):
     """Someone who asked for no more mailings. Codes and receipts they ask for are still sent."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="email_opt_out")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EmailStop(models.Model):
+    """An address that asked for no more email before its owner had an account."""
+
+    email = models.EmailField(unique=True)
     created_at = models.DateTimeField(auto_now_add=True)

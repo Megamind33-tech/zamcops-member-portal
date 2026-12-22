@@ -12,16 +12,34 @@ type Mailing = {
   counts: { waiting: number; taken: number; sent: number; failed: number; skipped: number };
   failed?: { id: number; name: string; email: string; error: string }[];
 };
-type List = Page<Mailing> & { ready: boolean; daily_limit: number | null; left_today: number | null; opted_out: number; test_to: string; audiences: { key: string; label: string; count: number }[] };
+type Invites = { opened: number; invited: number; no_email: number; shared: number; taken: number; failed: number };
+type List = Page<Mailing> & { invites: Invites; ready: boolean; daily_limit: number | null; left_today: number | null; opted_out: number; test_to: string; audiences: { key: string; label: string; count: number }[] };
 
 const TONE: Record<string, string> = { DRAFT: "DRAFT", SENDING: "PENDING", PAUSED: "REJECTED", STOPPED: "REJECTED", DONE: "VERIFIED" };
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const people = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "person" : "people"}`;
 const message = (x: unknown) => (x instanceof Error ? x.message : "That did not work. Try again.");
 
+const INVITE = {
+  subject: "Your ZAMCOPS account is ready to open",
+  body: "Dear {name},\n\nZAMCOPS now has an online portal for its members. The works we hold for you are already in it, and you can see them as soon as you open your account. The rest of the portal needs an activation fee.\n\nThese are your own numbers. You need one of them to open your account.",
+};
+const CLAIM = {
+  subject: "Your ZAMCOPS account is ready to open",
+  body: "Dear {name},\n\nZAMCOPS has added you and your works to the online member portal.\n\n1. Go to https://members.zamcopsportal.org/claim and enter your email and mobile number.\n2. Type the 6-digit code we email you, and choose a password. Your account is open.\n\nZAMCOPS will never phone or message you to ask for your password or your code.",
+};
+const READY: Record<string, { subject: string; body: string }> = { invite: INVITE, remind: { ...INVITE, subject: "Reminder: your ZAMCOPS account is ready to open" }, unclaimed: CLAIM };
+const BLANK = "Dear {name},\n\n";
+
 function Compose({ first, list, onChange, onSent }: { first: Mailing | null; list: List; onChange: () => void; onSent: () => void }) {
   const [id, setId] = useState(first?.id ?? null);
-  const [f, setF] = useState({ subject: first?.subject ?? "", body: first?.body ?? "Dear {name},\n\n", audience: first?.audience ?? "all" });
+  const [f, setF] = useState({ subject: first?.subject ?? "", body: first?.body ?? BLANK, audience: first?.audience ?? "all" });
+  const invite = f.audience === "invite" || f.audience === "remind";
+  /** Choosing an invitation fills in its wording, unless the officer has written their own. */
+  const choose = (audience: string) => {
+    const own = f.body !== BLANK && !Object.values(READY).some((r) => r.body === f.body);
+    setF(own ? { ...f, audience } : { audience, subject: READY[audience]?.subject ?? "", body: READY[audience]?.body ?? BLANK });
+  };
   const [err, setErr] = useState(""); const [ok, setOk] = useState(""); const [busy, setBusy] = useState(false);
   const group = list.audiences.find((a) => a.key === f.audience);
   const filled = !!f.subject.trim() && !!f.body.trim();
@@ -44,10 +62,11 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
       {err && <Alert kind="red">{err}</Alert>}
       {ok && <Alert kind="green">{ok}</Alert>}
       <Field label="Who gets it" htmlFor="ma" hint={group ? `${people(group.count)}. Anyone who stopped these emails is left out.` : undefined}>
-        <select id="ma" className="input" value={f.audience} onChange={(e) => setF({ ...f, audience: e.target.value })}>{list.audiences.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}</select>
+        <select id="ma" className="input" value={f.audience} onChange={(e) => choose(e.target.value)}>{list.audiences.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}</select>
       </Field>
       <Field label="Subject" htmlFor="ms"><input id="ms" className="input" maxLength={150} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
       <Field label="Message" htmlFor="mb" hint="{name} becomes each person's own name. Web addresses become links."><textarea id="mb" className="input" rows={12} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+      {invite && <p className="small muted">Under your message, each person gets their own IPI number and WIPO Connect ID, a button that opens the portal with the number filled in, and the 2 steps. A test shows made-up numbers.</p>}
       {late && <p className="small muted">The email plan allows {list.left_today} more in the next 24 hours. The rest go out by themselves as the limit frees up.</p>}
       <div className="row">
         <button className="btn ghost" disabled={busy || !filled || !list.ready} onClick={() => void run(async () => { const n = await save(); await post(`/staff/mailings/${n}/test/`); setOk(`Test sent to ${list.test_to}.`); })}>Send me a test</button>
@@ -82,7 +101,7 @@ function Report({ id, onChange }: { id: number; onChange: () => void }) {
         <div><span>Sent</span><b className="num">{m.counts.sent}</b></div>
         <div><span>Waiting</span><b className="num">{m.counts.waiting + m.counts.taken}</b></div>
         <div><span>Failed</span><b className="num">{m.counts.failed}</b></div>
-        <div><span>Unsubscribed</span><b className="num">{m.counts.skipped}</b></div>
+        <div><span>Left out</span><b className="num">{m.counts.skipped}</b></div>
       </div>
       <div className="row">
         {(m.status === "SENDING" || m.status === "PAUSED") && <button className="btn ghost" disabled={busy} onClick={() => void act("stop")}>Stop sending</button>}
@@ -104,6 +123,9 @@ export default function Emails() {
   if (loading && !data) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const close = () => { setOpen(null); void reload(); };
+  const count = (k: string) => data.audiences.find((a) => a.key === k)?.count ?? 0;
+  const i = data.invites;
+  const cannot = ([[i.no_email, "with no email address"], [i.shared, "who share an email address with another member"], [i.taken, "whose email address already has an account"], [i.failed, "whose email address did not work"]] as const).filter(([n]) => n > 0).map(([n, why]) => `${n.toLocaleString("en-GB")} ${why}`);
   const draft = open === "new" || open?.status === "DRAFT";
   return (
     <div className="page">
@@ -113,6 +135,16 @@ export default function Emails() {
           <div className="s">people can be emailed{data.opted_out > 0 ? `, ${data.opted_out} stopped these emails` : ""}.</div></div>
         {!data.ready && <Alert>Email is not connected on the server yet. You can write drafts now and send them once it is.</Alert>}
         <div className="row"><button className="btn" onClick={() => setOpen("new")}>Write an email</button></div>
+      </section>
+      <section className="panel">
+        <div className="panel-head"><h2>Invitations to open an account</h2></div>
+        <div className="stats">
+          <div><span>Can be invited now</span><b className="num">{count("invite")}</b></div>
+          <div><span>Invited</span><b className="num">{data.invites.invited}</b></div>
+          <div><span>Accounts opened</span><b className="num">{data.invites.opened}</b></div>
+          <div><span>Can be reminded</span><b className="num">{count("remind")}</b></div>
+        </div>
+        {cannot.length > 0 && <p className="small muted">Cannot be invited yet: {cannot.join("; ")}. Correct their email under Rights owners and they join the list.</p>}
       </section>
       <section className="panel">
         {data.results.length === 0 ? <Empty title="No emails yet">Emails you write to members appear here, with how many were delivered.</Empty> : (

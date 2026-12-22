@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from apps.zcore import audit
 from apps.zcore import mailing as ml
-from apps.zcore.models import EmailOptOut, Mailing, MailingRecipient
+from apps.zcore.models import EmailOptOut, EmailStop, Mailing, MailingRecipient
 from apps.zcore.ratelimit import hit
 
 from .staff import MEMBERSHIP, _page, staff_only
@@ -46,8 +46,9 @@ def mailings(request):
     r = _page(request, qs, lambda m: m)
     t = _tallies([m.id for m in r.data["results"]])
     r.data["results"] = [_row(m, t.get(m.id, {})) for m in r.data["results"]]
-    r.data.update(ready=ml.ready(), daily_limit=ml.daily_limit(), left_today=ml.left_today(), opted_out=EmailOptOut.objects.count(), test_to=request.user.email,
-                  audiences=[{"key": k, "label": v, "count": ml.audience(k).count()} for k, v in ml.AUDIENCES.items()])
+    size = ml.sizes()
+    r.data.update(ready=ml.ready(), daily_limit=ml.daily_limit(), left_today=ml.left_today(), opted_out=EmailOptOut.objects.count() + EmailStop.objects.count(), test_to=request.user.email,
+                  audiences=[{"key": k, "label": v, "count": size["audiences"][k]} for k, v in ml.AUDIENCES.items()], invites=size["invites"])
     return r
 
 
@@ -97,11 +98,14 @@ def mailing_action(request, pk, action):
 @permission_classes([AllowAny])
 def unsubscribe(request):
     """One click from the mail app, or the button on /unsubscribe. The signed link is the proof; nothing about the person is shown."""
-    user_id = ml.read_token(request.query_params.get("t") or request.data.get("t") or "")
+    who = ml.read_token(request.query_params.get("t") or request.data.get("t") or "")
     from apps.accounts.models import User
 
-    if not user_id or not User.objects.filter(pk=user_id).exists():
-        return bad("This link is not complete. Open it again from the email.")
     out = str(request.data.get("undo") or "") != "1"
-    ml.set_opt_out(user_id, out)
+    if isinstance(who, dict):
+        found = ml.set_party_stop(who["party"], out)
+    elif found := bool(who and User.objects.filter(pk=who).exists()):
+        ml.set_opt_out(who, out)
+    if not found:
+        return bad("This link is not complete. Open it again from the email.")
     return Response({"unsubscribed": out})

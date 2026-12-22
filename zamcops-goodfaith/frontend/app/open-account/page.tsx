@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { AuthFrame } from "@/components/AuthFrame";
 import { Alert, Field } from "@/components/ui";
 import { post } from "@/lib/api";
@@ -12,7 +12,8 @@ type Start = { method: "email"; to: string } | { method: "office" };
 function Form() {
   const { adopt } = useSession();
   const router = useRouter();
-  const [code, setCode] = useState("");
+  const invited = (useSearchParams().get("code") ?? "").slice(0, 40);
+  const [code, setCode] = useState(invited);
   const [sent, setSent] = useState<Start | null>(null);
   const [f, setF] = useState({ otp: "", password: "", consent: false });
   const [error, setError] = useState("");
@@ -47,7 +48,7 @@ function Form() {
     return (
       <form onSubmit={finish} noValidate>
         <h1 className="auth-h">Check your email</h1>
-        <p className="auth-sub">We sent a 6-digit code to <b>{sent.to}</b>, the address ZAMCOPS holds for you. It works for 15 minutes.</p>
+        <p className="auth-sub">Step 2 of 2. We sent a 6-digit code to <b>{sent.to}</b>, the address ZAMCOPS holds for you. It works for 15 minutes. You will sign in with this email address.</p>
         {error && <Alert kind="red">{error}</Alert>}
         <Field label="Code from the email" htmlFor="oo"><input id="oo" className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={f.otp} onChange={(e) => setF({ ...f, otp: e.target.value.replace(/\D/g, "") })} required /></Field>
         <Field label="Choose a password" htmlFor="ow" hint="At least 12 characters"><input id="ow" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
@@ -64,7 +65,7 @@ function Form() {
   return (
     <form onSubmit={start} noValidate>
       <h1 className="auth-h">Open your account</h1>
-      <p className="auth-sub">Already a ZAMCOPS member? Enter your IPI number. No IPI number? Use your WIPO ID instead. Already opened it? <Link href="/login">Sign in</Link></p>
+      <p className="auth-sub">{invited ? "Step 1 of 2. Your number is filled in. Press the button and we email you a code." : "Already a ZAMCOPS member? Enter your IPI number. No IPI number? Use your WIPO ID instead."} Already opened it? <Link href="/login">Sign in</Link></p>
       {error && <Alert kind="red">{error}</Alert>}
       <Field label="IPI number or WIPO ID" htmlFor="oc" hint="e.g. 01382281056, or 133-10302-R / 133-10793-N from your ZAMCOPS letter">
         <input id="oc" className="input mono" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} required />
@@ -77,5 +78,5 @@ function Form() {
   );
 }
 export default function OpenAccountPage() {
-  return <SessionProvider><AuthFrame title="Your music, your account."><Form /></AuthFrame></SessionProvider>;
+  return <SessionProvider><AuthFrame title="Your music, your account."><Suspense><Form /></Suspense></AuthFrame></SessionProvider>;
 }

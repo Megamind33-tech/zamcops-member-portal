@@ -242,4 +242,5 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="ZAMCOPS <no-reply@zamcop
 EMAIL_TIMEOUT = 20
 EMAIL_REPLY_TO = env("EMAIL_REPLY_TO", default="info@zamcops.org")  # where a member's answer to a mailing goes
 EMAIL_DAILY_LIMIT = env.int("EMAIL_DAILY_LIMIT", default=300)  # what the provider's plan allows a day; 0 = no daily limit
+LOGIN_EMAIL_CODES = env.bool("LOGIN_EMAIL_CODES", default=True)  # members confirm a new phone or computer with an emailed code; turn off only if email is down
 EMAIL_PER_SECOND = env.int("EMAIL_PER_SECOND", default=8)  # bulk sending speed; Resend refuses more than 10 a second

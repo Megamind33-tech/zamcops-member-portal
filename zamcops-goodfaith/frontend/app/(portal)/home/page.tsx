@@ -1,5 +1,6 @@
 "use client";
 import { IconCoin } from "@/components/icons";
+import { HeldWorks } from "@/components/HeldWorks";
 import { ActivationCard } from "@/components/ActivationCard";
 import { lockState } from "@/components/Shell";
 import Link from "next/link";
@@ -42,6 +43,7 @@ export default function Home() {
       <>
         <PageHead eyebrow={m.category_label} title={`Welcome, ${m.name.split(" ")[0]}`} lead="Pay the activation fee to unlock." />
         <ActivationCard amount={m.fee_due} deadline={m.registration_deadline} lapsed={m.status === "LAPSED"} />
+        <HeldWorks />
       </>
     );
   }

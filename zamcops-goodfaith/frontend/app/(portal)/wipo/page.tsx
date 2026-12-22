@@ -6,9 +6,10 @@ import { GroupChips, GroupsSection, type Group } from "@/components/Groups";
 import { Alert, Loading, LoadError } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
+import { useSession } from "@/lib/session";
 
 type Name = { full_name: string; name_type: string; main_id: string; ipi: string };
-type Work = { id: number; main_id: string; title: string; other_titles: string[]; iswc: string; status: string; registration_date: string | null; roles: string[]; shares: Record<string, string> };
+type Work = { id: number; main_id: string; title: string; other_titles: string[]; iswc: string; status: string; registration_date: string | null; roles: string[]; shares: Record<string, string>; problems: string[]; reports: { id: number; text: string; status: string; close_note: string }[] };
 type Corr = { id: number; field_label: string; current_value: string; proposed_value: string; status: string; status_label: string; raised_at: string; close_note: string; written?: boolean };
 type Rec = {
   main_id: string; type: string; status: string; society: string; member_since: string | null; birth_date: string | null; death_date: string | null; birth_place: string; ipi_base: string;
@@ -16,7 +17,7 @@ type Rec = {
   affiliations: { society: string; start: string; end: string; share: string; territory: string }[]; synced_at: string;
 };
 type Data = { status: "none" | "pending" } | {
-  status: "linked"; groups: Group[]; record: Rec; earned: string; works: { total: number; page: number; pages: number; results: Work[] }; corrections: Corr[]; fields: { code: string; label: string }[];
+  status: "linked"; groups: Group[]; record: Rec; earned: string; works: { total: number; page: number; pages: number; results: Work[]; counts: { all: number; problems: number; no_iswc: number } }; corrections: Corr[]; fields: { code: string; label: string }[];
 };
 
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -106,12 +107,38 @@ function Correct({ fields, onDone }: { fields: { code: string; label: string }[]
   );
 }
 
+/** What is wrong with one work, what the member said about it, and a way to say it. */
+function WorkCheck({ w, canReport, onDone }: { w: Work; canReport: boolean; onDone: () => void }) {
+  const [open, setOpen] = useState(false); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const waiting = w.reports.some((r) => r.status === "OPEN");
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    try { await post("/me/wipo/corrections/", { work: w.id, proposed_value: text }); setOpen(false); setText(""); onDone(); }
+    catch (x) { setErr(x instanceof Error ? x.message : "Could not send."); } finally { setBusy(false); }
+  };
+  return (
+    <div className="stack tight">
+      {w.problems.map((p) => <span key={p} className="dot bad">{p}</span>)}
+      {w.reports.map((r) => <span key={r.id} className={`dot ${r.status === "OPEN" ? "warn" : r.status === "DONE" ? "ok" : "bad"}`}>{r.status === "OPEN" ? `You reported: ${r.text}. ZAMCOPS is checking it.` : r.status === "DONE" ? `Corrected: ${r.text}` : `Not changed: ${r.close_note || r.text}`}</span>)}
+      {open ? (
+        <form onSubmit={send} className="stack tight">
+          {err && <Alert kind="red">{err}</Alert>}
+          <label className="field"><span>What is wrong with this work?</span><textarea className="input" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. my share is 60%, and the co-writer is missing" required /></label>
+          <div className="row tight"><button className="btn small" disabled={busy || text.trim().length < 5}>{busy ? "Sending…" : "Send to ZAMCOPS"}</button><button type="button" className="btn small ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
+        </form>
+      ) : canReport && !waiting && <div><button type="button" className="btn small ghost" aria-label={`Report a problem with ${w.title || w.main_id}`} onClick={() => setOpen(true)}>Report a problem</button></div>}
+    </div>
+  );
+}
+
 function Body() {
+  const { member } = useSession(); const [show, setShow] = useState("");
   const [q, setQ] = useState(""); const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useApi<Data>(`/me/wipo/?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  const { data, error, loading, reload } = useApi<Data>(`/me/wipo/?page=${page}${show ? `&show=${show}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   if (loading && !data) return <Loading />;
   if (error || !data) return <LoadError message={error || "Could not load your record."} retry={reload} />;
   if (data.status !== "linked") return <Connect pending={data.status === "pending"} onDone={reload} />;
+  const n = data.works.counts; const canReport = member?.status === "ACTIVE" && !!member.fee_paid_at;
   const r = data.record; const main = r.names[0];
   return (
     <div className="desk">
@@ -124,7 +151,7 @@ function Body() {
           { label: "IPI name number", value: main?.ipi, mono: true },
           { label: "Name number", value: main?.main_id, mono: true },
           { label: "Member since", value: r.member_since ? day(r.member_since) : "" },
-          { label: "Works", value: data.works.total.toLocaleString() },
+          { label: "Works", value: n.all.toLocaleString() },
           { label: "Past distributions", value: money(data.earned) },
         ]}
         actions={<Link className="btn small ghost" href="/statements">Past statements</Link>}
@@ -134,6 +161,11 @@ function Body() {
           <Section title="My works" hint="Every work WIPO Connect holds with you on it" flush>
             <div className="desk-tools ruled">
               <input className="input grow" type="search" placeholder="Search title, ISWC or work number" aria-label="Search my works" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+              <div className="filters grow min-w-0" role="group" aria-label="Filter my works">
+                {([["", "All", n.all], ["problems", "With a problem", n.problems], ["no_iswc", "No ISWC yet", n.no_iswc]] as const).map(([v, l, c]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => { setShow(v); setPage(1); }}>{l} ({c.toLocaleString()})</button>)}
+              </div>
+              {show === "no_iswc" && <p className="small muted grow">An ISWC is a song’s worldwide number. It helps other countries pay you. ZAMCOPS gets it for you once a work’s details are complete.</p>}
+              {!canReport && n.problems > 0 && <p className="small muted grow">Once your account is active you can report a problem to ZAMCOPS from here.</p>}
             </div>
             <div className="desk-scroll"><table className="table">
               <thead><tr><th>Title</th><th>My part</th></tr></thead>
@@ -141,7 +173,7 @@ function Body() {
                 {data.works.results.length === 0 && <tr><td colSpan={2} className="muted">No work matches.</td></tr>}
                 {data.works.results.map((w) => (
                   <tr key={w.id}>
-                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono block">{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span></td>
+                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono block">{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span><WorkCheck w={w} canReport={canReport} onDone={reload} /></td>
                     <td data-label="My part" className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
                   </tr>
                 ))}
