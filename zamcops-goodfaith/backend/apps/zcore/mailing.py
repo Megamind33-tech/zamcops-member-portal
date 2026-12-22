@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.html import escape, linebreaks, urlize
 
 from . import audit
+from .mail_design import SOCIETY, frame
 from .models import EmailOptOut, Mailing, MailingRecipient
 
 AUDIENCES = {
@@ -85,15 +86,9 @@ def build(m: Mailing, user_id: int, email: str, name: str, connection=None, test
     page = f"{site}/unsubscribe?t={t}"
     text = m.body.replace("{name}", name)
     foot = "You get this because you have a ZAMCOPS member portal account."
-    html = f"""<!doctype html><html><body style="margin:0;background:#f2f4f3;font-family:Arial,Helvetica,sans-serif;color:#13211b">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff">
-<tr><td style="padding:24px 28px;border-bottom:6px solid #ff6a00"><img src="{escape(site)}/brand/zamcops-wordmark.png" alt="ZAMCOPS" width="153" height="36" style="display:block;border:0"></td></tr>
-<tr><td style="padding:28px;font-size:16px;line-height:1.6">{linebreaks(urlize(text, nofollow=False, autoescape=True))}</td></tr>
-<tr><td style="padding:20px 28px;background:#0a4a32;color:#ffffff;font-size:13px;line-height:1.6">Zambian Music Copyright Protection Society<br>{foot}<br><a href="{escape(page)}" style="color:#ffffff">Stop these emails</a></td></tr>
-</table></td></tr></table></body></html>"""
+    html = frame(linebreaks(urlize(text, nofollow=False, autoescape=True)), f'{foot}<br><a href="{escape(page)}" style="color:#ffffff">Stop these emails</a>')
     return EmailMultiAlternatives(
-        ("[Test] " if test else "") + m.subject, f"{text}\n\n--\nZambian Music Copyright Protection Society\n{foot}\nStop these emails: {page}",
+        ("[Test] " if test else "") + m.subject, f"{text}\n\n--\n{SOCIETY}\n{foot}\nStop these emails: {page}",
         settings.DEFAULT_FROM_EMAIL, [email], reply_to=[settings.EMAIL_REPLY_TO], connection=connection, alternatives=[(html, "text/html")],
         headers={"List-Unsubscribe": f"<{site}/api/zam/unsubscribe/?t={t}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"})
 

@@ -169,3 +169,21 @@ class Mailings(TestCase):
         ml.run(m.pk)
         self.assertEqual((len(mail.outbox), sorted(self.tally(m))), (1, ["SENT", "SKIPPED"]))
         self.assertEqual(MailingRecipient.objects.count(), 2)
+
+
+class BrandedNoticeTests(TestCase):
+    def test_code_email_and_setup_test_are_branded(self):
+        from django.core.management import call_command
+
+        from apps.zcore.mail_design import send_notice
+
+        send_notice("a@example.zm", "Code", "Open <b>", "Enter it.", "Ten minutes.", code="123456")
+        call_command("send_branded_test", "b@example.zm", stdout=mock.Mock())
+        for m in mail.outbox:
+            html = m.alternatives[0][0]
+            self.assertIn("/brand/zamcops-wordmark.png", html)
+            self.assertIn("Zambian Music Copyright Protection Society", html)
+            self.assertIn("Zambian Music Copyright Protection Society", m.body)
+        self.assertIn(">123456<", mail.outbox[0].alternatives[0][0])
+        self.assertIn("123456", mail.outbox[0].body)
+        self.assertIn("Open &lt;b&gt;", mail.outbox[0].alternatives[0][0])

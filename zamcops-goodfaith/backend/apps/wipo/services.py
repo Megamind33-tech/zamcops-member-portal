@@ -315,10 +315,9 @@ def connect_with_code(member, code: str, request=None) -> dict:
     With no email on the record, an officer decides. The member is never shown someone else's record."""
     import secrets
 
-    from django.conf import settings
     from django.contrib.auth.hashers import make_password
     from django.core.cache import cache
-    from django.core.mail import send_mail
+    from apps.zcore.mail_design import send_notice
 
     from .models import WipoName
 
@@ -338,9 +337,8 @@ def connect_with_code(member, code: str, request=None) -> dict:
     if emails:
         otp = f"{secrets.randbelow(10**6):06d}"
         cache.set(f"wipo-link:{member.pk}", {"hash": make_password(otp), "party_id": party.party_id, "code": code.strip()[:40], "tries": 0}, OTP_MINUTES * 60)
-        send_mail("Your ZAMCOPS portal code", f"Your code to link your WIPO Connect record to your ZAMCOPS portal account is {otp}.\n\nIt works for {OTP_MINUTES} minutes. "
-                  "If you did not ask for it, ignore this email: nobody can link your record without this code.",
-                  getattr(settings, "DEFAULT_FROM_EMAIL", None), [emails[0]], fail_silently=False)
+        send_notice(emails[0], "Your ZAMCOPS portal code", "Link your WIPO Connect record", "Enter this code in the portal to link your record to your account.",
+                    f"It works for {OTP_MINUTES} minutes. If you did not ask for it, ignore this email: nobody can link your record without this code.", code=otp)
         return {"status": "code_sent", "to": _mask(emails[0])}
     WipoName.objects.filter(party_id=party.party_id).exclude(match=WipoName.Match.CONFIRMED).update(
         member=member, match=WipoName.Match.SUGGESTED, match_note=f"Member gave code {code.strip()[:40]}; no email in WIPO Connect, officer to confirm")
@@ -422,10 +420,9 @@ def start_open_account(code: str, ip: str = "") -> dict:
     Nothing about the record is shown, only a masked address, so a number on its own opens nothing."""
     import secrets
 
-    from django.conf import settings
     from django.contrib.auth.hashers import make_password
     from django.core.cache import cache
-    from django.core.mail import send_mail
+    from apps.zcore.mail_design import send_notice
 
     from apps.zcore.ratelimit import hit
 
@@ -446,9 +443,8 @@ def start_open_account(code: str, ip: str = "") -> dict:
         raise WipoError("A code was sent a short while ago. Check your email, or try again in an hour.")
     otp = f"{secrets.randbelow(10**6):06d}"
     cache.set(_otp_key(party.party_id), {"hash": make_password(otp), "email": emails[0], "tries": 0}, OTP_MINUTES * 60)
-    send_mail("Your ZAMCOPS portal code", f"Your code to open your ZAMCOPS member portal account is {otp}.\n\nIt works for {OTP_MINUTES} minutes. "
-              "If you did not ask for it, ignore this email: nobody can open your account without this code.",
-              getattr(settings, "DEFAULT_FROM_EMAIL", None), [emails[0]], fail_silently=False)
+    send_notice(emails[0], "Your ZAMCOPS portal code", "Open your member account", "Enter this code in the portal to open your account.",
+                f"It works for {OTP_MINUTES} minutes. If you did not ask for it, ignore this email: nobody can open your account without this code.", code=otp)
     return {"method": "email", "to": _mask(emails[0])}
 
 
