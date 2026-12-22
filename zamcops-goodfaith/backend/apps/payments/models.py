@@ -35,6 +35,8 @@ class Payment(models.Model):
     purpose = models.CharField(max_length=20, choices=Purpose.choices)
     catalogue = models.ForeignKey("repertoire.CatalogueSubmission", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
+    years = models.PositiveSmallIntegerField(default=1, help_text="Membership years this pays for.")
+    service_fee = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"), help_text="The part of the amount that is the portal service fee.")
     currency = models.CharField(max_length=3, default="ZMW")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)
     provider = models.CharField(max_length=60, blank=True)
@@ -131,8 +133,8 @@ class Refund(models.Model):
 
 
 class TechFeeEntry(models.Model):
-    """The technology provider's fee, recorded per successful composer/author
-    registration or renewal. An internal ledger line — NOT a member charge."""
+    """The portal service fee inside one successful payment. ZAMCOPS holds the money
+    and pays these monthly; see payments/statements.py."""
 
     class Status(models.TextChoices):
         ACCRUED = "ACCRUED", "Accrued"
@@ -144,11 +146,28 @@ class TechFeeEntry(models.Model):
     currency = models.CharField(max_length=3, default="ZMW")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACCRUED)
     accrued_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
     settled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-accrued_at"]
         verbose_name_plural = "technology fee entries"
+
+
+class ServiceFeeSettlement(models.Model):
+    """ZAMCOPS paid one month's service fees, from its own account."""
+
+    month = models.DateField(unique=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    reference = models.CharField(max_length=120)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-month"]
+
+    def __str__(self):
+        return f"{self.month:%B %Y}: ZMW {self.amount}"
 
 
 class MockCharge(models.Model):

@@ -243,7 +243,7 @@ class IswcAndPaymentTests(TestCase):
         fo = cl(officer("FINANCE_OFFICER"))
         reg = self.m.payments.first()  # the registration fee: never refundable
         row = fo.get(f"{S}/payments/?q={reg.reference}").data["results"][0]
-        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), row["tech_fee"]), ("SUCCEEDED", "105.00", True, "10.00"))
+        self.assertEqual((row["status"], row["amount"], bool(row["receipt"]), row["tech_fee"]), ("SUCCEEDED", "105.00", True, "5.00"))
         self.assertEqual(fo.post(f"{S}/payments/{reg.reference}/refund/", {"amount": "105", "reason": "Please"}, format="json").status_code, 409)
         pay_ = settle(pay_svc.start_payment(self.m, "MEMBERSHIP_RENEWAL")[0])
         self.assertEqual(fo.post(f"{S}/payments/{pay_.reference}/refund/", {"amount": "500", "reason": "x"}, format="json").status_code, 409)  # more than paid

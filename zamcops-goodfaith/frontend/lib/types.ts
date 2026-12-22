@@ -14,7 +14,7 @@ export type Member = {
 };
 
 export type Payment = {
-  reference: string; purpose: string; purpose_label: string; amount: Money; currency: string; status: string;
+  reference: string; purpose: string; purpose_label: string; amount: Money; years: number; currency: string; status: string;
   status_label: string; created_at: string; verified_at: string | null; failure_reason: string; has_receipt: boolean;
   catalogue: string | null;
 };
@@ -43,7 +43,7 @@ export type IsrcRecording = { id: number; isrc: string; isrc_display: string; ti
 export type Catalogue = { id: number; name: string; status: string; status_label: string; song_count: number; fee_total: Money; paid_total: Money; fee_outstanding: Money; calculation: string };
 export type CatalogueDetail = Catalogue & { works: Work[]; status_counts: Record<string, number>; has_import_errors: boolean };
 export type MemberDoc = { id: number; doc_type: string; doc_type_label: string; description: string; uploaded_at: string; review: string };
-export type Tariffs = { currency: string; membership: Record<Category, { first: Money; renewal: Money } | null>; catalogue: { amount: Money; block_size: number } | null; iswc_billing_enabled: boolean };
+export type Tariffs = { currency: string; membership: Record<Category, { first: Money; renewal: Money; max_years: number } | null>; catalogue: { amount: Money; block_size: number } | null; iswc_billing_enabled: boolean };
 
 export type Album = { id: number; reference: string; title: string; status: string; status_label: string; has_artwork: boolean; has_artwork_back: boolean; has_receipt: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean };
 export type AlbumDetail = Album & { tracks: (Work & { writers: number })[] };

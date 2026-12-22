@@ -5,12 +5,13 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
 from apps.zcore import audit
-from apps.memberships.models import Category, Member
-from apps.memberships.tariffs import catalogue_fee, membership_fee
+from apps.memberships.models import Member
+from apps.memberships.tariffs import catalogue_fee, catalogue_service_fee, membership_price, membership_service_fee
 
 from .models import Payment, Receipt, Refund, TechFeeEntry, Transaction
 
@@ -25,15 +26,15 @@ def get_provider():
     return import_string(settings.PAYMENT_PROVIDER)()
 
 
-def amount_for(member: Member, purpose: str, song_count: int = 0) -> Decimal:
+def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1) -> Decimal:
     if purpose == Payment.Purpose.MEMBERSHIP_FIRST:
         if member.existing_member:
             from apps.memberships.services import registration_fee
 
             return registration_fee(member).amount
-        return membership_fee(member.category, renewal=False).amount
+        return membership_price(member.category, years=years)
     if purpose == Payment.Purpose.MEMBERSHIP_RENEWAL:
-        return membership_fee(member.category, renewal=True).amount
+        return membership_price(member.category, renewal=True, years=years)
     if purpose == Payment.Purpose.ACTIVATION:
         from apps.memberships.models import Tariff
 
@@ -41,7 +42,17 @@ def amount_for(member: Member, purpose: str, song_count: int = 0) -> Decimal:
     return catalogue_fee(song_count)
 
 
-def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = ""):
+def service_fee_for(member: Member, purpose: str, catalogue=None, years: int = 1) -> Decimal:
+    """The portal's part of a payment, fixed when the payment is created."""
+    if purpose == Payment.Purpose.CATALOGUE:  # only the blocks not covered by an earlier payment
+        had = TechFeeEntry.objects.filter(payment__catalogue=catalogue, status=TechFeeEntry.Status.ACCRUED).aggregate(t=Sum("amount"))["t"] or Decimal("0.00")
+        return max(catalogue_service_fee(catalogue.song_count) - had, Decimal("0.00"))
+    if member.existing_member and purpose != Payment.Purpose.MEMBERSHIP_RENEWAL:
+        return settings.SERVICE_FEE_MEMBER
+    return membership_service_fee(member.category, purpose == Payment.Purpose.MEMBERSHIP_RENEWAL, years)
+
+
+def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = "", years: int = 1):
     """Create (or reuse the open) payment and ask the provider to initiate it.
 
     Reusing the open payment is the duplicate-payment guard: a double click or
@@ -49,7 +60,7 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
     if get_provider().name == "mock" and not settings.MOCK_PROVIDER_ENABLED:
         raise PaymentError("Online payment is not open yet. ZAMCOPS is connecting its payment provider. Your registration window is protected: nothing is charged and nothing is lost. We will tell you as soon as you can pay.")
     if amount is None:
-        amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0)
+        amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0, years=years)
     if amount <= 0:
         raise PaymentError("Nothing to pay.")
     with transaction.atomic():
@@ -63,7 +74,8 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
                 existing.status = Payment.Status.CANCELLED
                 existing.failure_reason = "Superseded: amount changed"
                 existing.save(update_fields=["status", "failure_reason"])
-            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, amount=amount)
+            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, amount=amount, years=years,
+                                             service_fee=min(service_fee_for(member, purpose, catalogue, years), amount))
         provider = get_provider()
         init = provider.initiate(payment, return_url)
         payment.provider = provider.name
@@ -115,8 +127,8 @@ def confirm_payment(payment_id: int, verification, actor=None) -> Payment:
         p.failure_reason = ""
         p.save(update_fields=["status", "verified_at", "failure_reason"])
         Receipt.issue(p)
-        if p.purpose in {Payment.Purpose.MEMBERSHIP_FIRST, Payment.Purpose.MEMBERSHIP_RENEWAL} and p.member.category in {Category.COMPOSER, Category.AUTHOR}:
-            TechFeeEntry.objects.create(payment=p, member=p.member, amount=settings.TECH_FEE_AMOUNT)
+        if p.service_fee > 0:
+            TechFeeEntry.objects.create(payment=p, member=p.member, amount=p.service_fee)
         audit.log(actor, "payment.succeeded", p, f"{p.currency} {p.amount} ref {p.reference}")
         _fulfil(p)
     return p
@@ -173,14 +185,14 @@ def record_refund(payment: Payment, amount: Decimal, reason: str, actor, externa
         p.status = Payment.Status.REFUNDED if p.refunded_total >= p.amount else Payment.Status.PARTIALLY_REFUNDED
         p.save(update_fields=["status"])
         if p.status == Payment.Status.REFUNDED:
-            TechFeeEntry.objects.filter(payment=p, status=TechFeeEntry.Status.ACCRUED).update(status=TechFeeEntry.Status.REVERSED)
+            TechFeeEntry.objects.filter(payment=p, status=TechFeeEntry.Status.ACCRUED).update(status=TechFeeEntry.Status.REVERSED, reversed_at=timezone.now())
         audit.log(actor, "payment.refund", p, f"{amount} — {reason}")
     return r
 
 
 def reconciliation_report(start, end):
     """Totals for finance, plus exceptions that need a human."""
-    from django.db.models import Count, Sum
+    from django.db.models import Count
 
     txns = Transaction.objects.filter(created_at__date__gte=start, created_at__date__lte=end)
     charges = txns.filter(kind="CHARGE")

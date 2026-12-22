@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MemberCard, PhotoUpload } from "@/components/MemberCard";
+import { YearsPicker } from "@/components/YearsPicker";
 import { SignaturePad } from "@/components/SignaturePad";
 import { ActivationCard } from "@/components/ActivationCard";
 import { Alert, Badge, Field, Loading, LoadError, PageHead } from "@/components/ui";
@@ -86,6 +87,7 @@ export default function Membership() {
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
   const [applyErr, setApplyErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [years, setYears] = useState(1);
   const [docType, setDocType] = useState(member?.category === "PUBLISHER" ? "BUSINESS_REG" : "ID");
 
   if (!member) return <Loading />;
@@ -113,7 +115,7 @@ export default function Membership() {
     setApplyErr("");
     if (!(await save())) { setApplyErr("Some details need fixing above before you can continue."); return; }
     try {
-      const res = await post<Payment | { submitted: true; status: string }>("/me/submit/");
+      const res = await post<Payment | { submitted: true; status: string }>("/me/submit/", { years });
       if (!("reference" in res)) {
         // the registration fee for this window is already paid: there is nothing to pay, so just show the new state
         await refresh();
@@ -129,7 +131,7 @@ export default function Membership() {
 
   async function renew() {
     try {
-      const p = await post<Payment>("/me/renew/");
+      const p = await post<Payment>("/me/renew/", { years });
       await startPayment(p.reference);
     } catch (err) { setMsg({ kind: "red", text: err instanceof Error ? err.message : "Could not start renewal." }); }
   }
@@ -169,7 +171,13 @@ export default function Membership() {
             {member.status === "ACTIVE" && <button className="btn" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
             {member.status === "ACTIVE" && <button className="btn ghost" onClick={() => dl("/me/certificate.pdf", "ZAMCOPS-certificate.pdf")}>Download certificate</button>}
             <button className="btn ghost" disabled={!member.has_signature} title={member.has_signature ? "" : "Sign first"} onClick={() => dl("/me/application.pdf", "ZAMCOPS-application-form.pdf")}>Application form</button>
-            {canRenew && <button className="btn ghost" onClick={renew}>Renew membership</button>}
+            {canRenew && member.category !== "PUBLISHER" && <button className="btn ghost" onClick={renew}>Renew membership</button>}
+          </div>
+        )}
+        {canRenew && member.category === "PUBLISHER" && (
+          <div className="stack above">
+            <YearsPicker id="ry" renewal value={years} onChange={setYears} />
+            <div><button className="btn ghost" onClick={renew}>Renew membership</button></div>
           </div>
         )}
         {member.status === "SUBMITTED" && <p className="muted">With ZAMCOPS for review.</p>}
@@ -245,6 +253,7 @@ export default function Membership() {
           <h2 className="panel-title">Apply</h2>
           <p className="muted">Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed.</p>
           {applyErr && <Alert kind="red">{applyErr}</Alert>}
+          {member.category === "PUBLISHER" && !member.existing_member && <YearsPicker id="ay" value={years} onChange={setYears} />}
           <button className="btn" onClick={apply} disabled={busy || member.missing.length > 0}>
             {member.status === "PENDING_PAYMENT" ? "Continue to payment" : "Submit and pay"}
           </button>

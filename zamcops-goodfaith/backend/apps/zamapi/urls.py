@@ -138,6 +138,8 @@ urlpatterns = [
     path("staff/iswc/", st.iswc_queue),
     path("staff/iswc/<int:pk>/<str:action>/", st.iswc_action),
     path("staff/payments/", st.payments),
+    path("staff/service-fees/", st.service_fees),
+    path("staff/service-fees.csv", st.service_fees_csv),
     path("staff/payments/<str:reference>/<str:action>/", st.payment_action),
     path("staff/audit/", st.audit_log),
     path("staff/users/", us.users),

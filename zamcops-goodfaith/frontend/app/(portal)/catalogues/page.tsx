@@ -36,7 +36,7 @@ function Body() {
         <div className="top">
           <div className="row"><h1>My Catalogues</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
-          <div className="s">{t?.catalogue ? `${kwacha(t.catalogue.amount)} per ${t.catalogue.block_size} songs.` : "Many songs at once."}</div>
+          <div className="s">{t?.catalogue ? `${kwacha(t.catalogue.amount)} for every ${t.catalogue.block_size} songs or fewer.` : "Many songs at once."}</div>
         </div>
         {err && <Alert kind="red">{err}</Alert>}
         <form onSubmit={create} className="new-form">

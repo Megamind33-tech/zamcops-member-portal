@@ -102,7 +102,7 @@ class JourneyAPITests(TestCase):
         self.assertEqual((m.status, m.member_number, m.category, m.expires_on), ("DRAFT", None, "COMPOSER", None))
 
     def test_author_k100_publisher_k1000_and_renewals(self):
-        for cat, fee, ren in (("AUTHOR", "105.00", "50.00"), ("PUBLISHER", "1050.00", "1000.00")):
+        for cat, fee, ren in (("AUTHOR", "105.00", "50.00"), ("PUBLISHER", "1050.00", "1050.00")):
             m = activate(make_member(cat, Member.Status.DRAFT))
             c = client_for(m.user)
             self.assertEqual(c.post(f"{API}/me/renew/").data["amount"], ren)
@@ -223,10 +223,10 @@ class CatalogueAPITests(TestCase):
     def test_fee_calculation_shown_before_payment(self):
         cid = self.c.post(f"{API}/catalogues/", {"name": "Back catalogue"}, format="json").data["id"]
         r = self.c.post(f"{API}/catalogues/{cid}/import/", {"file": self.csv(10)}, format="multipart").data
-        self.assertEqual((r["created"], r["catalogue"]["fee_total"]), (10, "250.00"))
-        self.assertIn("K250", r["catalogue"]["calculation"])
+        self.assertEqual((r["created"], r["catalogue"]["fee_total"]), (10, "258.75"))
+        self.assertIn("K258.75", r["catalogue"]["calculation"])
         r = self.c.post(f"{API}/catalogues/{cid}/import/", {"file": self.csv(5)}, format="multipart").data
-        self.assertEqual((r["catalogue"]["song_count"], r["catalogue"]["fee_total"], r["errors"][0]["problem"]), (15, "500.00", "title is required"))
+        self.assertEqual((r["catalogue"]["song_count"], r["catalogue"]["fee_total"], r["errors"][0]["problem"]), (15, "517.50", "title is required"))
         self.assertEqual(self.c.get(f"{API}/catalogues/{cid}/errors.csv").status_code, 200)
         self.assertEqual(self.c.get(f"{API}/catalogues/{cid}/report.csv").status_code, 200)
 
@@ -234,7 +234,7 @@ class CatalogueAPITests(TestCase):
         cid = self.c.post(f"{API}/catalogues/", {"name": "C"}, format="json").data["id"]
         self.c.post(f"{API}/catalogues/{cid}/import/", {"file": self.csv(12)}, format="multipart")
         p = self.c.post(f"{API}/catalogues/{cid}/pay/").data
-        self.assertEqual(p["amount"], "500.00")
+        self.assertEqual(p["amount"], "517.50")
         again = self.c.post(f"{API}/catalogues/{cid}/pay/").data  # double click -> same payment
         self.assertEqual(again["reference"], p["reference"])
         from apps.payments.providers.mock import MockProvider

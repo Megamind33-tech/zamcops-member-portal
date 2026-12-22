@@ -163,9 +163,27 @@ class RenewalTests(TestCase):
         self.assertEqual(self.m.status, "ACTIVE")
         self.assertEqual(self.m.expires_on, ms.add_months(timezone.localdate(), 12))
 
-    def test_publisher_renewal_is_k1000(self):
+    def test_publisher_renewal_is_k1050_a_year(self):
         pub = activate(make_member("PUBLISHER", Member.Status.DRAFT))
-        self.assertEqual(ms.start_renewal(pub).amount, 1000)
+        self.assertEqual(ms.start_renewal(pub).amount, 1050)
+        before = pub.expires_on
+        p = ms.start_renewal(pub, years=3)
+        self.assertEqual((p.amount, p.years), (3150, 3))
+        settle(p)
+        pub.refresh_from_db()
+        self.assertEqual(pub.expires_on, ms.add_months(before, 36))
+        with self.assertRaises(ms.MembershipError):
+            ms.start_renewal(self.m, years=2)
+
+    def test_publisher_joining_for_two_years_is_approved_for_two(self):
+        pub = make_member("PUBLISHER", Member.Status.DRAFT)
+        complete_application(pub)
+        p = ms.submit_application(pub, years=2)
+        self.assertEqual(p.amount, 2100)
+        settle(p)
+        pub.refresh_from_db()
+        pub = ms.approve(pub, None)
+        self.assertEqual(pub.expires_on, ms.add_months(timezone.localdate(), 24))
 
     def test_cannot_renew_while_unapproved(self):
         m = make_member("COMPOSER", status=Member.Status.SUBMITTED)
@@ -182,8 +200,8 @@ class RenewalTests(TestCase):
         self.m.refresh_from_db()
         self.assertEqual(self.m.status, "LAPSED")
 
-    def test_renewal_renewal_pays_tech_fee_again(self):
+    def test_composer_renewal_adds_no_service_fee(self):
         from apps.payments.models import TechFeeEntry
 
         self.renew()
-        self.assertEqual(TechFeeEntry.objects.filter(member=self.m).count(), 2)
+        self.assertEqual(TechFeeEntry.objects.filter(member=self.m).count(), 1)  # the registration only

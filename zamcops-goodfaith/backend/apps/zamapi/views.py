@@ -30,6 +30,7 @@ from apps.payments.providers.mock import MockProvider
 from apps.repertoire import catalogue as cat
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
+from apps.memberships.tariffs import MAX_YEARS, block_price, membership_price
 from apps.repertoire.models import (AlternativeTitle, CatalogueSubmission, Contribution, Party, RightsClaim, Work)
 from apps.zcore import audit
 from apps.zcore.models import Notification
@@ -59,12 +60,13 @@ def tariffs(request):
     out = {}
     for c in Category.values:
         try:
-            out[c] = {"first": str(Tariff.current("MEMBERSHIP_FIRST", c).amount), "renewal": str(Tariff.current("MEMBERSHIP_RENEWAL", c).amount)}
+            out[c] = {"first": str(Tariff.current("MEMBERSHIP_FIRST", c).amount), "renewal": str(membership_price(c, renewal=True)),
+                      "max_years": MAX_YEARS if c == Category.PUBLISHER else 1}
         except Exception:
             out[c] = None
     try:
         b = Tariff.current("CATALOGUE_BLOCK")
-        block = {"amount": str(b.amount), "block_size": b.block_size}
+        block = {"amount": str(block_price()), "block_size": b.block_size}
     except Exception:
         block = None
     try:
@@ -229,7 +231,7 @@ def submit_application(request):
     m = _member(request)
     try:
         m.refresh_from_db()
-        p = ms.submit_application(m)
+        p = ms.submit_application(m, request.data.get("years"))
     except ms.MembershipError as e:
         return bad(str(e), 409)
     if p is None:  # fee already received for this window; nothing more to pay
@@ -241,7 +243,7 @@ def submit_application(request):
 @permission_classes([IsMember])
 def renew(request):
     try:
-        p = ms.start_renewal(_member(request))
+        p = ms.start_renewal(_member(request), request.data.get("years"))
     except ms.MembershipError as e:
         return bad(str(e), 409)
     return Response(payment_dict(p), status=201)
@@ -338,7 +340,7 @@ def my_rights(request):
 
 # ------------------------------------------------------------------ payments
 def payment_dict(p: Payment) -> dict:
-    return {"reference": p.reference, "purpose": p.purpose, "purpose_label": p.get_purpose_display(), "amount": str(p.amount),
+    return {"reference": p.reference, "purpose": p.purpose, "purpose_label": p.get_purpose_display(), "amount": str(p.amount), "years": p.years,
             "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at,
             "verified_at": p.verified_at, "failure_reason": p.failure_reason, "has_receipt": hasattr(p, "receipt"),
             "catalogue": p.catalogue.name if p.catalogue_id else None}
@@ -644,7 +646,7 @@ def catalogue_dict(c: CatalogueSubmission, detail=False) -> dict:
     d = {"id": c.id, "name": c.name, "status": c.status, "status_label": c.get_status_display(), "song_count": c.song_count,
          "fee_total": str(c.fee_total), "paid_total": str(c.paid_total), "fee_outstanding": str(c.fee_outstanding),
          "next_price_step_at": ((c.song_count // 10) + 1) * 10 + 1 if c.song_count else 1,
-         "calculation": f"ceil({c.song_count} / 10) × K250 = K{c.fee_total}" if c.song_count else "Add songs to see the fee"}
+         "calculation": f"ceil({c.song_count} / 10) × K{block_price()} = K{c.fee_total}" if c.song_count else "Add songs to see the fee"}
     if detail:
         d["works"] = [work_dict(w) for w in c.works.select_related("iswc")[:500]]
         d["status_counts"] = {r["status"]: r["n"] for r in c.works.values("status").annotate(n=Count("id"))}

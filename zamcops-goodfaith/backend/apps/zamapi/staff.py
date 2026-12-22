@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from apps.memberships import services as ms
 from apps.memberships.models import Member, MemberDocument
 from apps.payments import services as pay
+from apps.payments import statements
 from apps.payments.models import Payment
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
@@ -333,6 +334,40 @@ def payment_action(request, reference, action):
     except pay.PaymentError as e:
         return bad(str(e), 409)
     return Response(_pay_row(p))
+
+
+@staff_only(FINANCE)
+def service_fees(request):
+    """The month's service fee statement. POST records that ZAMCOPS has paid it."""
+    try:
+        month = statements.parse_month(request.data.get("month") if request.method == "POST" else request.query_params.get("month"))
+        if request.method == "POST":
+            statements.settle(month, request.data.get("reference"), request.user, request)
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+    return Response(statements.statement(month))
+
+
+@staff_only(FINANCE)
+def service_fees_csv(request):
+    import csv
+
+    from django.http import HttpResponse
+
+    try:
+        month = statements.parse_month(request.query_params.get("month"))
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+    r = HttpResponse(content_type="text/csv")
+    r["Content-Disposition"] = f'attachment; filename="service-fees-{month:%Y-%m}.csv"'
+    out = csv.writer(r)
+    out.writerow(["date", "payment_reference", "member_number", "payment_for", "years", "member_paid", "service_fee"])
+    for sign, at, qs in zip((1, -1), ("accrued_at", "reversed_at"), statements.entries(month)):
+        for e in qs.order_by(at):
+            p = e.payment
+            out.writerow([getattr(e, at).astimezone(statements.LUSAKA).date(), p.reference, e.member.member_number or "", p.get_purpose_display() + (" (refunded)" if sign < 0 else ""), p.years, p.amount * sign, e.amount * sign])
+    audit.log(request.user, "servicefee.export", None, f"{month:%Y-%m}", request)
+    return r
 
 
 # ------------------------------------------------------------------ audit (super admin only)
