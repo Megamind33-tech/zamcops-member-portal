@@ -10,6 +10,7 @@ import { useApi } from "@/lib/hooks";
 
 type Claim = { id: number; holder: string; holder_id: number; holder_ipi: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
 type D = {
+  album_letter: boolean;
   id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; youtube_url?: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
   submitted_by_name: string; submitted_by_number: string | null; on_behalf_of: string | null; studio_receipt: boolean; needs_receipt: boolean; override_note: string;
   contributions: { id: number; party_id: number; name: string; is_member: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
@@ -55,6 +56,7 @@ export default function WorkReview() {
           <div className="s">{`${d.album ? `Track on “${d.album.title}” · ` : ""}${d.work_type} · ${d.language || "language not given"} · submitted by ${d.submitted_by_name}${d.submitted_by_number ? ` (${d.submitted_by_number})` : ""}${d.on_behalf_of ? ` on behalf of ${d.on_behalf_of}` : ""}`}</div>
           <div className="tools above">
             {d.status === "APPROVED" && <button className="btn" onClick={() => run(() => download(`/staff/works/${id}/clearance.pdf`, `ZAMCOPS-clearance-${d.reference}.pdf`), "Clearance letter downloaded.")}>Clearance letter</button>}
+            {d.album && d.album_letter && <button className="btn ghost" onClick={() => run(() => download(`/staff/works/${id}/album-clearance.pdf`, `ZAMCOPS-clearance-album-${d.album!.id}.pdf`), "Album letter downloaded.")}>Album letter</button>}
           </div>
         </div>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}

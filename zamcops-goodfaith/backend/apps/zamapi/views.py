@@ -31,11 +31,11 @@ from apps.repertoire import catalogue as cat
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
 from apps.memberships.tariffs import MAX_YEARS, block_price, membership_price
-from apps.repertoire.models import (AlternativeTitle, CatalogueSubmission, Contribution, Party, RightsClaim, Work)
+from apps.repertoire.models import (Album, AlternativeTitle, CatalogueSubmission, Contribution, Party, RightsClaim, Work)
 from apps.zcore import audit
 from apps.zcore.models import Notification
 
-from . import pdfs, serializers as S
+from . import papers, pdfs, serializers as S
 from .permissions import IsActiveMember, IsMember, IsUnlockedMember, IsPublisherMember, has_staff_role, work_scope
 
 MULTI = [MultiPartParser, FormParser, JSONParser]
@@ -258,7 +258,7 @@ def certificate(request):
     if not m.is_member:
         return bad("A certificate is issued once your first work is approved — until then you are not yet a member.", 409)
     audit.log(request.user, "certificate.download", m, m.member_number, request)
-    r = HttpResponse(pdfs.membership_certificate(m), content_type="application/pdf")
+    r = HttpResponse(papers.certificate(m), content_type="application/pdf")
     r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-certificate-{m.member_number}.pdf"'
     return r
 
@@ -426,7 +426,7 @@ def payment_receipt_pdf(request, reference):
     p = _own_payment(request, reference)
     if not hasattr(p, "receipt"):
         raise Http404
-    r = HttpResponse(pdfs.payment_receipt(p), content_type="application/pdf")
+    r = HttpResponse(papers.receipt(p), content_type="application/pdf")
     r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-receipt-{p.receipt.number}.pdf"'
     return r
 
@@ -467,7 +467,7 @@ def work_dict(w: Work, detail=False) -> dict:
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
                         "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
                        for c in w.claims.select_related("holder")],
-            "ownership": r,
+            "ownership": r, "album_letter": bool(w.album_id and svc.album_letter_songs(w.album)),
             "documents": [{"id": x.id, "doc_type": x.doc_type, "description": x.description} for x in w.documents.all()],
             "recordings": [{"id": x.id, "format": x.format, "duration_seconds": x.duration_seconds} for x in w.recordings.all()],
             "isrc_recordings": [{"id": x.id, "isrc": x.isrc, "isrc_display": format_isrc(x.isrc), "title": x.title or w.title, "performer": x.performer, "release_year": x.release_year,
@@ -625,6 +625,13 @@ def work_add_recording(request, pk):
     return Response(work_dict(w, True), status=201)
 
 
+TICK_FIRST = "Tick the box to confirm that everything you are submitting is true and complete."
+
+
+def declared(request) -> bool:
+    return request.data.get("declared") in (True, "true")
+
+
 @api_view(["POST"])
 @permission_classes([IsActiveMember])
 @_guard
@@ -633,8 +640,11 @@ def work_submit(request, pk):
     if w.album_id and not w.album.submitted_at:
         return bad("This track belongs to an album. Submit the whole album from its page — its covers and receipt are added once there.", 409)
     svc.check_song_files(w)
+    svc.check_can_submit(w)
+    if not declared(request):
+        return bad(TICK_FIRST)
+    svc.declare(w, request.user, request)
     if svc.registration_fee(w):
-        svc.check_can_submit(w)
         return Response({"payment": payment_dict(svc.start_registration_payment(_member(request), w))}, status=201)
     svc.submit_work(w)
     svc.notify_collaborators(w)
@@ -751,7 +761,11 @@ def catalogue_report(request, pk):
 @_guard
 def catalogue_pay(request, pk):
     c = _own_catalogue(request, pk)
+    if c.song_count and not declared(request):
+        return bad(TICK_FIRST)
     p = cat.start_payment_for(c)
+    c.works.filter(status=Work.Status.DRAFT).update(declared_at=timezone.now())
+    audit.log(request.user, "declaration.accept", c, c.name, request)
     return Response(payment_dict(p), status=201)
 
 
@@ -1067,10 +1081,18 @@ def membership_card_image(request):
     return r
 
 
-def _clearance_response(work):
-    r = HttpResponse(pdfs.work_clearance_letter(work), content_type="application/pdf")
-    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-clearance-{work.reference}.pdf"'
+def _letter(pdf: bytes, reference: str):
+    r = HttpResponse(pdf, content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="ZAMCOPS-clearance-{reference}.pdf"'
     return r
+
+
+def _album_letter(request, album):
+    songs = svc.album_letter_songs(album)
+    if not songs:
+        return bad("The album's letter of clearance is issued once ZAMCOPS has decided on every song. An approved song has its own letter now.", 409)
+    audit.log(request.user, "clearance.download", album, album.reference, request)
+    return _letter(papers.album_letter(album, songs), album.reference)
 
 
 def _clearable(w: Work) -> bool:
@@ -1088,7 +1110,7 @@ def work_clearance(request, pk):
     if not _clearable(w):
         return bad("A letter of clearance is issued once ZAMCOPS approves the work.", 409)
     audit.log(request.user, "clearance.download", w, w.reference, request)
-    return _clearance_response(w)
+    return _letter(papers.song_letter(w), w.reference)
 
 
 @api_view(["GET"])
@@ -1100,16 +1122,44 @@ def staff_work_clearance(request, pk):
     if not _clearable(w):
         return bad("A letter of clearance exists only for approved works.", 409)
     audit.log(request.user, "clearance.download", w, w.reference, request)
-    return _clearance_response(w)
+    return _letter(papers.song_letter(w), w.reference)
+
+
+@api_view(["GET"])
+@permission_classes([IsUnlockedMember])
+def album_clearance(request, pk):
+    """One Letter of Clearance for the whole album, for the member who registered it."""
+    return _album_letter(request, get_object_or_404(Album, pk=pk, member=_member(request)))
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def staff_album_clearance(request, pk):
+    """The same letter for staff, reached from any song on the album that they may see."""
+    if not request.user.is_staff:
+        return bad("Staff only.", 403)
+    w = get_object_or_404(Work.objects.filter(work_scope(request.user), album__isnull=False).select_related("album__member"), pk=pk)
+    return _album_letter(request, w.album)
+
+
+def _verify_album(reference):
+    a = Album.objects.select_related("member").filter(pk=int(reference[3:]), submitted_at__isnull=False).first()
+    songs = [t for t in a.tracks.order_by("id") if _clearable(t)] if a else []
+    if not songs or a.reference != reference:
+        return Response({"found": False}, status=404)
+    return Response({"found": True, "valid": True, "reference": a.reference, "title": a.title, "clearance_number": papers.letter_number(a), "registered_on": max(t.reviewed_at or t.created_at for t in songs),
+                     "registered_by": a.member.legal_name, "member_number": a.member.member_number, "songs": [{"reference": t.reference, "title": t.title} for t in songs]})
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def verify_clearance(request, reference):
+    if re.fullmatch(r"ZA-[0-9]{6,9}", reference):
+        return _verify_album(reference)
     w = Work.objects.select_related("submitted_by").filter(reference=reference).first()
     if not w or w.status in {Work.Status.DRAFT, Work.Status.IMPORTED}:
         return Response({"found": False}, status=404)
-    return Response({"found": True, "valid": _clearable(w), "reference": w.reference, "title": w.title, "clearance_number": pdfs.clearance_number(w),
+    return Response({"found": True, "valid": _clearable(w), "reference": w.reference, "title": w.title, "clearance_number": papers.letter_number(w),
                      "registered_on": w.reviewed_at, "registered_by": w.submitted_by.legal_name, "member_number": w.submitted_by.member_number})
 
 

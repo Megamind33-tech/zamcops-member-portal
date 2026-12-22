@@ -11,7 +11,7 @@ from apps.repertoire.models import Album, Work
 from apps.zcore.uploads import validate_upload
 
 from .permissions import IsActiveMember
-from .views import _guard, _member, bad, payment_dict, work_dict
+from .views import TICK_FIRST, _guard, _member, bad, declared, payment_dict, work_dict
 
 
 def _own_album(request, pk) -> Album:
@@ -27,7 +27,8 @@ def album_dict(a: Album, detail=False) -> dict:
     missing = svc.album_missing(a)
     d = {"id": a.id, "reference": a.reference, "title": a.title, "status": album_state(a), "status_label": "Submitted" if a.submitted_at else "Draft",
          "has_artwork": bool(a.artwork_thumb), "has_artwork_back": bool(a.artwork_back), "has_receipt": bool(a.receipt),
-         "track_count": len(tracks), "max_tracks": Album.MAX_TRACKS, "editable": not a.submitted_at, "missing": missing, "can_submit": not a.submitted_at and not missing, "fee": str(svc.registration_fee(a))}
+         "track_count": len(tracks), "max_tracks": Album.MAX_TRACKS, "editable": not a.submitted_at, "missing": missing, "can_submit": not a.submitted_at and not missing, "fee": str(svc.registration_fee(a)),
+         "letter": bool(svc.album_letter_songs(a, tracks))}
     if detail:
         d["tracks"] = [{**work_dict(t), "writers": t.contributions.count()} for t in tracks]
     return d
@@ -144,7 +145,11 @@ def album_submit(request, pk):
     a = _own_album(request, pk)
     if a.submitted_at:
         return bad("Already submitted.", 409)
-    if svc.registration_fee(a) and not svc.album_missing(a):
-        return Response({"payment": payment_dict(svc.start_registration_payment(_member(request), a))}, status=201)
+    if not svc.album_missing(a):
+        if not declared(request):
+            return bad(TICK_FIRST)
+        svc.declare(a, request.user, request)
+        if svc.registration_fee(a):
+            return Response({"payment": payment_dict(svc.start_registration_payment(_member(request), a))}, status=201)
     svc.submit_album(a)
     return Response(album_dict(a, True))

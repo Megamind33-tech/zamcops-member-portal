@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { Declaration } from "@/components/Declaration";
 import { NeedsActive } from "@/components/NeedsActive";
 import { PrivateImage } from "@/components/Cover";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
-import { post, upload } from "@/lib/api";
+import { download, post, upload } from "@/lib/api";
 import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { startPayment } from "@/lib/pay";
@@ -16,6 +17,7 @@ function Body({ id }: { id: string }) {
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
   const [t, setT] = useState({ title: "", language: "" });
   const [ver, setVer] = useState(0);
+  const [declared, setDeclared] = useState(false);
   if (loading) return <Loading />;
   if (error || !a) return <LoadError message={error || "Album not found."} retry={reload} />;
   const say = (kind: "" | "red" | "green", text: string) => setMsg({ kind, text });
@@ -28,7 +30,7 @@ function Body({ id }: { id: string }) {
   };
   const submit = async () => {
     try {
-      const r = await post<AlbumDetail | { payment: Payment }>(`/albums/${id}/submit/`);
+      const r = await post<AlbumDetail | { payment: Payment }>(`/albums/${id}/submit/`, { declared });
       if ("payment" in r) return await startPayment(r.payment.reference);
       setData(r); say("green", "Submitted. ZAMCOPS will review each track.");
     } catch (e) { say("red", e instanceof Error ? e.message : "Failed"); }
@@ -42,7 +44,10 @@ function Body({ id }: { id: string }) {
           <div className="row"><b className="num">Album · {a.reference}</b></div>
           <h1 className="fig mn">{a.title}</h1>
           <div className="s">{a.track_count} of {a.max_tracks} tracks</div>
-          <div className="tools above"><Badge status={a.status} label={a.status_label} /></div>
+          <div className="tools above">
+            <Badge status={a.status} label={a.status_label} />
+            {a.letter && <button type="button" className="btn small" onClick={() => download(`/albums/${a.id}/clearance.pdf`, `ZAMCOPS-clearance-${a.reference}.pdf`).catch((e) => say("red", e.message))}>Download clearance letter</button>}
+          </div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </section>
@@ -107,7 +112,8 @@ function Body({ id }: { id: string }) {
         <section className="panel">
           <h2 className="panel-title">Submit the album</h2>
           {a.missing.length > 0 ? <Alert>Still needed: {a.missing.join(", ")}.</Alert> : <p>Everything is in place. Submitting sends all {a.track_count} tracks to ZAMCOPS for review, each one reviewed on its own.</p>}
-          <button className="btn" disabled={!a.can_submit} onClick={submit}>{Number(a.fee) > 0 ? `Pay ${kwacha(a.fee)} and submit` : "Submit album"}</button>
+          {a.can_submit && <Declaration checked={declared} onChange={setDeclared} />}
+          <button className="btn" disabled={!a.can_submit || !declared} onClick={submit}>{Number(a.fee) > 0 ? `Pay ${kwacha(a.fee)} and submit` : "Submit album"}</button>
         </section>
       )}
     </div>

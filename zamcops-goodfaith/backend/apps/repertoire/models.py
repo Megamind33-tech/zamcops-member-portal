@@ -122,6 +122,7 @@ class Album(models.Model):
     receipt = models.FileField(storage=private_storage, upload_to="album_receipts/", null=True, blank=True, validators=[validator_for("document")])
     created_at = models.DateTimeField(auto_now_add=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    declared_at = models.DateTimeField(null=True, blank=True, editable=False, help_text="When the member ticked that everything submitted is true and complete.")
 
     class Meta:
         ordering = ["-created_at"]
@@ -172,6 +173,7 @@ class Work(models.Model):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    declared_at = models.DateTimeField(null=True, blank=True, editable=False, help_text="When the member ticked that everything submitted is true and complete.")
 
     class Meta:
         ordering = ["-created_at"]

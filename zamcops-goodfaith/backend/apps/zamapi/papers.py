@@ -1,20 +1,25 @@
-"""ZAMCOPS's official papers: the letter of clearance for one song or a whole album, and the certificate of membership.
+"""ZAMCOPS's official papers: the letter of clearance for one song or a whole album, the certificate of membership and the payment receipt.
 
-One look for all three: silver paper with the ZAMCOPS print, a silver edge with fine lettering, and a silver medal carrying the logo's own mark."""
+One look for all of them: silver paper with the ZAMCOPS print, a silver edge with fine lettering, and a silver seal carrying the logo's own mark.
+The Board Secretary signs the letters and the certificate."""
+import base64
 import io
+import json
 from decimal import Decimal
+from functools import lru_cache
 from math import cos, pi, sin
+from pathlib import Path
+from xml.sax.saxutils import escape
 
 from django.conf import settings
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.lib.utils import simpleSplit
+from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 
-from . import engraving as en
 from . import pdfs
 
 H = colors.HexColor
@@ -107,28 +112,30 @@ def _filled(c, path, cx, cy, r, tones, turn=1):
     c.restoreState()
 
 
-def medal(c, cx, cy, r, ribbons=True):
-    """A silver medal with the logo's mark in the middle. The ribbon tails carry the colours of the logo."""
-    if ribbons:
-        for lean, tone in ((-1, H("#1E7A4C")), (1, H("#E8590C"))):
-            c.saveState()
-            c.translate(cx + lean * r * 0.34, cy - r * 0.6)
-            c.rotate(lean * 16)
-            wide, long = r * 0.62, r * 1.35
-            p = c.beginPath()
-            p.moveTo(-wide / 2, 0)
-            p.lineTo(wide / 2, 0)
-            p.lineTo(wide / 2, -long)
-            p.lineTo(0, -long + wide * 0.42)
-            p.lineTo(-wide / 2, -long)
-            p.close()
-            c.setFillColor(tone)
-            c.drawPath(p, stroke=0, fill=1)
-            c.setFillColor(colors.white)
-            c.setFillAlpha(0.35)
-            for k in (-0.36, 0.28):
-                c.rect(wide * k, -long + wide * 0.42, wide * 0.07, long - wide * 0.42, stroke=0, fill=1)
-            c.restoreState()
+@lru_cache(maxsize=1)
+def _ribbons():
+    """The outlines of the three ribbons under the O of the logo."""
+    return json.loads((Path(__file__).parent / "assets" / "mark-ribbons.json").read_text())
+
+
+def _around(c, text, cx, cy, r, font, size, middle, inside=False):
+    """Text on a circle, centred on the angle `middle`. `inside` reads along the bottom."""
+    way = 1 if inside else -1
+    a = middle - way * c.stringWidth(text, font, size) / r / 2
+    c.setFont(font, size)
+    for ch in text:
+        half = c.stringWidth(ch, font, size) / r / 2
+        a += way * half
+        c.saveState()
+        c.translate(cx + r * cos(a), cy + r * sin(a))
+        c.rotate((a + way * pi / 2) * 180 / pi)
+        c.drawCentredString(0, 0, ch)
+        c.restoreState()
+        a += way * half
+
+
+def seal(c, cx, cy, r):
+    """A silver seal with the society's name around the logo's mark."""
     _filled(c, _toothed(c, cx, cy, r), cx, cy, r, SILVER)
     _filled(c, _disc(c, cx, cy, r * 0.88), cx, cy, r, SILVER[::-1], turn=-1)
     _filled(c, _disc(c, cx, cy, r * 0.84), cx, cy, r, [H("#FFFFFF"), H("#CDD1D5"), H("#EEF0F1")])
@@ -137,8 +144,8 @@ def medal(c, cx, cy, r, ribbons=True):
     for q in (0.84, 0.56):
         c.circle(cx, cy, r * q, stroke=1, fill=0)
     c.setFillColor(H("#2F3337"))
-    en._around(c, "ZAMBIAN MUSIC COPYRIGHT", cx, cy, r * 0.655, "Barlow-Bold", r * 0.128, pi / 2)
-    en._around(c, "PROTECTION SOCIETY", cx, cy, r * 0.745, "Barlow-Bold", r * 0.128, -pi / 2, inside=True)
+    _around(c, "ZAMBIAN MUSIC COPYRIGHT", cx, cy, r * 0.655, "Barlow-Bold", r * 0.128, pi / 2)
+    _around(c, "PROTECTION SOCIETY", cx, cy, r * 0.745, "Barlow-Bold", r * 0.128, -pi / 2, inside=True)
     _mark(c, cx, cy, r * 0.5)
 
 
@@ -146,28 +153,31 @@ def _mark(c, cx, cy, r):
     """The O of the logo with its ribbons, centred in a circle of radius r."""
     width = r * 1.28
     x, y = cx - width * 0.5, cy - width * 0.70
-    for name, tone in (("thin", en.LEAF), ("middle", en.RED), ("thick", en.GREEN)):
+    for name, tone in (("thin", H("#2F8F63")), ("middle", H("#B3261E")), ("thick", H("#0B3B2A"))):
         c.setFillColor(tone)
-        c.drawPath(en._path(c, [(x + a * width, y + b * width) for a, b in en._ribbons()[name]], close=True), stroke=0, fill=1)
+        p = c.beginPath()
+        for n, (a, b) in enumerate(_ribbons()[name]):
+            (p.lineTo if n else p.moveTo)(x + a * width, y + b * width)
+        p.close()
+        c.drawPath(p, stroke=0, fill=1)
     ox, oy = x + 0.5095 * width, y + 0.9265 * width
-    c.setFillColor(en.ORANGE)
+    c.setFillColor(pdfs.ORANGE)
     c.circle(ox, oy, 0.42 * width, stroke=0, fill=1)
     c.setFillColor(H("#F4F5F6"))
     c.circle(ox, oy, 0.15 * width, stroke=0, fill=1)
 
 
-def _head(c, number, when):
+def _head(c):
     pdfs._logo(c, L, HT - 31 * mm, 46 * mm)
     c.setFillColor(GREY)
     c.setFont("Barlow", 8)
     for n, line in enumerate(["Zambian Music Copyright Protection Society", "3rd Floor, Anchor House, Cairo Road", "P.O. Box 51259, Lusaka, Zambia"]):
-        c.drawString(L + 52 * mm, HT - (20.5 + n * 3.9) * mm, line)
-    medal(c, R - 14 * mm, HT - 29 * mm, 16.5 * mm)
+        c.drawRightString(R, HT - (20.5 + n * 3.9) * mm, line)
 
 
 def _title(c, words, number, when, y):
-    size = 31
-    while c.stringWidth(words, "Black", size) > FULL - 36 * mm:
+    size = 38
+    while c.stringWidth(words, "Black", size) > FULL:
         size -= 0.5
     _steel_text(c, L, y, words, size)
     c.setFillColor(INK)
@@ -185,16 +195,14 @@ def _para(c, text, y, size=10, lead=13.6, color=INK, x=L, width=FULL, align=4):
 
 
 def _strong(text):
-    from xml.sax.saxutils import escape
-
     return f'<font name="Barlow-Bold">{escape(str(text))}</font>'
 
 
-def _script(c, name, y, size=34, center=None):
-    text, font, z = pdfs._fit_text(c, name, "Script", size, FULL - (0 if center else 36 * mm), 16)
+def _script(c, name, y, size=34):
+    text, font, z = pdfs._fit_text(c, name, "Script", size, FULL, 16)
     c.setFillColor(INK)
     c.setFont(font, z if font == "Script" else z * 0.7)
-    c.drawCentredString(center, y, text) if center else c.drawString(L, y, text)
+    c.drawString(L, y, text)
 
 
 def _headline(c, small, big, under, y, size=27):
@@ -217,13 +225,36 @@ def _headline(c, small, big, under, y, size=27):
         c.drawCentredString(mid, y, line)
     if not under:
         return y - 1 * mm
-    c.setFont("Barlow-SemiBold", 10)
+    under, font, z = pdfs._fit_text(c, under, "Barlow-SemiBold", 10, FULL, 7)
+    c.setFont(font, z)
     c.drawCentredString(mid, y - 6 * mm, under)
     return y - 6 * mm
 
 
-def _foot(c, url, scan, page=""):
-    """Code to scan, embossed seal, signature: always in the same place."""
+def _sign(c, x, y, width):
+    """The Board Secretary's signature and name when a super administrator has uploaded them. Until then an empty line: never invented."""
+    from apps.memberships.models import OfficialSignature
+
+    o = OfficialSignature.get(OfficialSignature.Office.BOARD_SECRETARY)
+    if o:
+        img = ImageReader(io.BytesIO(base64.b64decode(o.image.split(",", 1)[-1])))
+        iw, ih = img.getSize()
+        k = min(width / iw, 16 * mm / ih)
+        c.drawImage(img, x, y + 1 * mm, iw * k, ih * k, mask="auto")
+    c.setStrokeColor(INK)
+    c.setLineWidth(0.4)
+    c.line(x, y, x + width, y)
+    title = (o and o.officer_title) or "Board Secretary"
+    lines = [(o.officer_name, "Barlow-Bold", 10, INK), (f"{title}, ZAMCOPS", "Barlow", 9, GREY)] if o else [("Board Secretary", "Barlow-Bold", 10, INK), ("ZAMCOPS", "Barlow", 9, GREY)]
+    for n, (text, font, size, tone) in enumerate(lines):
+        text, font, size = pdfs._fit_text(c, text, font, size, width, 6)
+        c.setFillColor(tone)
+        c.setFont(font, size)
+        c.drawString(x, y - (5 + n * 4.5) * mm, text)
+
+
+def _foot(c, url, scan, page="", signed=True):
+    """Code to scan, seal, signature: always in the same place."""
     base = 11.5 * mm
     c.setFillColor(colors.white)
     c.setStrokeColor(RULE)
@@ -233,8 +264,9 @@ def _foot(c, url, scan, page=""):
     c.setFillColor(GREY)
     c.setFont("Barlow", 7.5)
     c.drawString(L, base, scan)
-    medal(c, (L + R) / 2 + 2 * mm, base + 15.5 * mm, 14.5 * mm, ribbons=False)
-    pdfs._sign_block(c, R - 52 * mm, base + 11.5 * mm, 52 * mm)
+    seal(c, (L + R) / 2 + 2 * mm, base + 15.5 * mm, 14.5 * mm)
+    if signed:
+        _sign(c, R - 52 * mm, base + 11.5 * mm, 52 * mm)
     if page:
         c.setFillColor(GREY)
         c.setFont("Barlow", 7.5)
@@ -268,7 +300,7 @@ def _writers(work):
     return out
 
 
-def clearance_letter(works, number, url, holder, member_number, when, album="", declared=True, on_behalf="") -> bytes:
+def clearance_letter(works, number, url, holder, member_number, when, album="", declared=True, on_behalf="", note="") -> bytes:
     """One letter for one registration: a single song, or an album with every approved song on it."""
     pdfs._fonts()
     buf = io.BytesIO()
@@ -278,7 +310,7 @@ def clearance_letter(works, number, url, holder, member_number, when, album="", 
     count = f"{pdfs._words(len(works))} ({len(works)}) musical work{'s' if len(works) != 1 else ''}"
 
     _paper(c)
-    _head(c, number, when)
+    _head(c)
     _title(c, "Letter of Clearance", number, when, HT - 49 * mm)
     c.setFillColor(INK)
     c.setFont("Barlow-SemiBold", 9.5)
@@ -289,8 +321,8 @@ def clearance_letter(works, number, url, holder, member_number, when, album="", 
     behalf = f" on behalf of {_strong(on_behalf)}" if on_behalf else ""
     y = _para(c, f"To whom it may concern. It is certified that the {'album' if album else 'musical work'} named below, submitted by {_strong(holder)}{behalf}, was examined by ZAMCOPS and that "
               f"{f'its {count} are' if album else 'it is'} registered in the ZAMCOPS repertoire, with the writers and ownership shares declared in this letter.", HT - 88.5 * mm)
-    small, big = (f"Registered album, {len(works)} song{'s' if len(works) != 1 else ''}", album) if album else ("Registered song" if works[0].get_work_type_display() == "Song" else "Registered work", works[0].title)
-    y = _headline(c, small, big, "" if album else works[0].reference, y - (8 if album else 10) * mm, size=24 if album else 27)
+    small, big = (f"Registered album, {len(works)} song{'s' if len(works) != 1 else ''}", album) if album else ("Registered song" if works[0].get_work_type_display().startswith("Song") else "Registered work", works[0].title)
+    y = _headline(c, small, big, "" if album else works[0].reference + note, y - (8 if album else 10) * mm, size=24 if album else 27)
 
     # one row per song, the same table for one song and for ten
     roomy = 1.4 if len(works) <= 3 else 1.15 if len(works) <= 6 else 1.0
@@ -386,7 +418,7 @@ def certificate(member) -> bytes:
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"ZAMCOPS membership certificate {member.member_number}")
     _paper(c)
-    _head(c, "", None)
+    _head(c)
     mid = (L + R) / 2
     _steel_text(c, L, HT - 58 * mm, "Certificate", 44)
     c.setFillColor(INK)
@@ -412,6 +444,86 @@ def certificate(member) -> bytes:
         c.setFont("Barlow-Bold", 14)
         c.drawCentredString(x, HT - 207.5 * mm, f"{value:%d %B %Y}")
     _foot(c, f"{settings.PUBLIC_SITE_URL.rstrip('/')}/verify/{member.member_number}", "Scan to check this membership")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def verify_url(kind, reference) -> str:
+    return f"{settings.PUBLIC_SITE_URL.rstrip('/')}/verify/{kind}/{reference}"
+
+
+def letter_number(item) -> str:
+    return f"ZAMCOPS/CL/{item.reference}"
+
+
+def song_letter(work) -> bytes:
+    """Only for an APPROVED song. It says what was registered and who declared which share. It is not a licence."""
+    note = f", from the album {work.album.title}" if work.album_id else ""
+    if alts := [a.title for a in work.alt_titles.all()]:
+        note += f", also known as {'; '.join(alts)}"
+    who = work.submitted_by
+    return clearance_letter([work], letter_number(work), verify_url("work", work.reference), who.legal_name, who.member_number, work.reviewed_at or work.created_at,
+                            declared=bool(work.declared_at), on_behalf=work.on_behalf_of.name if work.on_behalf_of_id else "", note=note)
+
+
+def album_letter(album, songs) -> bytes:
+    """One letter for the album, with the approved `songs` only."""
+    who = album.member
+    return clearance_letter(songs, letter_number(album), verify_url("work", album.reference), who.legal_name, who.member_number, max(w.reviewed_at or w.created_at for w in songs),
+                            album=album.title, declared=all(w.declared_at for w in songs))
+
+
+def receipt(payment) -> bytes:
+    from django.utils import timezone
+
+    from apps.payments.statements import LUSAKA
+
+    pdfs._fonts()
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    r, m = payment.receipt, payment.member
+    c.setTitle(f"ZAMCOPS receipt {r.number}")
+    _paper(c)
+    _head(c)
+    when = timezone.localtime(payment.verified_at or r.issued_at, LUSAKA)
+    _title(c, "Receipt", r.number, when, HT - 52 * mm)
+    kwacha = payment.currency == "ZMW"
+    amount = f"K{payment.amount:,.2f}" if kwacha else f"{payment.currency} {payment.amount:,.2f}"
+    y = _headline(c, "Amount received", amount, pdfs.amount_in_words(payment.amount) if kwacha else "", HT - 78 * mm, size=44)
+    rows = [("Status", "Paid in full" if payment.status == "SUCCEEDED" else payment.get_status_display()), ("Received from", m.legal_name), ("ZAMCOPS member number", m.member_number), ("Category", m.get_category_display()),
+            ("Payment for", payment.get_purpose_display()), ("Title", payment.about), ("Membership years", str(payment.years) if payment.purpose.startswith("MEMBERSHIP") and payment.years > 1 else ""),
+            ("Payment reference", payment.reference), ("Time", f"{when:%H:%M}")]
+    y -= 12 * mm
+    c.setFillColor(INK)
+    c.rect(L, y - 6 * mm, FULL, 6 * mm, stroke=0, fill=1)
+    c.setFillColor(colors.white)
+    c.setFont("Barlow-SemiBold", 8)
+    c.drawString(L + 2 * mm, y - 4.1 * mm, "Payment details")
+    y -= 6 * mm
+    style = ParagraphStyle("v", fontName="Barlow-SemiBold", fontSize=10.5, leading=13.5, textColor=INK)
+    for n, (label, value) in enumerate((k, v) for k, v in rows if v):
+        q = Paragraph(escape(str(value)), style)
+        _, h = q.wrap(FULL - 56 * mm, 100 * mm)
+        tall = h + 4.4 * mm
+        if n % 2:
+            c.setFillColor(H("#EDEFF1"))
+            c.setFillAlpha(0.7)
+            c.rect(L, y - tall, FULL, tall, stroke=0, fill=1)
+            c.setFillAlpha(1)
+        c.setFillColor(GREY)
+        c.setFont("Barlow", 10)
+        c.drawString(L + 2 * mm, y - 2.2 * mm - 10.2, label)
+        q.drawOn(c, L + 54 * mm, y - 2.2 * mm - h)
+        y -= tall
+        c.setStrokeColor(RULE)
+        c.setLineWidth(0.4)
+        c.line(L, y, R, y)
+    _foot(c, verify_url("receipt", r.number), "Scan to check this receipt", signed=False)
+    c.setFillColor(INK)
+    c.setFont("Barlow-Bold", 10)
+    c.drawString(R - 52 * mm, 36 * mm, "Check this receipt")
+    _para(c, "Scan the code with a phone camera. A real receipt opens on the ZAMCOPS website with the same number and amount. No signature is needed.", 34 * mm, size=8.5, lead=11.5, color=GREY, x=R - 52 * mm, width=52 * mm, align=0)
     c.showPage()
     c.save()
     return buf.getvalue()

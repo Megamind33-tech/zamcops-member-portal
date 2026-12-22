@@ -35,9 +35,9 @@ class SongFeeTests(TestCase):
     def test_song_alone_is_paid_for_then_submitted(self):
         w, u = self.song()
         self.assertEqual(self.c.get(f"{u}/").data["fee"], "4.00")
-        p = self.c.post(f"{u}/submit/").data["payment"]
+        p = self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]
         self.assertEqual((p["amount"], p["about"], p["purpose_label"]), ("4.00", "Alone", "Song registration"))
-        self.assertEqual(self.c.post(f"{u}/submit/").data["payment"]["reference"], p["reference"])  # a double tap is one payment
+        self.assertEqual(self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]["reference"], p["reference"])  # a double tap is one payment
         w.refresh_from_db()
         self.assertEqual(w.status, "DRAFT")
         settle(Payment.objects.get(reference=p["reference"]))
@@ -45,12 +45,12 @@ class SongFeeTests(TestCase):
         self.assertEqual((w.status, str(TechFeeEntry.objects.get().amount)), ("SUBMITTED", "4.00"))
 
     def test_two_songs_can_wait_for_payment_at_once(self):
-        refs = {self.c.post(f"{self.song(t)[1]}/submit/").data["payment"]["reference"] for t in ("One", "Two")}
+        refs = {self.c.post(f"{self.song(t)[1]}/submit/", {"declared": True}, format="json").data["payment"]["reference"] for t in ("One", "Two")}
         self.assertEqual(len(refs), 2)
 
     def test_a_failed_payment_submits_nothing(self):
         w, u = self.song()
-        settle(Payment.objects.get(reference=self.c.post(f"{u}/submit/").data["payment"]["reference"]), ok=False)
+        settle(Payment.objects.get(reference=self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]["reference"]), ok=False)
         w.refresh_from_db()
         self.assertEqual((w.status, TechFeeEntry.objects.count()), ("DRAFT", 0))
 
@@ -59,19 +59,19 @@ class SongFeeTests(TestCase):
         submit_and_pay(self.c, u)
         w.refresh_from_db()
         svc.reject_work(w, make_super("o@example.zm"), "Fix the title")
-        r = self.c.post(f"{u}/submit/")
+        r = self.c.post(f"{u}/submit/", {"declared": True}, format="json")
         self.assertEqual((r.status_code, r.data["status"], TechFeeEntry.objects.count()), (200, "SUBMITTED", 1))
 
     def test_song_changed_while_paying_keeps_the_payment(self):
         w, u = self.song()
-        p = Payment.objects.get(reference=self.c.post(f"{u}/submit/").data["payment"]["reference"])
+        p = Payment.objects.get(reference=self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]["reference"])
         self.c.delete(f"{u}/artwork/?side=back")
         self.assertEqual(settle(p).status, "SUCCEEDED")
         w.refresh_from_db()
         self.assertEqual(w.status, "DRAFT")
         self.assertTrue(self.m.user.zam_notifications.filter(title="Paid, but not submitted yet").exists())
         self.files(u)
-        self.assertEqual(self.c.post(f"{u}/submit/").data["status"], "SUBMITTED")
+        self.assertEqual(self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["status"], "SUBMITTED")
 
     def test_album_pays_once_for_all_its_songs(self):
         a = self.c.post(f"{API}/albums/", {"title": "Ten"}, format="json").data
@@ -91,4 +91,4 @@ class SongFeeTests(TestCase):
         self.assertFalse(pay.payments_open(self.m))
         _, u = self.song()
         self.assertEqual(self.c.get(f"{u}/").data["fee"], "0.00")
-        self.assertEqual((self.c.post(f"{u}/submit/").status_code, Payment.objects.filter(purpose="SONG").count()), (200, 0))
+        self.assertEqual((self.c.post(f"{u}/submit/", {"declared": True}, format="json").status_code, Payment.objects.filter(purpose="SONG").count()), (200, 0))

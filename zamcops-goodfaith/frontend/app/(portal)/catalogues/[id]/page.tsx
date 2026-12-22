@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { Declaration } from "@/components/Declaration";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { download, post, upload } from "@/lib/api";
@@ -14,6 +15,7 @@ type ImportResult = { created: number; errors: { row: number; title: string; pro
 
 function Body({ id }: { id: string }) {
   const { data: c, error, loading, reload, setData } = useApi<CatalogueDetail>(`/catalogues/${id}/`);
+  const [declared, setDeclared] = useState(false);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   if (loading) return <Loading />;
@@ -35,7 +37,7 @@ function Body({ id }: { id: string }) {
     } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not add the song." }); } finally { setBusy(false); }
   }
   const pay = async () => {
-    try { const p = await post<Payment>(`/catalogues/${id}/pay/`); await startPayment(p.reference); } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not start payment." }); }
+    try { const p = await post<Payment>(`/catalogues/${id}/pay/`, { declared }); await startPayment(p.reference); } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not start payment." }); }
   };
   const dl = (path: string, name: string) => download(path, name).catch((x) => setMsg({ kind: "red", text: x.message }));
   const outstanding = Number(c.fee_outstanding) > 0;
@@ -47,7 +49,8 @@ function Body({ id }: { id: string }) {
           <div className="row"><b>Catalogue</b><Badge status={c.status} label={c.status_label} /></div>
           <h1 className="fig mn">{c.name}</h1>
           <div className="s">{c.song_count} song{c.song_count === 1 ? "" : "s"}</div>
-          {outstanding && <button className="btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
+          {outstanding && <Declaration checked={declared} onChange={setDeclared} />}
+          {outstanding && <button className="btn" disabled={!declared} onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         <div className="stats">

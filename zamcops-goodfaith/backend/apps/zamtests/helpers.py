@@ -85,7 +85,7 @@ class Base(TestCase):
 
 def submit_and_pay(client, url):
     """Submit a song or album; when a fee is due, pay it and return the item as it then stands."""
-    r = client.post(f"{url}/submit/")
+    r = client.post(f"{url}/submit/", {"declared": True}, format="json")
     if "payment" not in r.data:
         return r
     ref = r.data["payment"]["reference"]
