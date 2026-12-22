@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LoadError } from "@/components/ui";
+import { Empty, LoadError, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { day } from "@/components/WipoBrowse";
 import { DeskPager, ROLE, SortTh, useStored } from "@/components/WipoMembers";
@@ -22,31 +22,31 @@ export default function MusicalWorks() {
     <div className="desk">
       <div className="desk-head">
         <div><h1>Musical works</h1><div className="sub">Works held by ZAMCOPS members in WIPO Connect{data ? ` · ${data.total.toLocaleString()} found` : ""}</div></div>
-        <div className="row" style={{ gap: 8 }}><Link className="btn small ghost" href="/staff/rights-owners">Rights owners</Link><Link className="btn small ghost" href="/staff/wipo-corrections">Corrections</Link></div>
+        <div className="row tight"><Link className="btn small ghost" href="/staff/rights-owners">Rights owners</Link><Link className="btn small ghost" href="/staff/wipo-corrections">Corrections</Link></div>
       </div>
       <div className="desk-panel desk-tools">
         <input className="input grow" type="search" placeholder="Title, WIPO ID (133-…-W), ISWC, identifier, rights owner name or name number" aria-label="Search works" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
         <select className="input" aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><option value="">Any status</option>{(data?.statuses ?? []).map((s) => <option key={s} value={s}>{s}</option>)}</select>
         <select className="input" aria-label="ISWC" value={iswc} onChange={(e) => reset(setIswc)(e.target.value)}><option value="">Any ISWC</option><option value="yes">Has ISWC</option><option value="no">No ISWC</option></select>
         <select className="input" aria-label="Corrections" value={fix} onChange={(e) => reset(setFix)(e.target.value)}><option value="">All works</option><option value="open">With open corrections</option></select>
+        <select className="input" aria-label="Sort by" value={sort} onChange={(e) => reset(setSort)(e.target.value)}><option value="title">Title A–Z</option><option value="-title">Title Z–A</option><option value="main_id">Main ID</option><option value="-main_id">Main ID, newest</option><option value="registered">Registered first</option><option value="-registered">Registered last</option></select>
         {(q || status || iswc || fix) && <button className="btn small ghost" onClick={() => { setQ(""); setStatus(""); setIswc(""); setFix(""); setPage(1); }}>Clear</button>}
       </div>
-      {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <p className="st-empty">One moment…</p> : (
+      {error && !data ? <LoadError message={error} retry={reload} /> : !data ? <Loading /> : data.total === 0 ? <Empty title="No work matches">Try part of the title, or clear a filter.</Empty> : (
         <>
           <DeskPager page={data.page} pages={data.pages} total={data.total} size={data.size} onPage={setPage} onSize={reset(setSize)} />
-          <div className="desk-scroll" style={{ opacity: loading ? 0.6 : 1 }}>
+          <div className="desk-scroll" aria-busy={loading}>
             <table className="table">
               <thead><tr><SortTh label="Main ID" field="main_id" sort={sort} onSort={reset(setSort)} /><SortTh label="Title" field="title" sort={sort} onSort={reset(setSort)} /><th>ISWC</th><th>Rights owners</th><SortTh label="Registered" field="registered" sort={sort} onSort={reset(setSort)} /><th>Status</th></tr></thead>
               <tbody>
-                {data.results.length === 0 && <tr><td colSpan={6} className="muted">No work matches.</td></tr>}
                 {data.results.map((w) => (
                   <tr key={w.id} className="click" onClick={() => router.push(`/staff/musical-works/${w.id}`)}>
-                    <td className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
-                    <td><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
-                    <td className="mono">{w.iswc || <span className="muted">—</span>}</td>
-                    <td>{w.holders.map((h, i) => <span key={i} className="sub" style={{ marginTop: 0, fontWeight: h.member_id ? 600 : undefined }}>{h.holder} <span className="chip" title={ROLE[h.role] ?? ""}>{h.role || "—"}</span>{h.name_number ? <span className="muted mono small"> {h.name_number}</span> : null}</span>)}</td>
-                    <td className="nowrap">{day(w.registration_date)}</td>
-                    <td><span className="stack-col">{w.status && <span className="dot">{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
+                    <td data-label="Main ID" className="mono"><Link className="rowlink" href={`/staff/musical-works/${w.id}`} onClick={(e) => e.stopPropagation()}>{w.main_id || w.work_id}</Link></td>
+                    <td data-label="Title" className="main-cell"><b>{w.title || "(untitled)"}</b> <span className="chip">OT</span>{w.other_titles.slice(0, 2).map((t) => <span key={t} className="sub">{t} <span className="chip">AT</span></span>)}</td>
+                    <td data-label="ISWC" className="mono">{w.iswc || <span className="muted">—</span>}</td>
+                    <td data-label="Rights owners" className="two">{w.holders.map((h, i) => <span key={i} className={h.member_id ? "sub holder ours" : "sub holder"}>{h.holder} <span className="chip" title={ROLE[h.role] ?? ""}>{h.role || "—"}</span>{h.name_number ? <span className="muted mono small"> {h.name_number}</span> : null}</span>)}</td>
+                    <td data-label="Registered" className="nowrap">{day(w.registration_date)}</td>
+                    <td data-label="Status"><span className="stack-col">{w.status && <span className="dot">{w.status.charAt(0) + w.status.slice(1).toLowerCase()}</span>}{w.open_corrections > 0 && <span className="dot warn">{w.open_corrections} to fix</span>}</span></td>
                   </tr>
                 ))}
               </tbody>

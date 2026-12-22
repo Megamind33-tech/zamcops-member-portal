@@ -51,12 +51,12 @@ function Form() {
         {error && <Alert kind="red">{error}</Alert>}
         <Field label="Code from the email" htmlFor="oo"><input id="oo" className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={f.otp} onChange={(e) => setF({ ...f, otp: e.target.value.replace(/\D/g, "") })} required /></Field>
         <Field label="Choose a password" htmlFor="ow" hint="At least 12 characters"><input id="ow" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
-        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0 14px" }}>
-          <input type="checkbox" style={{ width: 22, height: 22, marginTop: 2, flex: "none" }} checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
+        <label className="consent">
+          <input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
           <span className="small">I agree to ZAMCOPS handling my personal data as set out in the privacy notice.</span>
         </label>
         <button className="btn wide" disabled={busy || f.otp.length !== 6 || f.password.length < 12 || !f.consent}>{busy ? "Opening…" : "Open my account"}</button>
-        <div className="auth-or">OR</div>
+        <div className="auth-or">or</div>
         <button type="button" className="btn ghost wide" disabled={busy} onClick={() => { setSent(null); setF({ otp: "", password: "", consent: false }); }}>Didn&apos;t get it? Send a new code</button>
       </form>
     );
@@ -70,8 +70,8 @@ function Form() {
         <input id="oc" className="input mono" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} required />
       </Field>
       <button className="btn wide" disabled={busy || code.trim().length < 4}>{busy ? "Checking…" : "Send me a code"}</button>
-      <p className="small muted" style={{ marginTop: 12 }}>We email a code to the address ZAMCOPS holds for you, so only you can open the account.</p>
-      <div className="auth-or">OR</div>
+      <p className="small muted">We email a code to the address ZAMCOPS holds for you, so only you can open the account.</p>
+      <div className="auth-or">or</div>
       <Link href="/register" className="btn ghost wide">Not a ZAMCOPS member yet? Register</Link>
     </form>
   );

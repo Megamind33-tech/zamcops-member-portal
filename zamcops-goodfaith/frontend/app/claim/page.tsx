@@ -30,12 +30,12 @@ function Form() {
       <Field label="Email" htmlFor="ce"><input id="ce" className="input" type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
       <Field label="Mobile number" htmlFor="cp"><input id="cp" className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></Field>
       <Field label="Choose a password" htmlFor="cw" hint="At least 12 characters"><input id="cw" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
-      <label className="row" style={{ gap: 10, alignItems: "flex-start", margin: "6px 0 14px" }}>
-        <input type="checkbox" style={{ width: 22, height: 22, marginTop: 2 }} checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
+      <label className="consent">
+        <input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
         <span className="small">I agree to ZAMCOPS handling my personal data as set out in the privacy notice.</span>
       </label>
       <button className="btn wide" disabled={busy || !f.email || !f.phone || f.password.length < 12 || !f.consent}>{busy ? "Checking…" : "Claim account"}</button>
-      <div className="auth-or">OR</div>
+      <div className="auth-or">or</div>
       <Link href="/register" className="btn ghost wide">Not on the list? Register as a new member</Link>
     </form>
   );

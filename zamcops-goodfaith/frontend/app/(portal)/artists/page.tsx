@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { MemberPicker } from "@/components/MemberPicker";
-import { Alert, Field, LoadError } from "@/components/ui";
+import { Alert, Field, LoadError, Loading, Empty } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -25,8 +25,8 @@ function AddArtist({ done }: { done: () => void }) {
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <form onSubmit={submit} className="card" noValidate>
-      <div className="pf-head" style={{ marginTop: 0 }}><h2>Add an artist</h2></div>
-      <p className="muted small" style={{ marginTop: -6 }}>Members or not.</p>
+      <div className="panel-head"><h2>Add an artist</h2></div>
+      <p className="muted small under">Members or not.</p>
       {err && <Alert kind="red">{err}</Alert>}
       <MemberPicker label="Already a ZAMCOPS member?" hint="Search by name to link their member record. Leave empty for someone who is not a member." value={link} onChange={setLink} />
       <div className="grid g2">
@@ -45,36 +45,36 @@ function Body() {
   const { data, error, loading, reload } = useApi<Artist[]>(member?.category === "PUBLISHER" ? "/me/artists/" : null);
   if (member?.category !== "PUBLISHER") {
     return (
-      <div className="phones">
-        <section className="phone">
-          <div className="st-card"><div className="row"><b>My Artists</b></div><div className="fig mn">Artists are for publishers</div><div className="s">For publishers only.</div></div>
+      <div className="page">
+        <section className="panel">
+          <div className="top"><div className="row"><h1>My Artists</h1></div><div className="fig mn">Artists are for publishers</div><div className="s">For publishers only.</div></div>
         </section>
       </div>
     );
   }
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>My Artists</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>My Artists</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">on your roster.</div>
         </div>
         {member.status !== "ACTIVE" && <Alert>You can build your roster now. Registering works for them opens once your membership is approved.</Alert>}
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>Your roster</h2></div>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No artists on your roster yet</h2><p className="st-empty">No artists yet.</p></div>
+      <section className="panel">
+        <div className="panel-head"><h2>Your roster</h2></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
+          <Empty title="No artists on your roster yet">Add your first artist below.</Empty>
         ) : data.map((a) => (
-          <Link key={a.id} href={`/artists/${a.id}`} className="pf-item">
-            <span className="pf-thumb coin" aria-hidden>{a.display_name.charAt(0).toUpperCase()}</span>
+          <Link key={a.id} href={`/artists/${a.id}`} className="entry">
+            <span className="thumb coin" aria-hidden>{a.display_name.charAt(0).toUpperCase()}</span>
             <span><b>{a.display_name}</b><small>{a.stage_name && a.stage_name !== a.name ? `${a.name} · ` : ""}{a.is_member ? `Member ${a.member_number}` : "Not a ZAMCOPS member"}</small><small className="num">{a.works} works · {a.approved} approved · {a.pending} in review</small></span>
-            <span className="pf-amt num">{a.works}</span>
+            <span className="amount num">{a.works}</span>
           </Link>
         ))}
       </section>
-      <section className="phone">
+      <section className="panel">
         <AddArtist done={() => void reload()} />
       </section>
     </div>

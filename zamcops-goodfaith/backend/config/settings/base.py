@@ -219,3 +219,6 @@ EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="ZAMCOPS <no-reply@zamcopsportal.org>")
 EMAIL_TIMEOUT = 20
+EMAIL_REPLY_TO = env("EMAIL_REPLY_TO", default="info@zamcops.org")  # where a member's answer to a mailing goes
+EMAIL_DAILY_LIMIT = env.int("EMAIL_DAILY_LIMIT", default=300)  # what the provider's plan allows a day; 0 = no daily limit
+EMAIL_PER_SECOND = env.int("EMAIL_PER_SECOND", default=8)  # bulk sending speed; Resend refuses more than 10 a second

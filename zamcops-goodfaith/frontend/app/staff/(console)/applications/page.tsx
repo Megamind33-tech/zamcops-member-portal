@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, SlideOver, Tabs } from "@/components/StaffUi";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -27,8 +27,8 @@ function Panel({ id, onClose }: { id: number; onClose: () => void }) {
             <dt>Photo</dt><dd>{d.has_photo ? "Uploaded" : "Missing"}</dd>
             <dt>Signature</dt><dd>{d.has_signature ? "Signed" : "Missing"}</dd>
           </dl>
-          <div><div className="eyebrow">Documents</div>{d.documents.length === 0 ? <p className="muted small">No documents uploaded.</p> : d.documents.map((x) => <div key={x.id} className="row spread" style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}><span>{x.type_label}</span><Badge status={x.review} /></div>)}</div>
-          <div><div className="eyebrow">Payments</div>{d.payments.length === 0 ? <p className="muted small">No payments yet.</p> : d.payments.map((x) => <div key={x.reference} className="row spread" style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}><span className="mono">{x.reference}</span><span className="num">K{x.amount}</span><Badge status={x.status} label={x.status_label} /></div>)}</div>
+          <div><div className="kv-k">Documents</div>{d.documents.length === 0 ? <p className="muted small">No documents uploaded.</p> : d.documents.map((x) => <div key={x.id} className="row spread lined"><span>{x.type_label}</span><Badge status={x.review} /></div>)}</div>
+          <div><div className="kv-k">Payments</div>{d.payments.length === 0 ? <p className="muted small">No payments yet.</p> : d.payments.map((x) => <div key={x.reference} className="row spread lined"><span className="mono">{x.reference}</span><span className="num">K{x.amount}</span><Badge status={x.status} label={x.status_label} /></div>)}</div>
           {d.missing.length > 0 && <p className="small muted">Still missing from the member: {d.missing.join(", ")}.</p>}
         </>
       )}
@@ -44,19 +44,19 @@ export default function Applications() {
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/applications/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const label = ({ SUBMITTED: "waiting for review", ACTIVE: "active members", REJECTED: "sent back", PENDING_PAYMENT: "not yet paid", ALL: "applications" } as Record<string, string>)[status];
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Applications</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Applications</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">{label}.</div>
         </div>
-        <div className="pf-search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />
       </section>
-      <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nothing waiting for review</h2><p className="st-empty">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</p></div>
+      <section className="panel">
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="Nothing waiting for review">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</Empty>
         ) : (
           <>
             <table className="table">
@@ -67,7 +67,7 @@ export default function Applications() {
                   <td data-label="Category">{r.category_label}</td>
                   <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
                   <td data-label="Contact" className="small">{r.phone}<br />{r.email}</td>
-                  <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.duplicate && <Badge status="REJECTED" label="Possible duplicate" />}{r.docs_unchecked > 0 && <Badge status="PENDING" label={`${r.docs_unchecked} doc${r.docs_unchecked > 1 ? "s" : ""} to check`} />}</span></td>
+                  <td data-label="Flags"><span className="row tight">{r.duplicate && <Badge status="REJECTED" label="Possible duplicate" />}{r.docs_unchecked > 0 && <Badge status="PENDING" label={`${r.docs_unchecked} doc${r.docs_unchecked > 1 ? "s" : ""} to check`} />}</span></td>
                 </tr>))}</tbody>
             </table>
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

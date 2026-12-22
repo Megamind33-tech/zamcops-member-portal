@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Newsreader } from "next/font/google";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 
-const display = Newsreader({ subsets: ["latin"], variable: "--font-display", display: "swap", axes: ["opsz"] });
-const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+// One family. The width axis gives headings the broad, heavy cut of the ZAMCOPS wordmark.
+const body = Archivo({ subsets: ["latin"], variable: "--font-body", display: "swap", axes: ["wdth"] });
 
 // Applies the saved theme before first paint so there is no flash. Light unless the member chose dark.
 const THEME_SCRIPT = "try{var t=localStorage.getItem('zam-theme');document.documentElement.dataset.theme=t==='dark'?'dark':'light'}catch(e){}";
@@ -16,7 +16,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className={`${display.variable} ${body.variable}`}>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={body.variable}>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body>{children}</body>
     </html>

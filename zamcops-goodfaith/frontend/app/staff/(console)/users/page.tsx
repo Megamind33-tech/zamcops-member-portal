@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { KV, Pager, SlideOver, Tabs } from "@/components/StaffUi";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -14,7 +14,7 @@ type Row = {
 type List = Page<Row> & { roles: Role[]; counts: { staff: number; member: number; suspended: number } };
 type Detail = Row & { history: { at: string; actor: string; action: string; summary: string }[] };
 
-const when = (d: string | null) => (d ? new Date(d).toLocaleString() : "Never");
+const when = (d: string | null) => (d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Never");
 
 /** Shown once: the person must pass it on privately and change it after signing in. */
 function Secret({ email, pw, onDone }: { email: string; pw: string; onDone: () => void }) {
@@ -62,7 +62,7 @@ function AddStaff({ roles, onAdded, onClose }: { roles: Role[]; onAdded: (email:
         <label className="field"><span>Full name</span><input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field"><span>Work email</span><input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <div className="field"><span>Roles</span><RolePicks all={roles} value={picked} onChange={setPicked} /></div>
-        <button className="btn" disabled={busy || picked.length === 0}>{busy ? "Adding…" : "＋ Add staff"}</button>
+        <button className="btn" disabled={busy || picked.length === 0}>{busy ? "Adding…" : "Add staff"}</button>
       </form>
     </SlideOver>
   );
@@ -87,7 +87,7 @@ function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Rol
   const current = picked ?? d?.roles.map((r) => r.code).filter((c) => c !== "SUPER_ADMIN") ?? [];
   return (
     <SlideOver title={d?.name ?? "User"} eyebrow={d ? (d.kind === "staff" ? "Staff" : d.kind === "member" ? "Member" : "Account") : "User"} onClose={onClose}>
-      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+      {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <div className="stack">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
           {pw && <Secret email={d.email} pw={pw} onDone={() => setPw(null)} />}
@@ -113,7 +113,7 @@ function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Rol
               <div className="act-grid">
                 {d.active
                   ? <button className="btn ghost danger" onClick={() => act("suspend", undefined, `Suspend ${d.email}? They are signed out at once.`)}>⏸ Suspend</button>
-                  : <button className="btn" onClick={() => act("restore")}>▶ Restore</button>}
+                  : <button className="btn" onClick={() => act("restore")}>Restore</button>}
                 <button className="btn ghost" onClick={() => act("reset_password", undefined, `Make a new temporary password for ${d.email}?`)}>🔑 New password</button>
                 {d.two_factor && <button className="btn ghost" onClick={() => act("reset_2fa", undefined, `Reset two-factor for ${d.email}? They set it up again at next sign-in.`)}>📱 Reset two-factor</button>}
                 {d.kind === "staff" && (isSuper
@@ -127,7 +127,7 @@ function Panel({ id, roles, meId, onClose, onChanged }: { id: number; roles: Rol
           {d.history.length > 0 && (
             <>
               <h3>Recent activity</h3>
-              <ul className="hist">{d.history.map((h, i) => <li key={i}><b>{h.summary || h.action}</b><small className="muted">{new Date(h.at).toLocaleString()} · {h.actor}</small></li>)}</ul>
+              <ul className="hist">{d.history.map((h, i) => <li key={i}><b>{h.summary || h.action}</b><small className="muted">{new Date(h.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · {h.actor}</small></li>)}</ul>
             </>
           )}
         </div>
@@ -143,26 +143,26 @@ export default function Users() {
   const [secret, setSecret] = useState<{ email: string; pw: string } | null>(null);
   const { data, error, loading, reload } = useApi<List>(`/staff/users/?page=${page}&kind=${kind === "suspended" ? "" : kind}${kind === "suspended" ? "&active=0" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Users</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Users</h1></div>
           <div className="fig num">{data ? data.counts.staff + data.counts.member : "—"}</div>
           <div className="s">{data ? `${data.counts.staff} staff · ${data.counts.member} members${data.counts.suspended ? ` · ${data.counts.suspended} suspended` : ""}` : "accounts"}</div>
-          <button className="st-card-btn" onClick={() => setAdding(true)}>＋ Add staff</button>
+          <button className="btn" onClick={() => setAdding(true)}>Add staff</button>
         </div>
         {secret && <Secret email={secret.email} pw={secret.pw} onDone={() => setSecret(null)} />}
         <Tabs value={kind} onChange={(v) => { setKind(v); setPage(1); }} items={[["staff", "Staff"], ["member", "Members"], ["", "Everyone"], ["suspended", "Suspended"]]} />
-        <div className="pf-search"><input className="input" type="search" placeholder="Search name, email or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="search"><input className="input" type="search" placeholder="Search name, email or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
-      <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No one here</h2></div>
+      <section className="panel">
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No one here">No account fits this filter or search.</Empty>
         ) : (
           <>
             {data.results.map((u) => (
-              <button key={u.id} className="pf-item" onClick={() => setOpen(u.id)}>
-                <span className="pf-thumb coin" aria-hidden>{(u.name || u.email).charAt(0).toUpperCase()}</span>
+              <button key={u.id} className="entry" onClick={() => setOpen(u.id)}>
+                <span className="thumb coin" aria-hidden>{(u.name || u.email).charAt(0).toUpperCase()}</span>
                 <span>
                   <b>{u.name}</b>
                   <small>{u.email}{u.member?.number ? ` · ${u.member.number}` : ""}</small>

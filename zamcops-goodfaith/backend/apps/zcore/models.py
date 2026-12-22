@@ -48,3 +48,63 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class Mailing(models.Model):
+    """One email written by staff and sent to many members."""
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        SENDING = "SENDING", "Sending"
+        PAUSED = "PAUSED", "Paused"
+        STOPPED = "STOPPED", "Stopped"
+        DONE = "DONE", "Sent"
+
+    subject = models.CharField(max_length=150)
+    body = models.TextField()
+    audience = models.CharField(max_length=20)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    problem = models.CharField(max_length=300, blank=True, help_text="Why sending paused.")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    checked_at = models.DateTimeField(null=True, blank=True, help_text="When the sender last worked on it.")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return self.subject
+
+
+class MailingRecipient(models.Model):
+    """Fixed when sending starts, so each person gets a mailing once at most."""
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Waiting"
+        TAKEN = "TAKEN", "Being sent"
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+        SKIPPED = "SKIPPED", "Unsubscribed"
+
+    mailing = models.ForeignKey(Mailing, on_delete=models.CASCADE, related_name="recipients")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    email = models.EmailField()
+    name = models.CharField(max_length=200)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.WAITING)
+    error = models.CharField(max_length=200, blank=True)
+    taken_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["mailing", "user"], name="uniq_mailing_user")]
+        indexes = [models.Index(fields=["mailing", "status"]), models.Index(fields=["status", "taken_at"])]
+
+
+class EmailOptOut(models.Model):
+    """Someone who asked for no more mailings. Codes and receipts they ask for are still sent."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="email_opt_out")
+    created_at = models.DateTimeField(auto_now_add=True)

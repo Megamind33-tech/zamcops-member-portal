@@ -24,18 +24,18 @@ export default function MockGateway() {
   };
   return (
     <PublicFrame home="/home">
-      <section className="phone">
-        <div className="st-card">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>Test payment page</b></div>
-          <div className="fig mn num">{p ? kwacha(p.amount, p.currency) : "—"}</div>
+          <h1 className="fig mn num">{p ? kwacha(p.amount, p.currency) : "—"}</h1>
           <div className="s">{p ? p.purpose_label : "One moment…"} · This simulates a payment provider. No money moves, and it exists only while the mock provider is enabled.</div>
         </div>
         {error && <Alert kind="red">{error}</Alert>}
         {err && <Alert kind="red">{err}</Alert>}
       </section>
       {p && (
-        <section className="phone">
-          <div className="pf-head"><h2>Confirm payment</h2></div>
+        <section className="panel">
+          <div className="panel-head"><h2>Confirm payment</h2></div>
           <div className="row"><button className="btn" onClick={() => settle("pay")}>Simulate successful payment</button><button className="btn ghost" onClick={() => settle("fail")}>Simulate failure</button></div>
         </section>
       )}

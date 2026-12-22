@@ -51,30 +51,30 @@ function Form() {
       <h1 className="auth-h">Join ZAMCOPS</h1>
       <p className="auth-sub">Already have an account? <Link href="/login">Sign in</Link></p>
       {general && <Alert kind="red">{general}{/Sign in|Claim your account/.test(general) && <> <Link href="/login"><b>Sign in</b></Link> · <Link href="/claim"><b>Claim your account</b></Link></>}</Alert>}
-      <fieldset style={{ border: 0, padding: 0, margin: "16px 0" }}>
-        <legend className="small" style={{ fontWeight: 600, marginBottom: 6 }}>I am a…</legend>
+      <fieldset className="field">
+        <legend className="small font-semibold">I am a…</legend>
         <div className="seg">
           {CATS.map((c) => (
             <label key={c.v}><input type="radio" name="cat" checked={f.category === c.v} onChange={() => set("category", c.v)} />{c.label}</label>
           ))}
         </div>
-        <p className="small muted" style={{ margin: "8px 0 0" }}>{CATS.find((c) => c.v === f.category)?.blurb}{fee && <> Registration fee: <b>{kwacha(fee)}</b>.</>}</p>
+        <p className="small muted">{CATS.find((c) => c.v === f.category)?.blurb}{fee && <> Registration fee: <b>{kwacha(fee)}</b>.</>}</p>
       </fieldset>
       <Field label={f.category === "PUBLISHER" ? "Registered publisher name" : "Full legal name"} htmlFor="n" error={errs.legal_name}><input id="n" className="input" autoComplete="name" value={f.legal_name} onChange={(e) => set("legal_name", e.target.value)} /></Field>
       <Field label="Email" htmlFor="e" error={errs.email}><input id="e" className="input" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
       <Field label="Mobile number" htmlFor="p" hint="e.g. 097 123 4567" error={errs.phone}><input id="p" className="input" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
       <Field label="Password" htmlFor="pw" hint="At least 10 characters." error={errs.password}><input id="pw" className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => set("password", e.target.value)} /></Field>
       <div className="field">
-        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400 }}>
-          <input type="checkbox" style={{ width: 22, height: 22, marginTop: 2 }} checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />
+        <label className="consent">
+          <input type="checkbox" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />
           <span>I agree that ZAMCOPS may process my details to administer my membership and register my works.</span>
         </label>
         {errs.consent && <span className="err" role="alert">{errs.consent}</span>}
       </div>
       <button className="btn wide" disabled={busy}>{busy ? "Creating account…" : "Create my account"}</button>
-      <p className="muted small" style={{ marginTop: 20 }}>Prefer paper? Download the printable form:{" "}
-        {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l], i) => (
-          <span key={k}>{i > 0 && " · "}<a href="#" onClick={(e) => { e.preventDefault(); download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}><b>{l}</b></a></span>))}
+      <p className="muted small forms">Prefer paper? Download the printable form:{" "}
+        {([["composer", "Composer"], ["author", "Author"], ["publisher", "Publisher"]] as const).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => { download(`/forms/membership-${k}.pdf`, `ZAMCOPS-membership-form-${k}.pdf`).catch((x) => setGeneral(x.message)); }}>{l}</button>))}
       </p>
     </form>
   );

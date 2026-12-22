@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { Pager } from "@/components/StaffUi";
 import { download, post, upload } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -30,31 +30,33 @@ export default function Imports() {
     catch (x) { setErr(x instanceof Error ? x.message : "Could not activate."); } finally { setActing(null); }
   }
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Import existing members &amp; works</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Import existing members &amp; works</h1></div>
           <div className="fig num">{list.data ? list.data.total : "—"}</div>
           <div className="s">{paid === "1" ? "imported members who have paid and are ready to activate." : "imported members who have not paid yet."}</div>
         </div>
-        <div className="pf-head"><h2>1. Upload a file</h2></div>
-        <p className="st-empty">CSV with one row per work. Writers are written as <code>Name:COMPOSER:50|Name:AUTHOR:50</code> and must total 100.</p>
-        <div className="pf-tools">
+      </section>
+      <section className="panel">
+        <h2>1. Upload a file</h2>
+        <p className="muted">CSV with one row per work. Writers are written as <code>Name:COMPOSER:50|Name:AUTHOR:50</code> and must total 100.</p>
+        <div className="tools">
           <button type="button" className="btn ghost" onClick={() => download("/staff/imports/template.csv", "import-template.csv").catch((x) => setErr(x.message))}>Download template</button>
         </div>
-        <form onSubmit={send} style={{ marginTop: 12 }} className="row">
+        <form onSubmit={send} className="row">
           <input ref={file} type="file" accept=".csv,text/csv" aria-label="CSV file" />
           <button className="btn" disabled={busy}>{busy ? "Importing…" : "Import"}</button>
         </form>
-        {err && <div style={{ marginTop: 12 }}><Alert kind="red">{err}</Alert></div>}
+        {err && <div><Alert kind="red">{err}</Alert></div>}
         {res && (
-          <div style={{ marginTop: 12 }}>
+          <div>
             <Alert kind={res.errors.length ? "red" : "green"}>
               {res.members_created} new member(s), {res.members_linked} existing, {res.works_held} work(s) held until activation, {res.works_registered} registered now{res.errors.length ? `, ${res.errors.length} row(s) rejected` : ""}.
             </Alert>
             {res.errors.length > 0 && (
               <>
-                <table className="table" style={{ marginTop: 10 }}>
+                <table className="table">
                   <thead><tr><th>Row</th><th>Title</th><th>Problem</th></tr></thead>
                   <tbody>{res.errors.slice(0, 50).map((x, i) => <tr key={i}><td data-label="Row" className="num">{x.row}</td><td data-label="Title">{x.title}</td><td data-label="Problem">{x.problem}</td></tr>)}</tbody>
                 </table>
@@ -64,17 +66,17 @@ export default function Imports() {
           </div>
         )}
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>2. Activate members who have paid</h2></div>
-        <div className="row" style={{ gap: 10, margin: "8px 0 14px", flexWrap: "wrap" }}>
-          <select className="input" style={{ maxWidth: 220 }} aria-label="Filter" value={paid} onChange={(e) => { setPaid(e.target.value); setPage(1); }}>
+      <section className="panel">
+        <div className="panel-head"><h2>2. Activate members who have paid</h2></div>
+        <div className="row gap-2.5">
+          <select className="input max-w-55" aria-label="Filter" value={paid} onChange={(e) => { setPaid(e.target.value); setPage(1); }}>
             <option value="1">Paid K55 — ready</option><option value="0">Not yet paid</option>
           </select>
-          <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Name, email or phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          <input className="input max-w-70" type="search" placeholder="Name, email or phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         </div>
         {note && <Alert kind="green">{note}</Alert>}
-        {list.loading ? <p className="st-empty">One moment…</p> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">Nobody here</h2><p className="st-empty">No imported members match.</p></div>
+        {list.loading ? <Loading /> : list.error || !list.data ? <LoadError message={list.error} retry={list.reload} /> : list.data.results.length === 0 ? (
+          <Empty title="Nobody here">No imported members match.</Empty>
         ) : (
           <>
             <table className="table">

@@ -1,10 +1,11 @@
 "use client";
+import { IconScale } from "@/components/icons";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { CaseFile, caseBadge, Due } from "@/components/CaseFile";
 import { NeedsActive } from "@/components/NeedsActive";
 import { SlideOver } from "@/components/StaffUi";
-import { Alert, Badge, Loading, LoadError } from "@/components/ui";
+import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Dispute, DisputeDetail } from "@/lib/types";
@@ -60,22 +61,22 @@ function Body() {
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const live = data.filter((d) => d.status === "OPEN" || d.status === "UNDER_REVIEW");
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Disputes</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Disputes</h1></div>
           <div className="fig num">{live.length}</div>
           <div className="s">{live.length === 1 ? "open case" : "open cases"}{data.length > live.length ? ` · ${data.length - live.length} closed` : ""}</div>
-          <button className="st-card-btn" onClick={() => setRaising(true)}>＋ Open a case</button>
+          <button className="btn" onClick={() => setRaising(true)}>Open a case</button>
         </div>
         <p className="muted small">Each case gets a deadline, a case file for both sides, and a written decision.</p>
       </section>
-      <section className="phone">
+      <section className="panel">
         {data.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No disputes</h2><p className="muted">If a credit or share is wrong, open a case.</p></div>
+          <Empty title="No disputes">If a credit or share is wrong, open a case.</Empty>
         ) : data.map((d) => (
-          <button key={d.id} className="pf-item" onClick={() => show(d.id)}>
-            <span className="pf-thumb coin" aria-hidden>⚖</span>
+          <button key={d.id} className="entry" onClick={() => show(d.id)}>
+            <span className="thumb coin" aria-hidden><IconScale /></span>
             <span><b>{d.work.title}</b><small>{d.reference} · <Due d={d} />{!(d.status === "OPEN" || d.status === "UNDER_REVIEW") && (d.outcome_label || d.status_label)}</small></span>
             <Badge status={caseBadge(d.status)} label={d.status_label} />
           </button>

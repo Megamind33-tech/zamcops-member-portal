@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { KV, Pager, SlideOver } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { api, openFile, post, upload } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useStaff, type Page } from "@/lib/staff";
@@ -15,7 +15,7 @@ type Detail = Row & {
 };
 type Hit = { id: number; name: string; number: string | null; status_label: string };
 
-const day = (d: string) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const METHODS: [string, string][] = [["MTN_MOMO", "MTN Mobile Money"], ["AIRTEL_MONEY", "Airtel Money"], ["ZAMTEL_MONEY", "Zamtel Money"], ["BANK", "Bank transfer"]];
 
 function Record({ onDone }: { onDone: (id: number) => void }) {
@@ -41,7 +41,7 @@ function Record({ onDone }: { onDone: (id: number) => void }) {
         {who ? <div className="rec-row"><span><b>{who.name}</b><small className="muted">{who.number ?? "No number"} · {who.status_label}</small></span><button type="button" className="btn small ghost" onClick={() => { setWho(null); setQ(""); }}>Change</button></div> : (
           <>
             <input className="input" placeholder="Name or member number" aria-label="Find member" value={q} onChange={(e) => setQ(e.target.value)} />
-            {q.trim().length >= 3 && hits.map((h) => <button type="button" key={h.id} className="pf-item" onClick={() => setWho(h)}><span><b>{h.name}</b><small>{h.number ?? "No number"} · {h.status_label}</small></span></button>)}
+            {q.trim().length >= 3 && hits.map((h) => <button type="button" key={h.id} className="entry" onClick={() => setWho(h)}><span><b>{h.name}</b><small>{h.number ?? "No number"} · {h.status_label}</small></span></button>)}
           </>
         )}
       </div>
@@ -64,13 +64,13 @@ function AddHeir({ id, left, onDone }: { id: number; left: number; onDone: (d: D
     try { onDone(await upload<Detail>(`/staff/estates/${id}/add_heir/`, new FormData(form))); form.reset(); } catch (x) { setErr(x instanceof Error ? x.message : "Could not add."); }
   };
   return (
-    <form onSubmit={save} className="stack card" style={{ padding: 14 }}>
-      <h3 style={{ margin: 0 }}>Add heir <small className="muted">· {left}% left</small></h3>
+    <form onSubmit={save} className="stack card">
+      <h3>Add heir <small className="muted">· {left}% left</small></h3>
       {err && <Alert kind="red">{err}</Alert>}
       <label className="field"><span>Full name</span><input name="name" className="input" required /></label>
-      <div className="row" style={{ gap: 10 }}>
-        <label className="field" style={{ flex: 2 }}><span>Relationship</span><input name="relationship" className="input" required placeholder="Wife, son…" /></label>
-        <label className="field" style={{ flex: 1 }}><span>Share %</span><input name="share" className="input" required inputMode="decimal" defaultValue={left || ""} /></label>
+      <div className="row">
+        <label className="field flex-2 min-w-0"><span>Relationship</span><input name="relationship" className="input" required placeholder="Wife, son…" /></label>
+        <label className="field flex-1 min-w-0"><span>Share %</span><input name="share" className="input" required inputMode="decimal" defaultValue={left || ""} /></label>
       </div>
       <label className="field"><span>Phone</span><input name="phone" className="input" inputMode="tel" /></label>
       <label className="field"><span>NRC number</span><input name="national_id_number" className="input" /></label>
@@ -85,12 +85,12 @@ function Pay({ id, heir, onDone }: { id: number; heir: Heir; onDone: (d: Detail)
   const [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <div className="stack card" style={{ padding: 14 }}>
-      <h3 style={{ margin: 0 }}>Record payment to {heir.name}</h3>
+    <div className="stack card">
+      <h3>Record payment to {heir.name}</h3>
       {err && <Alert kind="red">{err}</Alert>}
-      <div className="row" style={{ gap: 10 }}>
-        <label className="field" style={{ flex: 1 }}><span>Amount (K)</span><input className="input num" inputMode="decimal" value={f.amount} onChange={set("amount")} /></label>
-        <label className="field" style={{ flex: 1 }}><span>Sent by</span><select className="input" value={f.method} onChange={set("method")}>{METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+      <div className="row">
+        <label className="field flex-1 min-w-0"><span>Amount (K)</span><input className="input num" inputMode="decimal" value={f.amount} onChange={set("amount")} /></label>
+        <label className="field flex-1 min-w-0"><span>Sent by</span><select className="input" value={f.method} onChange={set("method")}>{METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </div>
       <label className="field"><span>Account name</span><input className="input" value={f.account_name} onChange={set("account_name")} /></label>
       <label className="field"><span>{f.method === "BANK" ? "Account number" : "Mobile number"}</span><input className="input num" value={f.account_number} onChange={set("account_number")} /></label>
@@ -114,7 +114,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
   const left = d ? Math.max(0, 100 - Number(d.heirs_total)) : 0;
   return (
     <SlideOver title={d ? d.member.name : "Estate"} eyebrow="Estate" onClose={onClose}>
-      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+      {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <div className="stack">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
           <div className="kv-grid">
@@ -134,7 +134,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
           {d.heirs.map((h) => (
             <div key={h.id} className="rec-row">
               <span><b>{h.name}</b><small className="muted">{h.relationship}{h.phone ? ` · ${h.phone}` : ""} · paid K{h.paid}</small></span>
-              <span className="row" style={{ gap: 6 }}>
+              <span className="row tight">
                 <b className="num">{h.share}%</b>
                 {h.proof && <button className="btn small ghost" aria-label={`Proof for ${h.name}`} onClick={() => view(h.proof!)}>📎</button>}
                 {finance && Number(d.balance.available) > 0 && <button className="btn small" onClick={() => setPaying(h)}>Pay</button>}
@@ -146,7 +146,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
 
           {manage && !d.rights_passed_at && left > 0 && <AddHeir id={id} left={left} onDone={(x) => set(x, "Heir added.")} />}
           {manage && (d.rights_passed_at ? <Alert kind="green">Rights passed to the heirs on {day(d.rights_passed_at)}.</Alert> : (
-            <div className="card" style={{ padding: 14 }}>
+            <div className="card">
               <b>Pass the rights</b>
               <p className="small muted">{d.claims_held} ownership claim(s) are split among the heirs by share. The old claims stay as history.</p>
               <button className="btn" disabled={left !== 0} onClick={() => window.confirm("Pass all of this member's rights to the heirs now?") && post<Detail>(`/staff/estates/${id}/pass_rights/`).then((x) => set(x, "Rights passed to the heirs.")).catch(fail)}>Pass rights to heirs</button>
@@ -156,7 +156,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
           {d.payouts.length > 0 && (
             <>
               <h3>Payments</h3>
-              <ul className="hist">{d.payouts.map((p) => <li key={p.id}><b>K{p.amount} to {p.heir}</b><small className="muted">{p.method} · {p.reference} · {new Date(p.at).toLocaleDateString()}</small></li>)}</ul>
+              <ul className="hist">{d.payouts.map((p) => <li key={p.id}><b>K{p.amount} to {p.heir}</b><small className="muted">{p.method} · {p.reference} · {new Date(p.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small></li>)}</ul>
             </>
           )}
         </div>
@@ -170,25 +170,25 @@ export default function Estates() {
   const [page, setPage] = useState(1); const [open, setOpen] = useState<number | null>(null); const [adding, setAdding] = useState(false);
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/estates/?page=${page}`);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Estates</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Estates</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">deceased members whose rights pass to heirs</div>
-          {me?.areas.applications && <button className="st-card-btn" onClick={() => setAdding(true)}>＋ Record a death</button>}
+          {me?.areas.applications && <button className="btn" onClick={() => setAdding(true)}>Record a death</button>}
         </div>
         <p className="muted small">Death certificate first. Then heirs, then pass the rights.</p>
-        <p className="small"><a href="/staff/estate-claims">Successor claims from KYC and the portal →</a></p>
+        <p className="small"><a href="/staff/estate-claims">Successor claims from KYC and the portal</a></p>
       </section>
-      <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No estates</h2></div>
+      <section className="panel">
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No estates">Record a death to open one.</Empty>
         ) : (
           <>
             {data.results.map((e) => (
-              <button key={e.id} className="pf-item" onClick={() => setOpen(e.id)}>
-                <span className="pf-thumb coin" aria-hidden>{e.member.name.charAt(0)}</span>
+              <button key={e.id} className="entry" onClick={() => setOpen(e.id)}>
+                <span className="thumb coin" aria-hidden>{e.member.name.charAt(0)}</span>
                 <span><b>{e.member.name}</b><small>{e.member.number ?? "—"} · died {day(e.date_of_death)}</small><small className="role-line">{e.heir_count} heir(s) · {e.heirs_total}%</small></span>
                 {e.rights_passed_at ? <Badge status="VERIFIED" label="Rights passed" /> : <Badge status="PENDING" label="In progress" />}
               </button>

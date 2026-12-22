@@ -1,16 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { API_URL } from "@/lib/api";
-
-const PALETTE = [
-  ["#0d1914", "#ece6d6", "#a9541d"], ["#a9541d", "#fff3e6", "#f0c9a3"], ["#25506f", "#e8f1f8", "#8fb4cf"],
-  ["#5b2a4a", "#f7e8f1", "#c58aa9"], ["#4b5a2a", "#f0f4e0", "#a9bb74"], ["#8a6a12", "#fff8dc", "#e3c766"],
-];
-function hash(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
+import { SleeveArt, sleeveIndex } from "./SleeveArt";
 
 const cache = new Map<string, string>();
 
@@ -42,27 +33,19 @@ export function bustCover(workId: number) {
 export function BackCover({ workId, has }: { workId: number; has: boolean }) {
   const src = useArtwork(has ? `/api/zam/works/${workId}/artwork/?side=back` : null);
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={src} alt="Back cover" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} /> : null;
+  return src ? <img className="size-full object-cover" src={src} alt="Back cover" /> : null;
 }
 
-/** Square cover: the member's artwork when there is one, otherwise a flat generated sleeve from the title (never a fake picture). */
-export function Cover({ workId, title, has, size = "100%", label }: { workId: number; title: string; has: boolean; size?: number | string; label?: string }) {
+/** Square cover: the member's artwork when there is one, otherwise a printed sleeve carrying the song's own title (never a fake picture). */
+export function Cover({ workId, title, has }: { workId: number; title: string; has: boolean }) {
   const src = useArtwork(has ? `/api/zam/works/${workId}/artwork/` : null);
-  const [bg, fg, ring] = PALETTE[hash(title) % PALETTE.length];
   return (
-    <div className="cover" style={{ width: size, background: bg, color: fg }} role="img" aria-label={`Cover for ${title}`}>
+    <div className={`cover c${sleeveIndex(title)}`} role="img" aria-label={`Cover for ${title}`}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" loading="lazy" />
       ) : (
-        <>
-          <svg viewBox="0 0 100 100" aria-hidden className="cover-rings">
-            {[46, 36, 26, 16].map((r) => <circle key={r} cx="64" cy="64" r={r} fill="none" stroke={ring} strokeWidth="1.2" opacity={0.55} />)}
-            <circle cx="64" cy="64" r="4" fill={ring} />
-          </svg>
-          <span className="cover-initial">{title.trim().charAt(0).toUpperCase() || "♪"}</span>
-          {label && <span className="cover-label">{label}</span>}
-        </>
+        <SleeveArt title={title} />
       )}
     </div>
   );
@@ -72,9 +55,9 @@ export function Cover({ workId, title, has, size = "100%", label }: { workId: nu
 /** A private image fetched with the signed-in user's token (staff covers). Click to open full size in a new tab. */
 export function PrivateImage({ path, alt, onOpen }: { path: string; alt: string; onOpen?: () => void }) {
   const src = useArtwork(path);
-  if (!src) return <div className="muted small" style={{ display: "grid", placeItems: "center", aspectRatio: "1", border: "1.5px dashed #c9c2b0", borderRadius: 8 }}>Not provided</div>;
+  if (!src) return <div className="muted small no-image">Not provided</div>;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} onClick={onOpen} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 8, cursor: onOpen ? "zoom-in" : undefined }} />;
+  return <img src={src} alt={alt} onClick={onOpen} className={onOpen ? "photo-open cursor-zoom-in" : "photo-open"} />;
 }
 
 export const CARD_PATH = "/api/zam/me/card.png";

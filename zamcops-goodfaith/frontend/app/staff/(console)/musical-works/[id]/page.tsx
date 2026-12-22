@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { EditRow, RecordHeader, Section, type Editable } from "@/components/Record";
-import { LoadError } from "@/components/ui";
+import { LoadError, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 import { day, money } from "@/components/WipoBrowse";
@@ -21,7 +21,7 @@ export default function MusicalWork() {
   const can = !!me?.areas.wipo_names;
   const [tab, setTab] = useState("main"); const [note, setNote] = useState("");
   const { data: w, error, loading, reload } = useApi<Work>(`/staff/wipo/works/${id}/`);
-  if (loading && !w) return <p className="st-empty">One moment…</p>;
+  if (loading && !w) return <Loading />;
   if (error || !w) return <LoadError message={error ?? "Could not load this work."} retry={reload} />;
   const open = w.corrections.filter((c) => c.status === "OPEN").length;
   const saved = (msg: string) => { setNote(msg); reload(); };
@@ -57,7 +57,7 @@ export default function MusicalWork() {
             </Section>
             <Section title="Titles" flush>
               <div className="desk-scroll"><table className="table"><thead><tr><th>Title</th><th>Type</th></tr></thead>
-                <tbody><tr><td><b>{w.title}</b></td><td><span className="chip">OT</span> Original title</td></tr>{w.other_titles.map((t) => <tr key={t}><td>{t}</td><td><span className="chip">AT</span> Alternative title</td></tr>)}</tbody></table></div>
+                <tbody><tr><td data-label="Title"><b>{w.title}</b></td><td data-label="Type"><span className="chip">OT</span> Original title</td></tr>{w.other_titles.map((t) => <tr key={t}><td data-label="Title">{t}</td><td data-label="Type"><span className="chip">AT</span> Alternative title</td></tr>)}</tbody></table></div>
             </Section>
           </div>
           <div>
@@ -77,11 +77,11 @@ export default function MusicalWork() {
             <div className="desk-scroll"><table className="table">
               <thead><tr><th>#</th><th>Name</th><th>Name number</th><th>Role</th>{w.right_types.map((rt) => <th key={rt} className="num">{rt} %</th>)}</tr></thead>
               <tbody>{w.ownership.map((o, i) => (
-                <tr key={i}><td>{i + 1}</td>
-                  <td>{o.member_id ? <Link className="rowlink" href={`/staff/rights-owners/${o.member_id}`}><b>{o.holder}</b></Link> : o.holder}{o.is_publisher && <span className="chip">Publisher</span>}</td>
-                  <td className="mono">{o.name_number || "—"}</td><td><span className="chip">{o.role || "—"}</span> <span className="muted small">{ROLE[o.role] ?? ""}</span></td>
-                  {w.right_types.map((rt) => <td key={rt} className="num">{o.shares[rt] ?? "—"}</td>)}</tr>))}</tbody>
-              <tfoot><tr><td colSpan={4}>Total</td>{w.right_types.map((rt) => <td key={rt} className={`num ${Number(w.totals[rt]) === 100 ? "" : "warn"}`}>{w.totals[rt]}</td>)}</tr></tfoot>
+                <tr key={i}><td data-label="#">{i + 1}</td>
+                  <td data-label="Name">{o.member_id ? <Link className="rowlink" href={`/staff/rights-owners/${o.member_id}`}><b>{o.holder}</b></Link> : o.holder}{o.is_publisher && <span className="chip">Publisher</span>}</td>
+                  <td data-label="Name number" className="mono">{o.name_number || "—"}</td><td data-label="Role"><span className="chip">{o.role || "—"}</span> <span className="muted small">{ROLE[o.role] ?? ""}</span></td>
+                  {w.right_types.map((rt) => <td data-label={`${rt} %`} key={rt} className="num">{o.shares[rt] ?? "—"}</td>)}</tr>))}</tbody>
+              <tfoot><tr><td colSpan={4}>Total</td>{w.right_types.map((rt) => <td data-label={`${rt} %`} key={rt} className={`num ${Number(w.totals[rt]) === 100 ? "" : "warn"}`}>{w.totals[rt]}</td>)}</tr></tfoot>
             </table></div>
           )}
           <p className="small muted">Linked names are ZAMCOPS members; open one to see their record.</p>
@@ -91,7 +91,7 @@ export default function MusicalWork() {
         <section className="desk-panel"><h2>Distribution history</h2>
           {w.history.length === 0 ? <p className="muted small">No distribution paid this work.</p> : (
             <div className="desk-scroll"><table className="table"><thead><tr><th>Main ID</th><th>Name</th><th>Closed</th><th>Lines</th><th className="num">Amount</th></tr></thead>
-              <tbody>{w.history.map((h) => <tr key={h.code}><td className="mono">{h.code}</td><td>{h.name}</td><td>{day(h.closed_date)}</td><td className="num">{h.lines}</td><td className="num">{money(h.total)}</td></tr>)}</tbody></table></div>
+              <tbody>{w.history.map((h) => <tr key={h.code}><td data-label="Main ID" className="mono">{h.code}</td><td data-label="Name">{h.name}</td><td data-label="Closed">{day(h.closed_date)}</td><td data-label="Lines" className="num">{h.lines}</td><td data-label="Amount" className="num">{money(h.total)}</td></tr>)}</tbody></table></div>
           )}
         </section>
       )}

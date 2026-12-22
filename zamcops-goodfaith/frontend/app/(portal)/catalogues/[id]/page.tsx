@@ -41,45 +41,45 @@ function Body({ id }: { id: string }) {
   const outstanding = Number(c.fee_outstanding) > 0;
 
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
           <div className="row"><b>Catalogue</b><Badge status={c.status} label={c.status_label} /></div>
-          <div className="fig mn">{c.name}</div>
+          <h1 className="fig mn">{c.name}</h1>
           <div className="s">{c.song_count} song{c.song_count === 1 ? "" : "s"}</div>
-          {outstanding && <button className="st-card-btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
+          {outstanding && <button className="btn" onClick={pay}>Pay {kwacha(c.fee_outstanding)} and submit</button>}
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-        <div className="pf-stats">
+        <div className="stats">
           <div><span>Songs</span><b className="num">{c.song_count}</b></div>
           <div><span>Fee</span><b className="num">{kwacha(c.fee_total)}</b></div>
           <div><span>Paid</span><b className="num">{kwacha(c.paid_total)}</b></div>
           <div><span>To pay</span><b className="num">{kwacha(c.fee_outstanding)}</b></div>
         </div>
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>Add a song</h2></div>
+      <section className="panel">
+        <div className="panel-head"><h2>Add a song</h2></div>
         <form className="song-form" onSubmit={addSong}>
           <label><span>Song title</span><input className="input" name="title" required maxLength={200} /></label>
           <label><span>Music by</span><input className="input" name="composers" required placeholder="Name, name" /></label>
           <label><span>Words by</span><input className="input" name="authors" placeholder="Name, name" /></label>
           <label><span>Your share %</span><input className="input" name="share" inputMode="decimal" required defaultValue="50" /></label>
           <label className="wide"><span>YouTube link</span><input className="input" name="youtube" type="url" inputMode="url" placeholder="https://youtu.be/…" /></label>
-          <button className="btn wide" disabled={busy}>{busy ? "Adding…" : "＋ Add song"}</button>
+          <button className="btn wide" disabled={busy}>{busy ? "Adding…" : "Add song"}</button>
         </form>
-        {c.song_count > 0 && <div className="pf-tools"><button className="btn ghost" onClick={() => dl(`/catalogues/${id}/report.csv`, "catalogue-report.csv")}>Download list</button></div>}
+        {c.song_count > 0 && <div className="tools"><button className="btn ghost" onClick={() => dl(`/catalogues/${id}/report.csv`, "catalogue-report.csv")}>Download list</button></div>}
       </section>
       {c.works.length > 0 && (
-        <section className="phone">
-          <div className="pf-head"><h2>Songs</h2></div>
+        <section className="panel">
+          <div className="panel-head"><h2>Songs</h2></div>
           {c.works.slice(0, 200).map((w) => (
-            <Link key={w.id} href={`/works/${w.id}`} className="pf-item">
-              <span className="pf-thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>
+            <Link key={w.id} href={`/works/${w.id}`} className="entry">
+              <span className="thumb coin" aria-hidden>{w.title.charAt(0).toUpperCase()}</span>
               <span><b>{w.title}</b><small className="num">{w.reference}</small></span>
               <Badge status={w.status} label={w.status_label} />
             </Link>
           ))}
-          {c.works.length > 200 && <p className="st-empty">Showing 200 of {c.song_count}. Download the report for the full list.</p>}
+          {c.works.length > 200 && <p className="muted">Showing 200 of {c.song_count}. Download the report for the full list.</p>}
         </section>
       )}
     </div>

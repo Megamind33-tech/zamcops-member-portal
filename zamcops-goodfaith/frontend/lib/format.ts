@@ -1,5 +1,5 @@
 export const kwacha = (v: string | number, currency = "ZMW") =>
-  `${currency === "ZMW" ? "K" : currency + " "}${Number(v).toLocaleString("en-ZM", { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  `${Number(v) < 0 ? "-" : ""}${currency === "ZMW" ? "K" : currency + " "}${Math.abs(Number(v)).toLocaleString("en-ZM", { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 export const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 export const dateTime = (v?: string | null) => (v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 

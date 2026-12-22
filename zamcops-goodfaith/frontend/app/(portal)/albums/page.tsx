@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NeedsActive } from "@/components/NeedsActive";
-import { Alert, Badge, Field, LoadError } from "@/components/ui";
+import { Alert, Badge, Field, LoadError, Loading, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Album, AlbumDetail } from "@/lib/types";
@@ -18,29 +18,26 @@ function Body() {
   }
   const covers = (x: Album) => (x.has_artwork && x.has_artwork_back ? "covers done" : x.has_artwork || x.has_artwork_back ? "one cover missing" : "no covers");
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Albums and EPs</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Albums and EPs</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">Up to 10 tracks each.</div>
         </div>
         {err && <Alert kind="red">{err}</Alert>}
-        <form onSubmit={create} className="pf-new">
+        <form onSubmit={create} className="new-form">
           <Field label="New album title" htmlFor="at"><input id="at" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Kopala Nights" /></Field>
           <button className="btn" disabled={!title.trim()}>Start album</button>
         </form>
       </section>
-      <section className="phone">
-        <div className="pf-head"><h2>Your albums</h2></div>
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <div className="pf-empty">
-            <h2 className="st-h">No albums yet</h2>
-            <p className="st-empty">No albums yet.</p>
-          </div>
+      <section className="panel">
+        <div className="panel-head"><h2>Your albums</h2></div>
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
+          <Empty title="No albums yet">Start one above, then add its tracks.</Empty>
         ) : data.map((a) => (
-          <Link key={a.id} href={`/albums/${a.id}`} className="pf-item">
-            <span className="pf-thumb coin" aria-hidden>{a.title.trim().charAt(0).toUpperCase()}</span>
+          <Link key={a.id} href={`/albums/${a.id}`} className="entry">
+            <span className="thumb coin" aria-hidden>{a.title.trim().charAt(0).toUpperCase()}</span>
             <span><b>{a.title}</b><small className="num">{a.reference} · {a.track_count}/{a.max_tracks} tracks</small><small>{covers(a)} · receipt {a.has_receipt ? "attached" : "missing"}</small></span>
             <Badge status={a.status} label={a.status_label} />
           </Link>

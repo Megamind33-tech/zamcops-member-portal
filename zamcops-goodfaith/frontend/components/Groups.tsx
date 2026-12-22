@@ -40,7 +40,7 @@ export function GroupsSection({ groups, base, canEdit, mine, onChanged }: { grou
       <label className="field"><span>The group today</span>
         <select className="input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <label className="field"><span>Note (optional)</span><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={200} placeholder="e.g. lead vocals; disbanded in 2015" /></label>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row tight">
         <button className="btn small" disabled={busy}>{busy ? "Saving…" : "Save group"}</button>
         <button type="button" className="btn small ghost" onClick={() => setEdit(null)}>Cancel</button>
         {id && <button type="button" className="btn small ghost" disabled={busy} onClick={() => { if (confirm(`Remove ${f.name} from this record?`)) send({ delete: true }, id); }}>Remove</button>}
@@ -50,19 +50,19 @@ export function GroupsSection({ groups, base, canEdit, mine, onChanged }: { grou
   return (
     <Section title="Groups" hint={mine ? "Bands, choirs or duos you are part of. ZAMCOPS shows them on your record; it does not administer performers' rights." : "Groups this person belongs to, from the KYC form, staff or the member. For recognition only."}>
       {err && <Alert kind="red">{err}</Alert>}
-      {groups.length === 0 && edit !== "new" && <p className="muted small" style={{ padding: "8px 0" }}>No group recorded.</p>}
+      {groups.length === 0 && edit !== "new" && <p className="muted small">No group recorded.</p>}
       <dl className="kv-list">
-        {groups.map((g) => edit === g.id ? <div key={g.id} style={{ display: "block" }}>{form(g.id)}</div> : (
+        {groups.map((g) => edit === g.id ? <div className="block" key={g.id}>{form(g.id)}</div> : (
           <div key={g.id}>
             <dt><b>{g.name}</b>{g.source === "KYC" && <span className="muted small"> · from KYC</span>}</dt>
             <dd>
               <span className={`dot ${TONE[g.status] ?? ""}`}>{g.status_label}</span>
               <span className="muted small">{g.joined_on ? ` · joined ${day(g.joined_on)}` : " · joining date not given"}{g.note ? ` · ${g.note}` : ""}</span>
-              {canEdit && <button className="btn small ghost" style={{ marginLeft: 8 }} onClick={() => open(g)}>{g.status === "UNKNOWN" || !g.joined_on ? "Complete" : "Edit"}</button>}
+              {canEdit && <button className="btn small ghost" onClick={() => open(g)}>{g.status === "UNKNOWN" || !g.joined_on ? "Complete" : "Edit"}</button>}
             </dd>
           </div>))}
       </dl>
-      {canEdit && (edit === "new" ? form() : <button className="btn small ghost" style={{ marginTop: 8 }} onClick={() => open()}>Add a group</button>)}
+      {canEdit && (edit === "new" ? form() : <button className="btn small ghost" onClick={() => open()}>Add a group</button>)}
     </Section>
   );
 }

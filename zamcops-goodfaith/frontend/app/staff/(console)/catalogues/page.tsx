@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, LoadError } from "@/components/ui";
+import { Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { Pager } from "@/components/StaffUi";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -13,18 +13,18 @@ export default function Catalogues() {
   const [q, setQ] = useState(""); const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/catalogues/?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Publisher catalogues</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Publisher catalogues</h1></div>
           <div className="fig num">{data ? data.total : "—"}</div>
           <div className="s">From publishers.</div>
         </div>
-        <div className="pf-search"><input className="input" type="search" placeholder="Catalogue, publisher or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="search"><input className="input" type="search" placeholder="Catalogue, publisher or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
-      <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No catalogues</h2><p className="st-empty">Nothing matches.</p></div>
+      <section className="panel">
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No catalogues">Nothing matches.</Empty>
         ) : (
           <>
             <table className="table">

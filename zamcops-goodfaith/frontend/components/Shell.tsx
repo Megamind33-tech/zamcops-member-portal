@@ -4,29 +4,31 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/lib/session";
+import { MoreSheet } from "./MoreSheet";
 import { Loading } from "./ui";
 import { useScrolled } from "./useScrolled";
-import { IconBars, IconList, IconBooks, IconCard, IconMic, IconCoin, IconFile, IconHash, IconHome, IconLink, IconMore, IconNote, IconOut, IconPie, IconPlus, IconScale, IconSwap, IconUser } from "./icons";
+import { BrandMark, NavGroups, Wordmark } from "./NavGroups";
+import { IconBars, IconBooks, IconCard, IconCoin, IconFile, IconGlobe, IconHash, IconHeir, IconHome, IconList, IconMic, IconMore, IconNote, IconOut, IconPie, IconPlus, IconScale, IconSwap, IconUser } from "./icons";
 
-type Item = { href: string; label: string; icon: () => ReactNode; publisherOnly?: boolean };
+type Item = { href: string; label: string; icon: () => ReactNode; group: string; publisherOnly?: boolean };
 export const NAV: Item[] = [
-  { href: "/home", label: "Home", icon: IconHome },
-  { href: "/membership", label: "My Membership", icon: IconCard },
-  { href: "/works", label: "My Works", icon: IconNote },
-  { href: "/works/new", label: "Register a Work", icon: IconPlus },
-  { href: "/artists", label: "My Artists", icon: IconMic, publisherOnly: true },
-  { href: "/rights", label: "My Rights", icon: IconPie },
-  { href: "/catalogues", label: "My Catalogues", icon: IconBooks, publisherOnly: true },
-  { href: "/transfers", label: "Transfers", icon: IconSwap, publisherOnly: true },
-  { href: "/disputes", label: "Disputes", icon: IconScale },
-  { href: "/iswc", label: "ISWC Services", icon: IconHash },
-  { href: "/royalties", label: "Royalties", icon: IconBars },
-  { href: "/wipo", label: "My WIPO Record", icon: IconLink },
-  { href: "/estates", label: "Late relative's estate", icon: IconLink },
-  { href: "/statements", label: "Past Statements", icon: IconList },
-  { href: "/documents", label: "Documents", icon: IconFile },
-  { href: "/payments", label: "Payments", icon: IconCoin },
-  { href: "/account", label: "Account", icon: IconUser },
+  { href: "/home", label: "Home", icon: IconHome, group: "" },
+  { href: "/works", label: "My Works", icon: IconNote, group: "Music" },
+  { href: "/works/new", label: "Register a Work", icon: IconPlus, group: "Music" },
+  { href: "/artists", label: "My Artists", icon: IconMic, group: "Music", publisherOnly: true },
+  { href: "/catalogues", label: "My Catalogues", icon: IconBooks, group: "Music", publisherOnly: true },
+  { href: "/rights", label: "My Rights", icon: IconPie, group: "Music" },
+  { href: "/iswc", label: "ISWC Services", icon: IconHash, group: "Music" },
+  { href: "/transfers", label: "Transfers", icon: IconSwap, group: "Music", publisherOnly: true },
+  { href: "/disputes", label: "Disputes", icon: IconScale, group: "Music" },
+  { href: "/royalties", label: "Royalties", icon: IconBars, group: "Money" },
+  { href: "/statements", label: "Past Statements", icon: IconList, group: "Money" },
+  { href: "/payments", label: "Payments", icon: IconCoin, group: "Money" },
+  { href: "/membership", label: "My Membership", icon: IconCard, group: "Membership" },
+  { href: "/wipo", label: "My WIPO Record", icon: IconGlobe, group: "Membership" },
+  { href: "/estates", label: "Late relative's estate", icon: IconHeir, group: "Membership" },
+  { href: "/documents", label: "Documents", icon: IconFile, group: "Membership" },
+  { href: "/account", label: "Account", icon: IconUser, group: "Membership" },
 ];
 
 /** What a member can open before they have paid: existing members (locked) see only the fee and Payments; new applicants also need My Membership to apply and pay. */
@@ -77,31 +79,27 @@ export function Shell({ children }: { children: ReactNode }) {
   const items = NAV.filter((i) => (!i.publisherOnly || member.category === "PUBLISHER") && (!allowed || allowed.includes(i.href)));
   const out = async () => { await logout(); router.replace("/login"); };
   const pick = (h: string) => items.find((i) => i.href === h);
-  const tabs = allowed ? items.slice(0, 3) : [items[0], pick("/works"), pick("/royalties"), pick("/payments")].filter((i): i is (typeof items)[number] => !!i);
+  const tabs = (allowed ? [items[0], pick("/membership"), pick("/payments"), pick("/account")] : [items[0], pick("/works"), pick("/royalties"), pick("/payments")]).filter((i): i is (typeof items)[number] => !!i);
 
   const here = items.filter((i) => isCurrent(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
+  const rest = items.filter((i) => !tabs.includes(i));
   const title = here ? here.label : path.startsWith("/albums") ? "Albums" : "ZAMCOPS";
 
   return (
     <div className="shell">
       <aside className="side" aria-label="Main">
-        <div className="brand"><b>ZAMCOPS</b><small>Membership &amp; Repertoire</small></div>
-        <nav style={{ display: "grid", gap: 2 }}>
-          {items.map((i) => (
-            <Link key={i.href} href={i.href} className="navlink" aria-current={isCurrent(path, i.href) ? "page" : undefined}>
-              <i.icon />{i.label}
-            </Link>
-          ))}
-        </nav>
+        <BrandMark href="/home" note="Member portal" />
+        {pick("/works/new") && <Link href="/works/new" className="btn side-cta"><IconPlus />Register a work</Link>}
+        <NavGroups items={items.filter((i) => i.href !== "/works/new")} isCurrent={(h) => isCurrent(path, h)} />
         <div className="side-foot">
-          <div style={{ color: "var(--on-night)" }}>{member.stage_name || member.legal_name}</div>
-          <div>{member.category_label}{member.member_number ? ` · ${member.member_number}` : ""}</div>
+          <div className="side-who"><b>{member.stage_name || member.legal_name}</b>{member.category_label}{member.member_number ? `, ${member.member_number}` : ""}</div>
           <ThemeToggle className="navlink" />
-          <button className="navlink" style={{ padding: "10px 0" }} onClick={out}><IconOut />Sign out</button>
+          <button className="navlink" onClick={out}><IconOut />Sign out</button>
         </div>
       </aside>
 
       <header className={up ? "topbar up" : "topbar"}>
+        <Link href="/home" aria-label="ZAMCOPS home"><Wordmark /></Link>
         <b>{title}</b>
         <Link href="/account" className="me" aria-label={`Account: ${member.stage_name || member.legal_name}`}>{initials(member.stage_name || member.legal_name)}</Link>
       </header>
@@ -114,23 +112,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <span>{i.label.replace("My ", "")}</span>
           </Link>
         ))}
-        <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more}><IconMore /><span>More</span></button>
+        <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog" aria-expanded={more} aria-current={here && rest.includes(here) ? "page" : undefined}><IconMore /><span>More</span></button>
       </nav>
 
-      {more && (
-        <>
-          <div className="sheet-back" onClick={() => setMore(false)} />
-          <div className="sheet" role="dialog" aria-label="More">
-            <i className="grab" aria-hidden />
-            <b className="sheet-h">More</b>
-            {items.filter((i) => !tabs.includes(i)).map((i) => (
-              <Link key={i.href} href={i.href}><i.icon />{i.label}</Link>
-            ))}
-            <ThemeToggle className="item" />
-            <button className="item" onClick={out}><IconOut />Sign out</button>
-          </div>
-        </>
-      )}
+      {more && <MoreSheet items={rest} isCurrent={(h) => isCurrent(path, h)} onClose={() => setMore(false)} onSignOut={out} />}
     </div>
   );
 }

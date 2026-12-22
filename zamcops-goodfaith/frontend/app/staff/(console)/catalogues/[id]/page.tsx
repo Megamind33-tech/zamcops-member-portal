@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Badge, Loading, LoadError } from "@/components/ui";
+import { Badge, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
 import { download } from "@/lib/api";
 import { date } from "@/lib/format";
@@ -21,23 +21,23 @@ export default function CatalogueReview() {
   const c = data.counts;
   const dl = (st: string, name: string) => download(`/staff/catalogues/${id}/export.csv?status=${st}`, name);
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <Link className="back" href="/staff/catalogues">All catalogues</Link>
           <div className="row"><b>Catalogue · {data.publisher}{data.publisher_number ? ` (${data.publisher_number})` : ""}</b><Badge status={data.status} label={data.status_label} /></div>
-          <div className="fig mn">{data.name}</div>
+          <h1 className="fig mn">{data.name}</h1>
           <div className="s">{c.ALL} song{c.ALL === 1 ? "" : "s"} · {c.SUBMITTED} waiting · {c.APPROVED} registered · {c.REJECTED} sent back</div>
-          <Link className="st-card-btn" href="/staff/catalogues">← All catalogues</Link>
         </div>
-        <div className="pf-tools">
+        <div className="tools">
           <button className="btn small ghost" onClick={() => dl("SUBMITTED", `catalogue-${id}-submitted.csv`)}>Download submitted list</button>
           <button className="btn small ghost" onClick={() => dl("APPROVED", `catalogue-${id}-registered.csv`)}>Download registered list</button>
           <button className="btn small ghost" onClick={() => dl("ALL", `catalogue-${id}-all.csv`)}>Download all</button>
         </div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", `Submitted (${c.SUBMITTED})`], ["APPROVED", `Registered (${c.APPROVED})`], ["REJECTED", `Sent back (${c.REJECTED})`], ["ALL", `All (${c.ALL})`]]} />
       </section>
-      <section className="phone">
-        {data.results.length === 0 ? <div className="pf-empty"><h2 className="st-h">Nothing here</h2><p className="st-empty">No songs in this list.</p></div> : (
+      <section className="panel">
+        {data.results.length === 0 ? <Empty title="Nothing here">No songs in this list.</Empty> : (
           <>
             <table className="table">
               <thead><tr><th>Song</th><th>Status</th><th>Ownership</th><th>Flags</th></tr></thead>
@@ -46,7 +46,7 @@ export default function CatalogueReview() {
                   <td data-label="Song"><Link className="rowlink" href={`/staff/works/${r.id}`}>{r.title}</Link><div className="small muted num">{r.reference}{r.submitted_at ? ` · ${date(r.submitted_at)}` : ""}</div></td>
                   <td data-label="Status"><Badge status={r.status} label={r.status_label} /></td>
                   <td data-label="Ownership"><Badge status={r.ownership === "complete" ? "VERIFIED" : r.ownership === "incomplete" ? "PENDING" : "REJECTED"} label={r.ownership} /></td>
-                  <td data-label="Flags"><span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>{r.disputed && <Badge status="REJECTED" label="Disputed" />}{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}</span></td>
+                  <td data-label="Flags"><span className="row tight">{r.disputed && <Badge status="REJECTED" label="Disputed" />}{r.duplicate && <Badge status="PENDING" label="Possible duplicate" />}</span></td>
                 </tr>))}</tbody>
             </table>
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

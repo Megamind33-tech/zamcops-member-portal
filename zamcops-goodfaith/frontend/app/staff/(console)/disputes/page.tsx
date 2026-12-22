@@ -1,10 +1,11 @@
 "use client";
+import { IconScale } from "@/components/icons";
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CaseFile, caseBadge, Due } from "@/components/CaseFile";
 import { Pager, SlideOver, Tabs } from "@/components/StaffUi";
-import { Alert, Badge, LoadError } from "@/components/ui";
+import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
 import { post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
@@ -26,8 +27,8 @@ function Decide({ d, onDone }: { d: DisputeDetail; onDone: (x: DisputeDetail) =>
     try { onDone(await post<DisputeDetail>(`/staff/disputes/${d.id}/decide/`, { outcome, decision: text, reject_claim_ids: remove })); } catch (x) { setErr(x instanceof Error ? x.message : "Could not save."); } finally { setBusy(false); }
   };
   return (
-    <div className="stack card" style={{ padding: 14 }}>
-      <h3 style={{ margin: 0 }}>Decision</h3>
+    <div className="stack card">
+      <h3>Decision</h3>
       {err && <Alert kind="red">{err}</Alert>}
       <div className="role-picks">
         {OUTCOMES.map(([v, l, hint]) => <label key={v} className={outcome === v ? "on" : ""}><input type="radio" name="outcome" checked={outcome === v} onChange={() => setOutcome(v)} /> <span><b>{l}</b> <small className="muted">{hint}</small></span></label>)}
@@ -51,7 +52,7 @@ function Extend({ d, onDone }: { d: DisputeDetail; onDone: (x: DisputeDetail) =>
   const [open, setOpen] = useState(false); const [date, setDate] = useState(""); const [reason, setReason] = useState(""); const [err, setErr] = useState("");
   if (!open) return <button className="btn ghost" onClick={() => setOpen(true)}>Move deadline</button>;
   return (
-    <div className="stack card" style={{ padding: 14 }}>
+    <div className="stack card">
       {err && <Alert kind="red">{err}</Alert>}
       <label className="field"><span>New deadline</span><input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <label className="field"><span>Why</span><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
@@ -70,7 +71,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
   const open = d && (d.status === "OPEN" || d.status === "UNDER_REVIEW");
   return (
     <SlideOver title={d?.reference ?? "Case"} eyebrow="Dispute" onClose={onClose}>
-      {loading ? <p className="st-empty">One moment…</p> : error || !d ? <LoadError message={error} retry={reload} /> : (
+      {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <div className="stack">
           {err && <Alert kind="red">{err}</Alert>}
           <div className="row">
@@ -86,7 +87,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
 }
 
 export default function Disputes() {
-  return <Suspense fallback={<p className="st-empty">One moment…</p>}><Body /></Suspense>;
+  return <Suspense fallback={<Loading />}><Body /></Suspense>;
 }
 
 function Body() {
@@ -95,24 +96,24 @@ function Body() {
   const { data, error, loading, reload } = useApi<Page<Dispute>>(`/staff/disputes/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   const late = useApi<Page<Dispute>>("/staff/disputes/?status=OVERDUE");
   return (
-    <div className="phones">
-      <section className="phone">
-        <div className="st-card">
-          <div className="row"><b>Disputes</b></div>
+    <div className="page">
+      <section className="panel">
+        <div className="top">
+          <div className="row"><h1>Disputes</h1></div>
           <div className="fig num">{status === "OPEN" && data ? data.total : "—"}</div>
           <div className="s">open cases{late.data?.total ? ` · ${late.data.total} past deadline` : ""}</div>
         </div>
         <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["OPEN", "Open"], ["OVERDUE", "Late"], ["RESOLVED", "Decided"], ["WITHDRAWN", "Withdrawn"], ["ALL", "All"]]} />
-        <div className="pf-search"><input className="input" type="search" placeholder="Case, song title or reference" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+        <div className="search"><input className="input" type="search" placeholder="Case, song title or reference" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
-      <section className="phone">
-        {loading ? <p className="st-empty">One moment…</p> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <div className="pf-empty"><h2 className="st-h">No cases here</h2></div>
+      <section className="panel">
+        {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
+          <Empty title="No cases here">No case fits this filter or search.</Empty>
         ) : (
           <>
             {data.results.map((d) => (
-              <button key={d.id} className="pf-item" onClick={() => setOpen(d.id)}>
-                <span className="pf-thumb coin" aria-hidden>⚖</span>
+              <button key={d.id} className="entry" onClick={() => setOpen(d.id)}>
+                <span className="thumb coin" aria-hidden><IconScale /></span>
                 <span><b>{d.work.title}</b><small>{d.reference} · {d.work.reference}</small><small className="role-line"><Due d={d} />{d.outcome_label}</small></span>
                 <Badge status={d.overdue ? "REJECTED" : caseBadge(d.status)} label={d.overdue ? "Late" : d.status_label} />
               </button>

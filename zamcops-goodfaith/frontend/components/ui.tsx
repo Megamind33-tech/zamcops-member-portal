@@ -5,13 +5,13 @@ import { tone } from "@/lib/format";
 
 export function PageHead({ eyebrow, title, lead, actions }: { eyebrow?: string; title: string; lead?: string; actions?: ReactNode }) {
   return (
-    <header className="page-head">
+    <header className="top">
       <div>
-        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+        {eyebrow && <p className="kv-k">{eyebrow}</p>}
         <h1>{title}</h1>
-        {lead && <p>{lead}</p>}
+        {lead && <p className="muted">{lead}</p>}
       </div>
-      {actions && <div className="row">{actions}</div>}
+      {actions && <div className="actions row">{actions}</div>}
     </header>
   );
 }
@@ -20,12 +20,12 @@ export const Badge = ({ status, label }: { status: string; label?: string }) => 
   <span className={`badge ${tone(status)}`}>{label ?? status.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</span>
 );
 
-export function Empty({ title, children, action, mark }: { title: string; children?: ReactNode; action?: ReactNode; mark?: string }) {
+/** Nothing to list: say what is missing and, where there is one, the next step. */
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      {mark && <div className="mark">[ {mark} ]</div>}
-      <h3>{title}</h3>
-      {children && <p>{children}</p>}
+      <h2>{title}</h2>
+      {children && <p className="muted">{children}</p>}
       {action}
     </div>
   );
@@ -50,7 +50,7 @@ export const LinkBtn = ({ href, children, kind = "" }: { href: string; children:
   <Link href={href} className={`btn ${kind}`}>{children}</Link>
 );
 
-export const Loading = () => <p className="muted" aria-live="polite">One moment…</p>;
-export const LoadError = ({ message, retry }: { message: string; retry?: () => void }) => (
-  <Alert kind="red">{message} {retry && <button className="btn small ghost" onClick={retry}>Try again</button>}</Alert>
+export const Loading = () => <p className="muted" role="status">One moment…</p>;
+export const LoadError = ({ message = "Could not load this.", retry }: { message?: string; retry?: () => void }) => (
+  <Alert kind="red"><div className="row spread"><span>{message || "Could not load this."}</span>{retry && <button className="btn small ghost" onClick={retry}>Try again</button>}</div></Alert>
 );
