@@ -7,9 +7,11 @@ import { BackCover, bustCover, Cover } from "@/components/Cover";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { api, ApiError, download, post, upload } from "@/lib/api";
+import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { startPayment } from "@/lib/pay";
 import { useSession } from "@/lib/session";
-import type { Contribution, Invite, MemberHit, WorkDetail } from "@/lib/types";
+import type { Contribution, Invite, MemberHit, Payment, WorkDetail } from "@/lib/types";
 
 const ROLES: [string, string][] = [["COMPOSER", "Composer (music)"], ["AUTHOR", "Author (lyrics)"], ["COMPOSER_AUTHOR", "Composer and author"], ["ARRANGER", "Arranger"], ["ADAPTER", "Adapter / translator"]];
 const KINDS: [string, string][] = [["PUBLISHER_OWNERSHIP", "Publisher ownership"], ["ADMIN_MANDATE", "Publishing administration mandate"], ["COPYRIGHT_OWNERSHIP", "Copyright ownership"]];
@@ -378,7 +380,11 @@ function Body({ id }: { id: string }) {
   const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
 
   async function submit() {
-    try { setW(await post<WorkDetail>(`/works/${id}/submit/`)); say("green", "Submitted. ZAMCOPS will review this work."); } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }
+    try {
+      const r = await post<WorkDetail | { payment: Payment }>(`/works/${id}/submit/`);
+      if ("payment" in r) return await startPayment(r.payment.reference);
+      setW(r); say("green", "Submitted. ZAMCOPS will review this work.");
+    } catch (e) { say("red", e instanceof Error ? e.message : "Could not submit."); }
   }
   async function cover(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; e.target.value = "";
@@ -457,7 +463,7 @@ function Body({ id }: { id: string }) {
 
         <div className="actionbar">
           <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
-          {step < 4 ? <button className="btn" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : "Submit work"}</button>}
+          {step < 4 ? <button className="btn" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : Number(w.fee) > 0 ? `Pay ${kwacha(w.fee)} and submit` : "Submit work"}</button>}
         </div>
         <div className="actionspace" aria-hidden />
       </section>

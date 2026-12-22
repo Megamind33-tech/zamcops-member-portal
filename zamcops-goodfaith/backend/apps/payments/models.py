@@ -21,6 +21,8 @@ class Payment(models.Model):
         MEMBERSHIP_RENEWAL = "MEMBERSHIP_RENEWAL", "Membership renewal"
         CATALOGUE = "CATALOGUE", "Publisher catalogue registration"
         ACTIVATION = "ACTIVATION", "Activation fee"
+        SONG = "SONG", "Song registration"
+        ALBUM = "ALBUM", "Album registration"
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
@@ -34,6 +36,8 @@ class Payment(models.Model):
     member = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="payments")
     purpose = models.CharField(max_length=20, choices=Purpose.choices)
     catalogue = models.ForeignKey("repertoire.CatalogueSubmission", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
+    work = models.ForeignKey("repertoire.Work", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
+    album = models.ForeignKey("repertoire.Album", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     years = models.PositiveSmallIntegerField(default=1, help_text="Membership years this pays for.")
     service_fee = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"), help_text="The part of the amount that is the portal service fee.")
@@ -52,7 +56,7 @@ class Payment(models.Model):
             # for a given purpose (and catalogue) at a time.
             models.UniqueConstraint(
                 fields=["member", "purpose"],
-                condition=models.Q(status="PENDING", catalogue__isnull=True),
+                condition=models.Q(status="PENDING", catalogue__isnull=True, work__isnull=True, album__isnull=True),
                 name="one_pending_payment_per_purpose",
             ),
             models.UniqueConstraint(
@@ -60,10 +64,19 @@ class Payment(models.Model):
                 condition=models.Q(status="PENDING", catalogue__isnull=False),
                 name="one_pending_payment_per_catalogue",
             ),
+            models.UniqueConstraint(fields=["work"], condition=models.Q(status="PENDING", work__isnull=False), name="one_pending_payment_per_work"),
+            models.UniqueConstraint(fields=["album"], condition=models.Q(status="PENDING", album__isnull=False), name="one_pending_payment_per_album"),
         ]
 
     def __str__(self):
         return f"{self.reference} · {self.currency} {self.amount} · {self.get_status_display()}"
+
+    @property
+    def about(self) -> str:
+        """The catalogue, song or album this pays for, if any."""
+        if self.catalogue_id:
+            return self.catalogue.name
+        return self.work.title if self.work_id else self.album.title if self.album_id else ""
 
     @property
     def refunded_total(self) -> Decimal:

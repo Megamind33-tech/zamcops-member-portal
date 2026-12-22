@@ -147,7 +147,7 @@ def payment_receipt(payment) -> bytes:
     rows = [
         ("Received from", m.legal_name + (f" ({m.member_number})" if m.member_number else "")),
         ("Category", m.get_category_display()),
-        ("Payment for", payment.get_purpose_display() + (f" — {payment.catalogue.name}" if payment.catalogue_id else "")),
+        ("Payment for", payment.get_purpose_display() + (f" — {payment.about}" if payment.about else "")),
         ("Payment reference", payment.reference),
         ("Date", f"{payment.verified_at:%d %B %Y %H:%M}" if payment.verified_at else "—"),
         ("Provider", payment.provider),

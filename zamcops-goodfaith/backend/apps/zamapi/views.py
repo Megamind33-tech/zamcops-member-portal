@@ -343,7 +343,7 @@ def payment_dict(p: Payment) -> dict:
     return {"reference": p.reference, "purpose": p.purpose, "purpose_label": p.get_purpose_display(), "amount": str(p.amount), "years": p.years,
             "currency": p.currency, "status": p.status, "status_label": p.get_status_display(), "created_at": p.created_at,
             "verified_at": p.verified_at, "failure_reason": p.failure_reason, "has_receipt": hasattr(p, "receipt"),
-            "catalogue": p.catalogue.name if p.catalogue_id else None}
+            "about": p.about}
 
 
 def _own_payment(request, reference) -> Payment:
@@ -353,7 +353,7 @@ def _own_payment(request, reference) -> Payment:
 @api_view(["GET"])
 @permission_classes([IsMember])
 def payments_list(request):
-    return Response([payment_dict(p) for p in _member(request).payments.select_related("receipt", "catalogue")])
+    return Response([payment_dict(p) for p in _member(request).payments.select_related("receipt", "catalogue", "work", "album")])
 
 
 @api_view(["GET"])
@@ -370,7 +370,7 @@ def payment_pay(request, reference):
     if p.status != Payment.Status.PENDING:
         return Response({"payment": payment_dict(p), "redirect_url": ""})
     try:
-        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount)
+        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount, years=p.years, work=p.work, album=p.album)
     except pay.PaymentError as e:
         return bad(str(e), 409)
     return Response({"payment": payment_dict(p), "redirect_url": init.redirect_url, "instructions": init.instructions})
@@ -436,7 +436,7 @@ def work_dict(w: Work, detail=False) -> dict:
     if detail:
         r = svc.reconcile(w)
         d.update({
-            "lyrics": w.lyrics, "youtube_url": w.youtube_url, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"},
+            "lyrics": w.lyrics, "youtube_url": w.youtube_url, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"}, "fee": str(svc.registration_fee(w)),
             "alt_titles": [a.title for a in w.alt_titles.all()],
             "on_behalf_of": w.on_behalf_of.name if w.on_behalf_of_id else None,
             "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
@@ -613,11 +613,10 @@ def work_submit(request, pk):
     w = _own_work(request, pk)
     if w.album_id and not w.album.submitted_at:
         return bad("This track belongs to an album. Submit the whole album from its page — its covers and receipt are added once there.", 409)
-    if w.work_type in ("SONG", "INSTRUMENTAL"):
-        if not w.has_receipt:
-            return bad("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.", 409)
-        if not (w.has_front and w.has_back):
-            return bad("Add the front and back cover you will use to market this work. Generic or placeholder covers are not accepted.", 409)
+    svc.check_song_files(w)
+    if svc.registration_fee(w):
+        svc.check_can_submit(w)
+        return Response({"payment": payment_dict(svc.start_registration_payment(_member(request), w))}, status=201)
     svc.submit_work(w)
     svc.notify_collaborators(w)
     w.refresh_from_db()

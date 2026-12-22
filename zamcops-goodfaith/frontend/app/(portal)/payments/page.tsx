@@ -60,7 +60,7 @@ function Body() {
         ) : data.map((p) => (
           <div key={p.reference} className="entry pay">
             <span className="thumb coin" aria-hidden><IconCoin /></span>
-            <span><b>{p.purpose_label}{p.catalogue ? ` · ${p.catalogue}` : ""}</b><small className="num">{p.reference} · {dateTime(p.created_at)}</small></span>
+            <span><b>{p.purpose_label}{p.about ? ` · ${p.about}` : ""}</b><small className="num">{p.reference} · {dateTime(p.created_at)}</small></span>
             <span className="entry-end">
               <span className="amount num">{kwacha(p.amount, p.currency)}</span>
               <Badge status={p.status} label={p.status_label} />

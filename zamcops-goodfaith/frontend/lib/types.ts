@@ -14,9 +14,8 @@ export type Member = {
 };
 
 export type Payment = {
-  reference: string; purpose: string; purpose_label: string; amount: Money; years: number; currency: string; status: string;
+  reference: string; purpose: string; purpose_label: string; about: string; amount: Money; years: number; currency: string; status: string;
   status_label: string; created_at: string; verified_at: string | null; failure_reason: string; has_receipt: boolean;
-  catalogue: string | null;
 };
 
 export type Dashboard = {
@@ -36,7 +35,7 @@ export type MemberHit = { party_id: number; name: string; stage_name: string; ca
 export type CreditRequest = { id: number; work_id: number; title: string; reference: string; has_artwork: boolean; listed_by: string; role: string; role_label: string; share: string; confirmation: string; confirmation_label: string; needs_match: boolean; listed_as: string; dispute_note: string; work_status: string };
 export type Claim = { id: number; holder: string; kind: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; effective_from: string | null; effective_to: string | null; dispute_note: string };
 export type Ownership = { status: "complete" | "incomplete" | "conflict" | "disputed"; issues: string[] };
-export type WorkDetail = Work & { me_party_id: number; studio_receipt: boolean; needs_receipt: boolean; advice?: Invite | null; lyrics: string; existing_cwr_reference: string; youtube_url: string; editable: boolean; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[];
+export type WorkDetail = Work & { me_party_id: number; studio_receipt: boolean; needs_receipt: boolean; advice?: Invite | null; lyrics: string; existing_cwr_reference: string; youtube_url: string; editable: boolean; fee: Money; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[];
   isrc_recordings: IsrcRecording[]; disputes: { id: number; reference: string; status: string; status_label: string; deadline: string; outcome: string }[] };
 export type IsrcRecording = { id: number; isrc: string; isrc_display: string; title: string; performer: string; release_year: number | null; label: string; duration_seconds: number | null };
 
@@ -45,7 +44,7 @@ export type CatalogueDetail = Catalogue & { works: Work[]; status_counts: Record
 export type MemberDoc = { id: number; doc_type: string; doc_type_label: string; description: string; uploaded_at: string; review: string };
 export type Tariffs = { currency: string; membership: Record<Category, { first: Money; renewal: Money; max_years: number } | null>; catalogue: { amount: Money; block_size: number } | null; iswc_billing_enabled: boolean };
 
-export type Album = { id: number; reference: string; title: string; status: string; status_label: string; has_artwork: boolean; has_artwork_back: boolean; has_receipt: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean };
+export type Album = { id: number; reference: string; title: string; status: string; status_label: string; has_artwork: boolean; has_artwork_back: boolean; has_receipt: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean; fee: Money };
 export type AlbumDetail = Album & { tracks: (Work & { writers: number })[] };
 
 export type Artist = {

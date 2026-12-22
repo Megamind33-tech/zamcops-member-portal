@@ -26,6 +26,11 @@ def get_provider():
     return import_string(settings.PAYMENT_PROVIDER)()
 
 
+def payments_open() -> bool:
+    """False until a real provider is connected. The mock gateway counts only where it is switched on."""
+    return get_provider().name != "mock" or settings.MOCK_PROVIDER_ENABLED
+
+
 def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1) -> Decimal:
     if purpose == Payment.Purpose.MEMBERSHIP_FIRST:
         if member.existing_member:
@@ -39,11 +44,15 @@ def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1
         from apps.memberships.models import Tariff
 
         return Tariff.current(Tariff.Kind.ACTIVATION).amount
+    if purpose in {Payment.Purpose.SONG, Payment.Purpose.ALBUM}:
+        return settings.SERVICE_FEE_SONG_BLOCK
     return catalogue_fee(song_count)
 
 
 def service_fee_for(member: Member, purpose: str, catalogue=None, years: int = 1) -> Decimal:
     """The portal's part of a payment, fixed when the payment is created."""
+    if purpose in {Payment.Purpose.SONG, Payment.Purpose.ALBUM}:
+        return settings.SERVICE_FEE_SONG_BLOCK
     if purpose == Payment.Purpose.CATALOGUE:  # only the blocks not covered by an earlier payment
         had = TechFeeEntry.objects.filter(payment__catalogue=catalogue, status=TechFeeEntry.Status.ACCRUED).aggregate(t=Sum("amount"))["t"] or Decimal("0.00")
         return max(catalogue_service_fee(catalogue.song_count) - had, Decimal("0.00"))
@@ -52,12 +61,12 @@ def service_fee_for(member: Member, purpose: str, catalogue=None, years: int = 1
     return membership_service_fee(member.category, purpose == Payment.Purpose.MEMBERSHIP_RENEWAL, years)
 
 
-def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = "", years: int = 1):
+def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = "", years: int = 1, work=None, album=None):
     """Create (or reuse the open) payment and ask the provider to initiate it.
 
     Reusing the open payment is the duplicate-payment guard: a double click or
     page refresh yields the same reference, never two charges."""
-    if get_provider().name == "mock" and not settings.MOCK_PROVIDER_ENABLED:
+    if not payments_open():
         raise PaymentError("Online payment is not open yet. ZAMCOPS is connecting its payment provider. Your registration window is protected: nothing is charged and nothing is lost. We will tell you as soon as you can pay.")
     if amount is None:
         amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0, years=years)
@@ -65,7 +74,7 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
         raise PaymentError("Nothing to pay.")
     with transaction.atomic():
         existing = Payment.objects.select_for_update().filter(
-            member=member, purpose=purpose, catalogue=catalogue, status=Payment.Status.PENDING
+            member=member, purpose=purpose, catalogue=catalogue, work=work, album=album, status=Payment.Status.PENDING
         ).first()
         if existing and existing.amount == amount:
             payment = existing
@@ -74,7 +83,7 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
                 existing.status = Payment.Status.CANCELLED
                 existing.failure_reason = "Superseded: amount changed"
                 existing.save(update_fields=["status", "failure_reason"])
-            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, amount=amount, years=years,
+            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, work=work, album=album, amount=amount, years=years,
                                              service_fee=min(service_fee_for(member, purpose, catalogue, years), amount))
         provider = get_provider()
         init = provider.initiate(payment, return_url)
@@ -147,6 +156,10 @@ def _fulfil(p: Payment):
         from apps.repertoire.services import on_catalogue_paid
 
         on_catalogue_paid(p)
+    elif p.purpose in {Payment.Purpose.SONG, Payment.Purpose.ALBUM}:
+        from apps.repertoire.services import on_registration_paid
+
+        on_registration_paid(p)
 
 
 def verify_and_confirm(payment: Payment, actor=None) -> Payment:

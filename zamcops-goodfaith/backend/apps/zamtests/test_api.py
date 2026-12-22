@@ -12,7 +12,7 @@ from apps.payments.models import Payment
 from apps.repertoire.models import Work
 from apps.zcore.models import AuditLog
 
-from .helpers import PDF, activate, make_member, make_super, make_user
+from .helpers import PDF, activate, make_member, make_super, make_user, submit_and_pay
 
 API = "/api/zam"
 PW = "a-long-passw0rd!"
@@ -150,11 +150,11 @@ class WorkAPITests(TestCase):
         r = self.c.post(f"{u}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "60"}, format="json").data
         self.assertEqual(r["ownership"]["status"], "complete")
         self.assertFalse([c for c in r["contributions"] if c["name"] == "Mutale Lyric"][0]["is_member"])
-        self.assertEqual(self.c.post(f"{u}/submit/").status_code, 409)  # studio receipt is required
+        self.assertEqual(submit_and_pay(self.c, u).status_code, 409)  # studio receipt is required
         self.c.post(f"{u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         for side in ("front", "back"):
             self.c.post(f"{u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.assertEqual(self.c.post(f"{u}/submit/").data["status"], "SUBMITTED")
+        self.assertEqual(submit_and_pay(self.c, u).data["status"], "SUBMITTED")
         # locked after submission
         self.assertEqual(self.c.post(f"{u}/contributions/", {"name": "Late", "role": "AUTHOR"}, format="json").status_code, 409)
         from apps.repertoire import services as svc
@@ -363,7 +363,7 @@ class CoWriterTests(TestCase):
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         for side in ("front", "back"):
             self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 200)
+        self.assertEqual(submit_and_pay(self.c, self.u).status_code, 200)
         self.assertTrue(self.mumba.user.zam_notifications.filter(title="You were listed on a work").exists())
         req = self.cm.get(f"{API}/me/collaborations/").data
         self.assertEqual((len(req), req[0]["share"], req[0]["needs_match"], req[0]["confirmation"]), (1, "40.00", False, "PENDING"))
@@ -383,7 +383,7 @@ class CoWriterTests(TestCase):
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         for side in ("front", "back"):
             self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.c.post(f"{self.u}/submit/")
+        submit_and_pay(self.c, self.u)
         cid = self.cm.get(f"{API}/me/collaborations/").data[0]["id"]
         self.assertEqual(self.cm.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "dispute"}, format="json").status_code, 409)  # needs a reason
         self.assertEqual(self.cm.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "dispute", "note": "I wrote none of this"}, format="json").status_code, 200)
@@ -397,7 +397,7 @@ class CoWriterTests(TestCase):
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         for side in ("front", "back"):
             self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.c.post(f"{self.u}/submit/")
+        submit_and_pay(self.c, self.u)
         cid = self.cm.get(f"{API}/me/collaborations/").data[0]["id"]
         self.assertEqual(client_for(other.user).post(f"{API}/me/collaborations/{cid}/respond/", {"action": "confirm"}, format="json").status_code, 409)
         self.assertEqual(mine and self.c.post(f"{API}/me/collaborations/{cid}/respond/", {"action": "confirm"}, format="json").status_code, 409)  # not even the submitter
@@ -412,7 +412,7 @@ class CoWriterTests(TestCase):
         self.c.post(f"{self.u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         for side in ("front", "back"):
             self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.c.post(f"{self.u}/submit/")
+        submit_and_pay(self.c, self.u)
         # Bwalya registers later with the same name and is approved
         b = make_member("AUTHOR", Member.Status.DRAFT)
         b.legal_name = "Kasonde Bwalya"  # word order differs on purpose
@@ -500,18 +500,18 @@ class CoverAndBehalfTests(TestCase):
         return self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
 
     def test_front_and_back_cover_are_both_required_to_submit(self):
-        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 409)
+        self.assertEqual(submit_and_pay(self.c, self.u).status_code, 409)
         self.up("front")
-        r = self.c.post(f"{self.u}/submit/")
+        r = submit_and_pay(self.c, self.u)
         self.assertEqual((r.status_code, "front and back" in r.data["detail"]), (409, True))
         d = self.up("back").data
         self.assertEqual((d["has_artwork"], d["has_artwork_back"]), (True, True))
-        r = self.c.post(f"{self.u}/submit/")  # covers and receipt are in, but no shares declared yet
+        r = submit_and_pay(self.c, self.u)  # covers and receipt are in, but no shares declared yet
         self.assertEqual((r.status_code, "100%" in r.data["detail"]), (409, True))
         self.c.post(f"{self.u}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "60"}, format="json")
-        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 409)  # 60% is still not enough
+        self.assertEqual(submit_and_pay(self.c, self.u).status_code, 409)  # 60% is still not enough
         self.c.post(f"{self.u}/claims/", {"holder": "Mutale Lyric", "kind": "COPYRIGHT_OWNERSHIP", "percentage": "40"}, format="json")
-        self.assertEqual(self.c.post(f"{self.u}/submit/").status_code, 200)
+        self.assertEqual(submit_and_pay(self.c, self.u).status_code, 200)
 
     def test_back_cover_can_be_fetched_and_removed_separately(self):
         self.up("front")
@@ -564,7 +564,7 @@ class AlbumTests(TestCase):
         self.assertEqual((r.status_code, "10" in r.data["detail"]), (409, True))
 
     def test_submit_needs_covers_receipt_and_tracks_once_for_the_whole_album(self):
-        r = self.c.post(f"{self.u}/submit/")
+        r = submit_and_pay(self.c, self.u)
         self.assertEqual(r.status_code, 409)
         self.assertIn("front cover", r.data["detail"])
         t = self.track("Opener").data["tracks"][0]
@@ -578,12 +578,12 @@ class AlbumTests(TestCase):
         self.assertEqual((w["has_artwork"], w["has_artwork_back"], w["studio_receipt"], w["needs_receipt"]), (True, True, True, False))
         self.assertEqual(self.c.get(f"{API}/works/{t['id']}/artwork/").status_code, 200)
         d = self.track("Closer").data
-        r = self.c.post(f"{self.u}/submit/")
+        r = submit_and_pay(self.c, self.u)
         self.assertEqual(r.status_code, 409)
         self.assertIn("shares totalling 100%", r.data["detail"])
         for x in d["tracks"]:
             self.c.post(f"{API}/works/{x['id']}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "100"}, format="json")
-        r = self.c.post(f"{self.u}/submit/")
+        r = submit_and_pay(self.c, self.u)
         self.assertEqual((r.status_code, r.data["status"]), (200, "SUBMITTED"))
         self.assertEqual({x["status"] for x in r.data["tracks"]}, {"SUBMITTED"})
         # locked after submit
@@ -596,7 +596,7 @@ class AlbumTests(TestCase):
         t = self.track("Instrumental").data["tracks"][0]
         Contribution.objects.filter(work_id=t["id"]).delete()
         self.provide()
-        self.assertIn("writers for", self.c.post(f"{self.u}/submit/").data["detail"])
+        self.assertIn("writers for", submit_and_pay(self.c, self.u).data["detail"])
 
     def test_only_the_owner_sees_the_album(self):
         other = client_for(activate(make_member("COMPOSER", Member.Status.DRAFT)).user)

@@ -1,9 +1,7 @@
 """Albums: up to 10 tracks sharing ONE front cover, ONE back cover and ONE studio receipt.
 Each track stays its own Work (own writers, shares, review). Submitting the album submits every track."""
-from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -13,7 +11,7 @@ from apps.repertoire.models import Album, Work
 from apps.zcore.uploads import validate_upload
 
 from .permissions import IsActiveMember
-from .views import _guard, _member, bad, work_dict
+from .views import _guard, _member, bad, payment_dict, work_dict
 
 
 def _own_album(request, pk) -> Album:
@@ -26,23 +24,10 @@ def album_state(a: Album) -> str:
 
 def album_dict(a: Album, detail=False) -> dict:
     tracks = list(a.tracks.select_related("album", "iswc").order_by("id"))
-    missing = []
-    if not a.artwork_thumb:
-        missing.append("front cover")
-    if not a.artwork_back:
-        missing.append("back cover")
-    if not a.receipt:
-        missing.append("studio receipt")
-    if not tracks:
-        missing.append("at least one track")
-    for t in tracks:
-        if not t.contributions.exists():
-            missing.append(f"writers for “{t.title}”")
-        elif svc.reconcile(t)["status"] != "complete":
-            missing.append(f"shares totalling 100% for “{t.title}”")
+    missing = svc.album_missing(a)
     d = {"id": a.id, "reference": a.reference, "title": a.title, "status": album_state(a), "status_label": "Submitted" if a.submitted_at else "Draft",
          "has_artwork": bool(a.artwork_thumb), "has_artwork_back": bool(a.artwork_back), "has_receipt": bool(a.receipt),
-         "track_count": len(tracks), "max_tracks": Album.MAX_TRACKS, "editable": not a.submitted_at, "missing": missing, "can_submit": not a.submitted_at and not missing}
+         "track_count": len(tracks), "max_tracks": Album.MAX_TRACKS, "editable": not a.submitted_at, "missing": missing, "can_submit": not a.submitted_at and not missing, "fee": str(svc.registration_fee(a))}
     if detail:
         d["tracks"] = [{**work_dict(t), "writers": t.contributions.count()} for t in tracks]
     return d
@@ -159,14 +144,7 @@ def album_submit(request, pk):
     a = _own_album(request, pk)
     if a.submitted_at:
         return bad("Already submitted.", 409)
-    d = album_dict(a)
-    if d["missing"]:
-        return bad("Before submitting, add: " + ", ".join(d["missing"]) + ".", 409)
-    with transaction.atomic():
-        a.submitted_at = timezone.now()
-        a.save(update_fields=["submitted_at"])
-        for t in a.tracks.all():
-            svc.submit_work(t)
-    for t in a.tracks.all():
-        svc.notify_collaborators(t)
+    if svc.registration_fee(a) and not svc.album_missing(a):
+        return Response({"payment": payment_dict(svc.start_registration_payment(_member(request), a))}, status=201)
+    svc.submit_album(a)
     return Response(album_dict(a, True))

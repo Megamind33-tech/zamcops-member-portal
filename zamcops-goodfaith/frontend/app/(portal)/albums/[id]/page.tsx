@@ -6,8 +6,10 @@ import { NeedsActive } from "@/components/NeedsActive";
 import { PrivateImage } from "@/components/Cover";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { post, upload } from "@/lib/api";
+import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { AlbumDetail } from "@/lib/types";
+import { startPayment } from "@/lib/pay";
+import type { AlbumDetail, Payment } from "@/lib/types";
 
 function Body({ id }: { id: string }) {
   const { data: a, error, loading, reload, setData } = useApi<AlbumDetail>(`/albums/${id}/`);
@@ -23,6 +25,13 @@ function Body({ id }: { id: string }) {
     if (!f) return;
     const fd = new FormData(); Object.entries(extra).forEach(([k, v]) => fd.set(k, v)); fd.set("file", f);
     await run(() => upload<AlbumDetail>(path, fd), ok);
+  };
+  const submit = async () => {
+    try {
+      const r = await post<AlbumDetail | { payment: Payment }>(`/albums/${id}/submit/`);
+      if ("payment" in r) return await startPayment(r.payment.reference);
+      setData(r); say("green", "Submitted. ZAMCOPS will review each track.");
+    } catch (e) { say("red", e instanceof Error ? e.message : "Failed"); }
   };
   const full = a.tracks.length >= a.max_tracks;
   return (
@@ -98,7 +107,7 @@ function Body({ id }: { id: string }) {
         <section className="panel">
           <h2 className="panel-title">Submit the album</h2>
           {a.missing.length > 0 ? <Alert>Still needed: {a.missing.join(", ")}.</Alert> : <p>Everything is in place. Submitting sends all {a.track_count} tracks to ZAMCOPS for review, each one reviewed on its own.</p>}
-          <button className="btn" disabled={!a.can_submit} onClick={() => run(() => post<AlbumDetail>(`/albums/${a.id}/submit/`), "Submitted. ZAMCOPS will review each track.")}>Submit album</button>
+          <button className="btn" disabled={!a.can_submit} onClick={submit}>{Number(a.fee) > 0 ? `Pay ${kwacha(a.fee)} and submit` : "Submit album"}</button>
         </section>
       )}
     </div>
