@@ -26,6 +26,8 @@ class User(AbstractUser):
     backup_codes = models.JSONField(default=list, blank=True)
     closed_pages = models.JSONField(default=list, blank=True)  # staff pages a super administrator closed for this officer (zcore.access)
 
+    helps_recovery = models.BooleanField(default=False)  # chosen by a super administrator to confirm officers who lose their password (accounts.recovery)
+
     @property
     def requires_2fa(self) -> bool:
         return self.role in {Role.MANAGER, Role.FINANCE, Role.ADMIN, Role.STAFF}

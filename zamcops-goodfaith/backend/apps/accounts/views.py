@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from apps.zcore import audit
 
-from . import email_codes
+from . import email_codes, recovery
 from .authentication import clear_session_cookie, issue_token, set_session_cookie
 from .models import Role, User
 from .serializers import (
@@ -102,7 +102,7 @@ def verify_code(request):
 
 
 def _resettable(email):
-    """Members who have opened their account, and officers whose authenticator app is still asked for afterwards.
+    """Members who have opened their account, and officers (who also need a senior officer's code: ask_senior) whose authenticator app is still asked for afterwards.
     An officer without one gets a new password from a super administrator: email alone never opens the staff console."""
     email = str(email or "").strip()
     if "@" not in email:
@@ -121,7 +121,7 @@ def forgot_password(request):
     user = _resettable(request.data.get("email"))
     if user:
         try:
-            email_codes.send("reset", user, "Your ZAMCOPS password code", "Choose a new password", "Enter this code in the portal, then choose a new password.",
+            email_codes.send("reset", user, "Your ZAMCOPS password code", "Choose a new password", "Enter this code in the portal" + (". A senior officer then gets a second code, and you ask them for it." if user.is_staff else ", then choose a new password."),
                              "If you did not ask for it, ignore this email: your password has not changed.")
         except email_codes.CodeError:
             pass
@@ -134,9 +134,59 @@ def forgot_password(request):
 @authentication_classes([])
 @permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
-def reset_password(request):
-    user = _resettable(request.data.get("email"))
+def ask_senior(request):
+    """An officer's second step: their own emailed code (or the ticket it gave, to send again) sends another code to the senior officers."""
+    ticket = str(request.data.get("ticket") or "")
+    try:
+        if ticket:
+            user = recovery.who(ticket)
+            if user is None:
+                return Response({"detail": "That took too long. Start again."}, status=400)
+        else:
+            user = _resettable(request.data.get("email"))
+            if user is None or not user.is_staff:
+                return Response({"detail": "That code is not right. Check the email and try again."}, status=400)
+            email_codes.check("reset", user, request.data.get("code"))
+            ticket = recovery.begin(user)
+        titles = recovery.ask(ticket, user)
+    except email_codes.CodeError as e:
+        return Response({"detail": str(e)}, status=400)
+    except OSError:
+        return Response({"detail": "We could not email the senior officers just now. Start again in a few minutes."}, status=503)
+    audit.log(None, "account.recovery_asked", user, f"{user.shown_name} asked to recover their password; codes sent to: {', '.join(titles)}", request)
+    return Response({"ticket": ticket, "sent_to": titles})
+
+
+def _finish_officer(request):
+    ticket = str(request.data.get("ticket") or "")
+    user = recovery.who(ticket)
     if user is None:
+        return Response({"detail": "That took too long. Start again."}, status=400)
+    password = str(request.data.get("password") or "")
+    try:
+        validate_password(password, user)
+        helper = recovery.check(ticket, user, request.data.get("code"))
+    except ValidationError as e:
+        return Response({"detail": " ".join(e.messages)}, status=400)
+    except email_codes.CodeError as e:
+        return Response({"detail": str(e)}, status=400)
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    Token.objects.filter(user=user).delete()
+    audit.log(user, "account.password_reset", user, f"Chose a new password, confirmed with the code sent to {helper.shown_name}", request, helper=helper.pk)
+    recovery.finish(ticket, user, helper)
+    return Response({"signed_in": False})
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
+def reset_password(request):
+    if request.data.get("ticket"):
+        return _finish_officer(request)
+    user = _resettable(request.data.get("email"))
+    if user is None or user.is_staff:
         return Response({"detail": "That code is not right. Check the email and try again."}, status=400)
     password = str(request.data.get("password") or "")
     try:

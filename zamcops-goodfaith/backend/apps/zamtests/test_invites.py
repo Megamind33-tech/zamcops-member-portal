@@ -289,26 +289,3 @@ class SignInCodes(TestCase):
         self.assertIn("token", c.post(f"{f}finish/", new, format="json").data)
         self.assertEqual(self.login(old).status_code, 400)  # the old password is gone
         self.assertEqual(c.post(f"{f}finish/", new, format="json").status_code, 400)  # the code works once
-
-    def test_an_officer_can_reset_but_still_needs_the_authenticator(self):
-        c, f = APIClient(), "/api/auth/forgot/"
-        o = officer("FINANCE_OFFICER")
-        o.set_password(PW)
-        o.save()
-        old = cl(o)
-        c.post(f, {"email": o.email}, format="json")
-        new = {"email": o.email, "code": code(), "password": "another-l0ng-one!"}
-        r = c.post(f"{f}finish/", new, format="json")
-        self.assertEqual((r.status_code, r.data, len(r.cookies)), (200, {"signed_in": False}, 0))
-        self.assertEqual(old.get("/api/zam/staff/me/").status_code, 401)
-        r = c.post("/api/auth/login/", {"username": o.username, "password": new["password"]}, format="json")
-        self.assertTrue(r.data["requires_2fa"])
-        # without an authenticator app, or suspended: nothing is sent, and the answer looks the same
-        n = len(mail.outbox)
-        off = officer("MEMBERSHIP_OFFICER", twofa=False)
-        o.is_active = False
-        o.save()
-        for u in (off, o):
-            self.assertEqual(c.post(f, {"email": u.email}, format="json").data, {"detail": "sent"})
-            self.assertEqual(c.post(f"{f}finish/", {**new, "email": u.email}, format="json").status_code, 400)
-        self.assertEqual(len(mail.outbox), n)

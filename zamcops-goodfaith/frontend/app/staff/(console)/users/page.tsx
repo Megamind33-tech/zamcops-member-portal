@@ -9,10 +9,10 @@ import { useStaff, type Page } from "@/lib/staff";
 type Role = { code: string; label: string };
 type StaffPage = Role & { group: string; roles: string[] };
 type Row = {
-  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; roles: Role[]; closed_pages: string[];
+  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; roles: Role[]; closed_pages: string[]; helps_recovery: boolean;
   last_login: string | null; joined: string; member: { id: number; number: string | null; category: string; status: string } | null;
 };
-type List = Page<Row> & { roles: Role[]; pages_list: StaffPage[]; counts: { staff: number; member: number; suspended: number } };
+type List = Page<Row> & { roles: Role[]; pages_list: StaffPage[]; recovery_helpers: number; counts: { staff: number; member: number; suspended: number } };
 type Detail = Row & { history: { at: string; actor: string; action: string; summary: string }[] };
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Never");
@@ -134,6 +134,17 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
 
           {d.kind === "staff" && <NameForm key={d.name} user={d} onSave={(name) => void act("set_name", { name })} />}
 
+          {d.kind === "staff" && (
+            <>
+              <h3>Lost passwords</h3>
+              <p className="muted small">When an officer loses their password, a senior officer gets a code, checks it is really them, and passes it on.</p>
+              {d.roles.some((r) => r.code === "SUPER_ADMIN" || r.code === "GENERAL_MANAGER")
+                ? <p className="muted small">{d.two_factor ? "This person gets these codes because of their role." : "This person will get these codes once they turn on two-factor."}</p>
+                : <div className="role-picks"><label className={d.helps_recovery ? "on" : ""}><input type="checkbox" checked={d.helps_recovery} onChange={(e) => void act("set_helper", { on: e.target.checked })} />Gets these codes</label></div>}
+              {d.helps_recovery && !d.two_factor && <p className="muted small">The codes start once they turn on two-factor.</p>}
+            </>
+          )}
+
           {d.kind === "staff" && !self && (
             <>
               <h3>Roles</h3>
@@ -193,6 +204,7 @@ export default function Users() {
           <div className="s">{data ? `${data.counts.staff} staff · ${data.counts.member} members${data.counts.suspended ? ` · ${data.counts.suspended} suspended` : ""}` : "accounts"}</div>
           <button className="btn" onClick={() => setAdding(true)}>Add staff</button>
         </div>
+        {data && data.recovery_helpers < 2 && <Alert>Only {data.recovery_helpers} officer can confirm someone who loses their password. Open a senior officer below and tick “Gets these codes”, so there are at least 2.</Alert>}
         {secret && <Secret email={secret.email} pw={secret.pw} onDone={() => setSecret(null)} />}
         <Tabs value={kind} onChange={(v) => { setKind(v); setPage(1); }} items={[["staff", "Staff"], ["member", "Members"], ["", "Everyone"], ["suspended", "Suspended"]]} />
         <div className="search"><input className="input" type="search" placeholder="Search name, email or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
