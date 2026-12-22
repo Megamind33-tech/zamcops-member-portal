@@ -41,11 +41,11 @@ class Invitations(TestCase):
         WipoParty.objects.filter(party_id=10).update(main_id="133-10-R")
         self.p = WipoParty.objects.get(party_id=10)
 
-    def send(self, count, **kw):
+    def send(self, count, limit=None, **kw):
         r = self.c.post(M, {**BODY, **kw}, format="json")
         self.assertEqual(r.status_code, 201, r.data)
         with self.captureOnCommitCallbacks(execute=True):
-            s = self.c.post(f"{M}{r.data['id']}/send/", {"count": count}, format="json")
+            s = self.c.post(f"{M}{r.data['id']}/send/", {"count": count, "limit": limit}, format="json")
         return Mailing.objects.get(pk=r.data["id"]), s
 
     def groups(self):
@@ -79,6 +79,62 @@ class Invitations(TestCase):
         self.open_account()
         g, inv = self.groups()
         self.assertEqual((g["invite"], g["remind"], inv["opened"], inv["invited"]), (0, 0, 1, 1))
+
+    def people(self, n):
+        for i in range(n):
+            WipoParty.objects.create(party_id=5000 + i, party_type="N", main_id=f"133-{5000 + i}-R", sort_name=f"PERSON {i}", contacts=[{"type": "HEMAIL", "value": f"p{i}@example.zm"}])
+
+    def test_small_groups_never_reach_the_same_person_twice(self):
+        self.people(6)
+        self.assertEqual(self.send(7, limit=0)[1].status_code, 409)
+        self.send(7, limit=3)
+        self.assertEqual((len(mail.outbox), self.groups()[0]["invite"]), (3, 4))
+        self.send(4, limit=3)
+        self.send(1, limit=50)
+        to = [m.to[0] for m in mail.outbox]
+        self.assertEqual((len(to), len(set(to)), self.groups()[0]["invite"]), (7, 7, 0))
+        # copied from WIPO Connect again under a new row: still not invited again
+        MailingRecipient.objects.update(party=None)
+        self.assertEqual(self.groups()[0]["invite"], 0)
+
+    def test_a_stopped_sending_continued_later_leaves_out_those_reached_since(self):
+        self.people(1)
+        d = self.c.post(M, BODY, format="json").data
+        self.c.post(f"{M}{d['id']}/send/", {"count": 2}, format="json")  # queued, not yet run
+        self.assertEqual(self.groups()[0]["invite"], 0)
+        self.c.post(f"{M}{d['id']}/stop/")
+        self.send(2, limit=1)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.c.post(f"{M}{d['id']}/resume/")
+        to = [m.to[0] for m in mail.outbox]
+        self.assertEqual((len(to), len(set(to))), (2, 2))
+
+    def test_reminders_stop_after_two_and_the_list_shows_everyone(self):
+        old = timezone.now() - timedelta(days=8)
+        self.send(1)
+        for _ in range(2):
+            MailingRecipient.objects.update(taken_at=old)
+            self.assertEqual(self.send(1, audience="remind")[1].status_code, 200)
+            self.assertEqual(self.groups()[0]["remind"], 0)
+        MailingRecipient.objects.update(taken_at=old)
+        g, inv = self.groups()
+        self.assertEqual((g["remind"], inv["enough"], inv["invited"]), (0, 1, 1))
+        d = self.c.get(f"{M}invited/").data
+        self.assertEqual((d["total"], d["results"][0]["times"], d["results"][0]["state"]), (1, 3, "waiting"))
+        self.open_account()
+        self.assertEqual(self.c.get(f"{M}invited/?state=opened").data["total"], 1)
+        self.assertEqual(self.c.get(f"{M}invited/?state=waiting").data["total"], 0)
+        self.assertEqual(self.c.get(f"{M}invited/?q=nobody").data["total"], 0)
+        self.assertEqual(cl(officer("FINANCE_OFFICER")).get(f"{M}invited/").status_code, 403)
+
+    def test_a_corrected_address_is_invited_again(self):
+        self.send(1)
+        MailingRecipient.objects.update(status="FAILED")
+        g, inv = self.groups()
+        self.assertEqual((g["invite"], inv["failed"]), (0, 1))
+        self.assertEqual(self.c.get(f"{M}invited/?state=failed").data["total"], 1)
+        WipoParty.objects.filter(pk=self.p.pk).update(contacts=[{"type": "HEMAIL", "value": "right@example.zm"}])
+        self.assertEqual(self.groups()[0]["invite"], 1)
 
     def test_a_test_email_shows_made_up_numbers(self):
         r = self.c.post(M, BODY, format="json")

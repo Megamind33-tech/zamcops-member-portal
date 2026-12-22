@@ -12,7 +12,8 @@ type Mailing = {
   counts: { waiting: number; taken: number; sent: number; failed: number; skipped: number };
   failed?: { id: number; name: string; email: string; error: string }[];
 };
-type Invites = { opened: number; invited: number; no_email: number; shared: number; taken: number; failed: number };
+type Invites = { opened: number; invited: number; no_email: number; shared: number; taken: number; failed: number; enough: number };
+type Invited = Page<{ id: number | string; name: string; email: string; times: number; last: string | null; state: "waiting" | "opened" | "failed" | "queued" }> & { counts: Record<string, number> };
 type List = Page<Mailing> & { invites: Invites; ready: boolean; daily_limit: number | null; left_today: number | null; opted_out: number; test_to: string; audiences: { key: string; label: string; count: number }[] };
 
 const TONE: Record<string, string> = { DRAFT: "DRAFT", SENDING: "PENDING", PAUSED: "REJECTED", STOPPED: "REJECTED", DONE: "VERIFIED" };
@@ -41,7 +42,9 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
     setF(own ? { ...f, audience } : { audience, subject: READY[audience]?.subject ?? "", body: READY[audience]?.body ?? BLANK });
   };
   const [err, setErr] = useState(""); const [ok, setOk] = useState(""); const [busy, setBusy] = useState(false);
+  const [some, setSome] = useState("50");
   const group = list.audiences.find((a) => a.key === f.audience);
+  const now = invite ? Math.min(Number(some) || 0, group?.count ?? 0) : group?.count ?? 0;
   const filled = !!f.subject.trim() && !!f.body.trim();
   const save = async () => {
     const m = await post<Mailing>(id ? `/staff/mailings/${id}/` : "/staff/mailings/", f);
@@ -53,10 +56,10 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
     try { await fn(); } catch (x) { setErr(message(x)); } finally { setBusy(false); }
   };
   const send = () => {
-    if (!group || !window.confirm(`Send “${f.subject.trim()}” to ${people(group.count)}? It cannot be taken back.`)) return;
-    void run(async () => { const n = await save(); await post(`/staff/mailings/${n}/send/`, { count: group.count }); onSent(); });
+    if (!group || !window.confirm(`Send “${f.subject.trim()}” to ${people(now)}? It cannot be taken back.`)) return;
+    void run(async () => { const n = await save(); await post(`/staff/mailings/${n}/send/`, { count: group.count, ...(invite && { limit: now }) }); onSent(); });
   };
-  const late = group && list.daily_limit !== null && group.count > (list.left_today ?? 0);
+  const late = group && list.daily_limit !== null && now > (list.left_today ?? 0);
   return (
     <div className="stack">
       {err && <Alert kind="red">{err}</Alert>}
@@ -66,14 +69,40 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
       </Field>
       <Field label="Subject" htmlFor="ms"><input id="ms" className="input" maxLength={150} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
       <Field label="Message" htmlFor="mb" hint="{name} becomes each person's own name. Web addresses become links."><textarea id="mb" className="input" rows={12} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+      {invite && <Field label="How many to send now" htmlFor="mn" hint="The next time you send, it carries on with people who have not had one yet. Nobody gets the same invitation twice."><input id="mn" className="input" inputMode="numeric" maxLength={5} value={some} onChange={(e) => setSome(e.target.value.replace(/\D/g, ""))} /></Field>}
       {invite && <p className="small muted">Under your message, each person gets their own IPI number and WIPO Connect ID, a button that opens the portal with the number filled in, and the 2 steps. A test shows made-up numbers.</p>}
       {late && <p className="small muted">The email plan allows {list.left_today} more in the next 24 hours. The rest go out by themselves as the limit frees up.</p>}
       <div className="row">
         <button className="btn ghost" disabled={busy || !filled || !list.ready} onClick={() => void run(async () => { const n = await save(); await post(`/staff/mailings/${n}/test/`); setOk(`Test sent to ${list.test_to}.`); })}>Send me a test</button>
         <button className="btn ghost" disabled={busy || !filled} onClick={() => void run(async () => { await save(); setOk("Draft saved."); })}>Save draft</button>
-        <button className="btn" disabled={busy || !filled || !list.ready || !group?.count} onClick={send}>{busy ? "One moment…" : `Send to ${people(group?.count ?? 0)}`}</button>
+        <button className="btn" disabled={busy || !filled || !list.ready || !now} onClick={send}>{busy ? "One moment…" : `Send to ${people(now)}`}</button>
       </div>
       {id && <button className="btn small ghost" disabled={busy} onClick={() => { if (window.confirm("Delete this draft?")) void run(async () => { await post(`/staff/mailings/${id}/delete/`); onSent(); }); }}>Delete draft</button>}
+    </div>
+  );
+}
+
+const STATE = { waiting: ["PENDING", "Not opened yet"], opened: ["VERIFIED", "Account opened"], failed: ["REJECTED", "Not delivered"], queued: ["DRAFT", "Waiting to go"] } as const;
+
+function InvitedList() {
+  const [state, setState] = useState(""); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
+  const { data, error, loading, reload } = useApi<Invited>(`/staff/mailings/invited/?${new URLSearchParams({ page: String(page), ...(state && { state }), ...(q && { q }) })}`);
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <LoadError message={error} retry={reload} />;
+  return (
+    <div className="stack">
+      <p className="small muted">Each person gets one invitation and at most 2 reminders, at least 7 days apart. The system leaves them out after that.</p>
+      <input className="search" type="search" placeholder="Search name or email" aria-label="Search people invited" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+      <div className="filters" role="group" aria-label="Filter people invited">
+        {(["", "waiting", "opened", "failed", "queued"] as const).map((k) => <button key={k} aria-pressed={state === k} onClick={() => { setState(k); setPage(1); }}>{k ? `${STATE[k][1]} (${data.counts[k]})` : "All"}</button>)}
+      </div>
+      {data.results.length === 0 ? <Empty title="Nobody here">{q || state ? "Try a different filter or search." : "People appear here once you send an invitation."}</Empty> : data.results.map((r) => (
+        <div key={r.id} className="row spread">
+          <span className="min-w-0"><b>{r.name}</b><small className="muted block wrap-anywhere">{r.email}</small><small className="muted block">{r.last ? `${r.times} ${r.times === 1 ? "email" : "emails"}, last on ${when(r.last)}` : "Nothing sent yet"}</small></span>
+          <Badge status={STATE[r.state][0]} label={STATE[r.state][1]} />
+        </div>
+      ))}
+      <Pager page={data.page} pages={data.pages} onPage={setPage} />
     </div>
   );
 }
@@ -118,14 +147,14 @@ function Report({ id, onChange }: { id: number; onChange: () => void }) {
 }
 
 export default function Emails() {
-  const [page, setPage] = useState(1); const [open, setOpen] = useState<Mailing | "new" | null>(null);
+  const [page, setPage] = useState(1); const [open, setOpen] = useState<Mailing | "new" | null>(null); const [showInvited, setShowInvited] = useState(false);
   const { data, error, loading, reload } = useApi<List>(`/staff/mailings/?page=${page}`);
   if (loading && !data) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
   const close = () => { setOpen(null); void reload(); };
   const count = (k: string) => data.audiences.find((a) => a.key === k)?.count ?? 0;
   const i = data.invites;
-  const cannot = ([[i.no_email, "with no email address"], [i.shared, "who share an email address with another member"], [i.taken, "whose email address already has an account"], [i.failed, "whose email address did not work"]] as const).filter(([n]) => n > 0).map(([n, why]) => `${n.toLocaleString("en-GB")} ${why}`);
+  const cannot = ([[i.no_email, "with no email address"], [i.shared, "who share an email address with another member"], [i.taken, "whose email address already has an account"], [i.failed, "whose email address did not work"], [i.enough, "who already had an invitation and 2 reminders"]] as const).filter(([n]) => n > 0).map(([n, why]) => `${n.toLocaleString("en-GB")} ${why}`);
   const draft = open === "new" || open?.status === "DRAFT";
   return (
     <div className="page">
@@ -144,7 +173,8 @@ export default function Emails() {
           <div><span>Accounts opened</span><b className="num">{data.invites.opened}</b></div>
           <div><span>Can be reminded</span><b className="num">{count("remind")}</b></div>
         </div>
-        {cannot.length > 0 && <p className="small muted">Cannot be invited yet: {cannot.join("; ")}. Correct their email under Rights owners and they join the list.</p>}
+        {cannot.length > 0 && <p className="small muted">Left out: {cannot.join("; ")}. Someone whose email is corrected under Rights owners joins the list.</p>}
+        <div className="row"><button className="btn ghost" onClick={() => setShowInvited(true)}>See who was invited</button></div>
       </section>
       <section className="panel">
         {data.results.length === 0 ? <Empty title="No emails yet">Emails you write to members appear here, with how many were delivered.</Empty> : (
@@ -160,6 +190,7 @@ export default function Emails() {
           </>
         )}
       </section>
+      {showInvited && <SlideOver title="People invited" onClose={() => setShowInvited(false)}><InvitedList /></SlideOver>}
       {open && <SlideOver key={open === "new" ? "new" : open.id} title={open === "new" ? "Write an email" : open.subject} onClose={close}>
         {draft ? <Compose first={open === "new" ? null : open} list={data} onChange={() => void reload()} onSent={close} /> : <Report id={(open as Mailing).id} onChange={() => void reload()} />}</SlideOver>}
     </div>

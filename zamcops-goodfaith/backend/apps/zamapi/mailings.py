@@ -53,6 +53,21 @@ def mailings(request):
 
 
 @staff_only(MEMBERSHIP)
+def invited(request):
+    """Who has been invited, how often, and whether they have opened their account."""
+    from apps.wipo.invites import people_sent
+
+    rows = people_sent()
+    counts = {k: sum(r["state"] == k for r in rows) for k in ("waiting", "opened", "failed", "queued")}
+    if state := request.query_params.get("state"):
+        rows = [r for r in rows if r["state"] == state]
+    if q := (request.query_params.get("q") or "").strip().lower():
+        rows = [r for r in rows if q in r["name"].lower() or q in r["email"]]
+    size, page = 30, max(int(request.query_params.get("page", 1) or 1), 1)
+    return Response({"total": len(rows), "page": page, "pages": max((len(rows) + size - 1) // size, 1), "results": rows[(page - 1) * size: page * size], "counts": counts})
+
+
+@staff_only(MEMBERSHIP)
 def mailing(request, pk):
     m = get_object_or_404(Mailing, pk=pk)
     if request.method == "POST":
@@ -74,7 +89,7 @@ def mailing_action(request, pk, action):
                 return bad("Too many test emails. Try again in an hour.", 429)
             ml.send_test(m, request.user)
         elif action == "send":
-            m = ml.start(m, request.user, request.data.get("count"), request)
+            m = ml.start(m, request.user, request.data.get("count"), request, request.data.get("limit"))
         elif action == "stop":
             m = ml.stop(m, request.user, request)
         elif action == "resume":
