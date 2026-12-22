@@ -137,6 +137,21 @@ class LencoTests(TestCase):
         self.assertEqual(self.hook({"id": "t"}, "transfer.successful"), 200)  # genuine, not ours: accepted so it is not resent
         self.assertEqual(self.hook({**data, "reference": "TEST-1"}), 200)
 
+    def test_webhook_signed_with_the_dashboard_secret(self):
+        p = self.new()
+        body = json.dumps({"event": "collection.successful", "data": {"id": "w1", "reference": p.reference, "amount": "105.00", "currency": "ZMW", "status": "successful"}}).encode()
+
+        def post(key):
+            sig = hmac.new(key.encode(), body, hashlib.sha512).hexdigest()
+            return self.client.post(f"{API}/payments/webhook/", body, content_type="application/json", headers={"X-Lenco-Signature": sig}).status_code
+
+        hashed = hashlib.sha256(b"hook-secret").hexdigest()
+        self.assertEqual((post("hook-secret"), post(""), post(hashlib.sha256(b"").hexdigest())), (400, 400, 400))  # not saved on the server yet
+        with self.settings(LENCO_WEBHOOK_SECRET="hook-secret"):
+            self.assertEqual((post("other"), post("hook-secret"), post(hashed)), (400, 200, 200))
+        p.refresh_from_db()
+        self.assertEqual(p.status, "SUCCEEDED")
+
     def test_only_test_accounts_can_pay_before_going_live(self):
         with self.settings(PAYMENTS_LIVE=False, PAYMENT_TEST_EMAILS=["someone@example.zm"]):
             self.assertFalse(pay.payments_open(self.m))

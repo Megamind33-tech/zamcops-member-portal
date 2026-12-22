@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Connect the portal to the ZAMCOPS Lenco account.
 #   bash deploy/lenco-setup.sh          connect, or change the key or who can pay
+#   bash deploy/lenco-setup.sh webhook  save the webhook secret key Lenco shows
 #   bash deploy/lenco-setup.sh off      close online payment again
 # - Asks for the Lenco API token here on the server. It is not shown, logged or passed on a command line.
 # - Checks the token with Lenco before anything is saved. This check only reads; no money moves.
@@ -13,10 +14,12 @@ DOMAIN="${DOMAIN:-members.zamcopsportal.org}"
 
 [ -f "$ENV" ] || { echo "$ENV not found. Install the portal first."; exit 1; }
 [ -w "$ENV" ] || { echo "You may not change $ENV. Run this again with sudo."; exit 1; }
-save() {  # the settings to write are the arguments; every old payment setting is dropped first
+OLD='PAYMENT_PROVIDER|LENCO_API_KEY|LENCO_WEBHOOK_SECRET|LENCO_API_URL|PAYMENTS_LIVE|PAYMENT_TEST_EMAILS'
+value() { grep -E "^$1=" "$ENV" | tail -1 | cut -d= -f2- || true; }
+save() {  # the settings to write are the arguments; the settings named in OLD are dropped first
   umask 077
   TMP=$(mktemp "$ENV.XXXXXX"); trap 'rm -f "$TMP"' EXIT
-  grep -v -E '^(PAYMENT_PROVIDER|LENCO_API_KEY|LENCO_API_URL|PAYMENTS_LIVE|PAYMENT_TEST_EMAILS)=' "$ENV" > "$TMP" || true
+  grep -v -E "^($OLD)=" "$ENV" > "$TMP" || true
   [ -z "$(tail -c1 "$TMP")" ] || echo >> "$TMP"
   [ $# = 0 ] || printf '%s\n' "$@" >> "$TMP"
   cat "$TMP" > "$ENV"; chmod 600 "$ENV"
@@ -31,12 +34,22 @@ restart() {
   echo "The API did not start. See: $DC logs --tail 60 backend"; exit 1
 }
 
+clean() { case "$1" in *[!A-Za-z0-9._~+/=-]*) echo "That has a character that does not belong in a key. Copy it again. Nothing was changed."; exit 1;; esac; }
+
+if [ "${1:-}" = webhook ]; then
+  [ -n "$(value LENCO_API_KEY)" ] || { echo "Connect Lenco first: bash deploy/lenco-setup.sh"; exit 1; }
+  read -rsp "Webhook secret key from the Lenco dashboard (nothing shows while you paste): " HOOK; echo
+  [ -n "$HOOK" ] || { echo "No key given. Nothing was changed."; exit 1; }
+  clean "$HOOK"
+  OLD=LENCO_WEBHOOK_SECRET; save "LENCO_WEBHOOK_SECRET=$HOOK"; unset HOOK
+  restart; echo "Webhook secret key saved (not shown)."; exit 0
+fi
 if [ "${1:-}" = off ]; then
   # The key stays: Lenco may still report on payments already started.
-  KEY=$(grep -E '^LENCO_API_KEY=' "$ENV" | tail -1 | cut -d= -f2- || true)
+  KEY=$(value LENCO_API_KEY)
   [ -n "$KEY" ] || { echo "Lenco is not connected. Nothing was changed."; exit 0; }
-  API=$(grep -E '^LENCO_API_URL=' "$ENV" | tail -1 | cut -d= -f2- || true)
-  save "PAYMENT_PROVIDER=apps.payments.providers.lenco.LencoProvider" "LENCO_API_KEY=$KEY" "LENCO_API_URL=${API:-https://api.lenco.co/access/v2}" "PAYMENTS_LIVE=False" "PAYMENT_TEST_EMAILS="
+  API=$(value LENCO_API_URL)
+  save "PAYMENT_PROVIDER=apps.payments.providers.lenco.LencoProvider" "LENCO_API_KEY=$KEY" "LENCO_WEBHOOK_SECRET=$(value LENCO_WEBHOOK_SECRET)" "LENCO_API_URL=${API:-https://api.lenco.co/access/v2}" "PAYMENTS_LIVE=False" "PAYMENT_TEST_EMAILS="
   restart; echo "Online payment is closed for everyone."; exit 0
 fi
 
@@ -52,13 +65,16 @@ read -rsp "Lenco API token (nothing shows while you paste): " KEY; echo
 [ -n "$KEY" ] || { echo "No token given. Nothing was changed."; exit 1; }
 # Docker reads this file itself, so characters it treats specially would silently change the token.
 case "$KEY" in pub-*) echo "That is the public key. The portal needs the secret API token. Nothing was changed."; exit 1;; esac
-case "$KEY" in *[!A-Za-z0-9._~+/=-]*) echo "The token has a character that does not belong in one. Copy it again. Nothing was changed."; exit 1;; esac
+clean "$KEY"
 CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$KEY" | curl -s -o /dev/null -w '%{http_code}' --max-time 30 -A MemberPortal/1.0 -K - "$API/accounts" || true)
 case "$CODE" in
   200) echo "Lenco accepted the token.";;
   401|403) echo "Lenco refused the token (answer $CODE). Nothing was changed."; exit 1;;
   *) echo "Lenco did not answer as expected (answer $CODE). Nothing was changed. Try again later."; exit 1;;
 esac
+
+read -rsp "Webhook secret key for that system, if the dashboard shows one (Enter to skip): " HOOK; echo
+clean "$HOOK"
 
 if [ "$SYS" = 1 ]; then
   echo "Sandbox: only test accounts can pay. A pretend payment counts as paid on that account, so do not name a real member."
@@ -75,8 +91,8 @@ case "$WHO" in
      [ "$SURE" = OPEN ] || { echo "Nothing was changed."; exit 1; }; LIVE=True;;
   *) echo "Choose 1 or 2. Nothing was changed."; exit 1;;
 esac
-save "PAYMENT_PROVIDER=apps.payments.providers.lenco.LencoProvider" "LENCO_API_KEY=$KEY" "LENCO_API_URL=$API" "PAYMENTS_LIVE=$LIVE" "PAYMENT_TEST_EMAILS=$EMAILS"
-unset KEY
+save "PAYMENT_PROVIDER=apps.payments.providers.lenco.LencoProvider" "LENCO_API_KEY=$KEY" "LENCO_WEBHOOK_SECRET=$HOOK" "LENCO_API_URL=$API" "PAYMENTS_LIVE=$LIVE" "PAYMENT_TEST_EMAILS=$EMAILS"
+unset KEY HOOK
 echo "Saved to $ENV (token not shown)."
 restart
 $DC exec -T backend python manage.py lenco_check

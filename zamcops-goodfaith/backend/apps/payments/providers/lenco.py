@@ -7,6 +7,7 @@ answer can never charge a member twice.
 import hashlib
 import hmac
 import json
+import logging
 import re
 import urllib.error
 import urllib.request
@@ -16,7 +17,7 @@ from django.conf import settings
 
 from .base import Initiation, PaymentProvider, Verification
 
-SANDBOX_URL = "https://sandbox.lenco.co/access/v2"
+log = logging.getLogger(__name__)
 OPERATORS = {"airtel": "Airtel", "mtn": "MTN", "zamtel": "Zamtel"}
 
 
@@ -99,11 +100,13 @@ class LencoProvider(PaymentProvider):
         return self.status(payment.reference) if payment.charge_sent_at else Verification(state="PENDING", raw={"not_found": True})
 
     def parse_webhook(self, body, headers):
-        key = settings.LENCO_API_KEY
-        if not key:
-            return None
-        want = hmac.new(hashlib.sha256(key.encode()).hexdigest().encode(), body, hashlib.sha512).hexdigest()
-        if not hmac.compare_digest(want.encode(), str(headers.get("X-Lenco-Signature", "")).encode()):
+        # Lenco's guide signs with the SHA-256 of the API token. Its dashboard also shows a webhook secret, and the guide
+        # does not say how that one is used, so it is accepted as it is and hashed. Each needs a secret only Lenco and we hold.
+        hashed = [hashlib.sha256(k.encode()).hexdigest() for k in (settings.LENCO_API_KEY, settings.LENCO_WEBHOOK_SECRET) if k]
+        keys = hashed + [k for k in (settings.LENCO_WEBHOOK_SECRET,) if k]
+        given = str(headers.get("X-Lenco-Signature", "")).encode()
+        if not any(hmac.compare_digest(hmac.new(k.encode(), body, hashlib.sha512).hexdigest().encode(), given) for k in keys):
+            log.warning("Lenco webhook refused: %s", "the signature does not match" if given else "no signature")
             return None
         try:
             d = json.loads(body)
