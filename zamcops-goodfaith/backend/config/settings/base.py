@@ -182,6 +182,9 @@ LENCO_API_URL = env("LENCO_API_URL", default="https://api.lenco.co/access/v2")
 LENCO_MAIN_ACCOUNT = env("LENCO_MAIN_ACCOUNT", default="")
 LENCO_FEE_ACCOUNT = env("LENCO_FEE_ACCOUNT", default="")
 LENCO_SPLIT = env.bool("LENCO_SPLIT", default=False)
+# Paying members from the main account: deploy/lenco-setup.sh payouts.
+LENCO_PAYOUTS = env.bool("LENCO_PAYOUTS", default=False)
+PAYOUT_DAILY_LIMIT = Decimal(env("PAYOUT_DAILY_LIMIT", default="0"))
 PAYMENTS_LIVE = env.bool("PAYMENTS_LIVE", default=False)
 PAYMENT_TEST_EMAILS = [e.strip().lower() for e in env("PAYMENT_TEST_EMAILS", default="").split(",") if e.strip()]
 PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")
@@ -189,6 +192,7 @@ PAYMENT_CURRENCY = env("PAYMENT_CURRENCY", default="ZMW")
 SERVICE_FEE_MEMBER = Decimal(env("SERVICE_FEE_MEMBER", default="0"))
 SERVICE_FEE_PUBLISHER_YEAR = Decimal(env("SERVICE_FEE_PUBLISHER_YEAR", default="0"))
 SERVICE_FEE_SONG_BLOCK = Decimal(env("SERVICE_FEE_SONG_BLOCK", default="0"))
+SERVICE_FEE_PAYOUT_PERCENT = Decimal(env("SERVICE_FEE_PAYOUT_PERCENT", default="0"))
 ISWC_BILLING_APPROVED = env("ISWC_BILLING_APPROVED", default="") == "1"
 MEMBERSHIP_GRACE_DAYS = int(env("MEMBERSHIP_GRACE_DAYS", default="30"))
 MEMBERSHIP_TERM_MONTHS = int(env("MEMBERSHIP_TERM_MONTHS", default="12"))

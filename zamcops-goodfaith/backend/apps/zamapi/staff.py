@@ -365,6 +365,9 @@ def service_fees_csv(request):
         for e in qs.order_by(at):
             p = e.payment
             out.writerow([getattr(e, at).astimezone(statements.LUSAKA).date(), p.reference, e.member.member_number or "", p.get_purpose_display() + (" (refunded)" if sign < 0 else ""), p.years, p.amount * sign, e.amount * sign, e.moved_at.astimezone(statements.LUSAKA).date() if e.moved_at and sign > 0 else "", e.move_reference if sign > 0 else ""])
+    for b in statements.runs(month).order_by("finished_at"):
+        paid = b.items.filter(state="PAID")
+        out.writerow([b.finished_at.astimezone(statements.LUSAKA).date(), f"Payment run {b.pk}", "", f"Paying {paid.count()} members in bulk", "", "", b.service_fee, b.moved_at.astimezone(statements.LUSAKA).date() if b.moved_at else "", b.move_reference])
     audit.log(request.user, "servicefee.export", None, f"{month:%Y-%m}", request)
     return r
 

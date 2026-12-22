@@ -14,7 +14,7 @@ from apps.zcore import audit
 
 from .models import Payment, ServiceFeeSettlement, TechFeeEntry
 from .services import PaymentError
-from .shares import split_on
+from .shares import _batches, split_on
 
 LUSAKA = ZoneInfo("Africa/Lusaka")
 ZERO = Decimal("0.00")
@@ -44,6 +44,12 @@ def entries(month: date):
     return qs.filter(accrued_at__gte=start, accrued_at__lt=end), qs.filter(reversed_at__gte=start, reversed_at__lt=end)
 
 
+def runs(month: date):
+    """Payment runs to members that finished in the month, with a fee."""
+    start, end = _bounds(month)
+    return _batches().filter(finished_at__gte=start, finished_at__lt=end, service_fee__gt=0)
+
+
 def statement(month: date) -> dict:
     earned, reversed_ = entries(month)
     labels = dict(Payment.Purpose.choices)
@@ -51,17 +57,23 @@ def statement(month: date) -> dict:
     gross = earned.aggregate(t=Sum("amount"))["t"] or ZERO
     back = reversed_.aggregate(t=Sum("amount"))["t"] or ZERO
     moved = earned.filter(moved_at__isnull=False).aggregate(t=Sum("amount"))["t"] or ZERO
+    paid_out = runs(month)
+    lines = [{"label": labels[r["payment__purpose"]], "count": r["n"], "total": str(r["total"])} for r in rows]
+    if fee := paid_out.aggregate(t=Sum("service_fee"))["t"]:
+        lines.append({"label": "Paying members in bulk", "count": sum(b.items.filter(state="PAID").count() for b in paid_out), "total": str(fee)})
+        gross += fee
+        moved += paid_out.filter(moved_at__isnull=False).aggregate(t=Sum("service_fee"))["t"] or ZERO
     done = ServiceFeeSettlement.objects.filter(month=month).first()
     return {
         "month": f"{month:%Y-%m}", "closed": month < this_month(),
-        "lines": [{"label": labels[r["payment__purpose"]], "count": r["n"], "total": str(r["total"])} for r in rows],
+        "lines": lines,
         "earned": str(gross), "reversed": str(back), "moved": str(moved), "due": str(gross - back - moved), "split": split_on(),
         "settled": {"amount": str(done.amount), "reference": done.reference, "at": done.created_at} if done else None,
     }
 
 
 def _to_move(month: date) -> bool:
-    return entries(month)[0].filter(moved_at__isnull=True, status=TechFeeEntry.Status.ACCRUED, payment__provider="lenco").exists()
+    return entries(month)[0].filter(moved_at__isnull=True, status=TechFeeEntry.Status.ACCRUED, payment__provider="lenco").exists() or runs(month).filter(moved_at__isnull=True).exists()
 
 
 def settle(month: date, reference: str, actor, request=None) -> ServiceFeeSettlement:
@@ -72,7 +84,7 @@ def settle(month: date, reference: str, actor, request=None) -> ServiceFeeSettle
     if month >= this_month():
         raise PaymentError("This month is not finished yet.")
     # Asked for but not confirmed: it may still arrive, so paying the month by hand could pay it twice.
-    if entries(month)[0].filter(moved_at__isnull=True, move_asked_at__isnull=False).exists() or (split_on() and _to_move(month)):
+    if entries(month)[0].filter(moved_at__isnull=True, move_asked_at__isnull=False).exists() or runs(month).filter(moved_at__isnull=True, move_asked_at__isnull=False).exists() or (split_on() and _to_move(month)):
         raise PaymentError("Some fees of this month are still being moved by the portal. Try again tomorrow.")
     due = Decimal(statement(month)["due"])
     if due <= 0:

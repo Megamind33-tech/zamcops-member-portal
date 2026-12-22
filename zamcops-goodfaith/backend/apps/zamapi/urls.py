@@ -3,6 +3,7 @@ from django.urls import path
 from . import albums as al
 from . import cases as cs
 from . import extra_views as x
+from . import payout_views as po
 from . import staff as st
 from . import users as us
 from . import views as v
@@ -143,6 +144,11 @@ urlpatterns = [
     path("staff/service-fees/", st.service_fees),
     path("staff/service-fees.csv", st.service_fees_csv),
     path("staff/payments/<str:reference>/<str:action>/", st.payment_action),
+    path("staff/lenco/", po.lenco_account),
+    path("staff/pay-members/", po.runs),
+    path("staff/pay-members/statement/<str:code>/", po.statement),
+    path("staff/pay-members/<int:pk>/", po.run_detail),
+    path("staff/pay-members/<int:pk>/<str:action>/", po.run_action),
     path("staff/audit/", st.audit_log),
     path("staff/users/", us.users),
     path("staff/users/<int:pk>/", us.user_detail),

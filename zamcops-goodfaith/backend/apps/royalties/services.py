@@ -13,7 +13,7 @@ from apps.memberships.normalize import normalize_phone
 from apps.zcore import audit
 from apps.zcore.models import Notification
 
-from .models import PayoutRequest, RoyaltyEntry
+from .models import PayoutItem, PayoutRequest, RoyaltyEntry
 
 ZERO = Decimal("0.00")
 MAX_IMPORT_ROWS = 5000
@@ -38,7 +38,7 @@ def balance(member: Member) -> dict:
     earned = member.royalty_entries.aggregate(t=Sum("amount"))["t"] or ZERO
     by = dict(member.payout_requests.values_list("status").annotate(t=Sum("amount")))
     collected = by.get(PayoutRequest.Status.PAID) or ZERO
-    requested = by.get(PayoutRequest.Status.REQUESTED) or ZERO
+    requested = (by.get(PayoutRequest.Status.REQUESTED) or ZERO) + (by.get(PayoutRequest.Status.SENDING) or ZERO)
     return {"earned": earned, "collected": collected, "requested": requested, "available": earned - collected - requested}
 
 
@@ -179,11 +179,17 @@ def request_payout(member: Member, amount, method: str, account_name: str, accou
     return r
 
 
+def _not_in_a_run(req: PayoutRequest):
+    if req.items.filter(state__in=PayoutItem.LIVE).exists():
+        raise RoyaltyError("ZAMCOPS is already preparing this payment.")
+
+
 @transaction.atomic
 def cancel_payout(req: PayoutRequest, member: Member) -> PayoutRequest:
     req = PayoutRequest.objects.select_for_update().get(pk=req.pk, member=member)
     if req.status != PayoutRequest.Status.REQUESTED:
         raise RoyaltyError("Only a request that is still waiting can be cancelled.")
+    _not_in_a_run(req)
     req.status = PayoutRequest.Status.CANCELLED
     req.processed_at = timezone.now()
     req.save(update_fields=["status", "processed_at"])
@@ -196,6 +202,7 @@ def mark_paid(req: PayoutRequest, actor, reference: str) -> PayoutRequest:
     req = PayoutRequest.objects.select_for_update().get(pk=req.pk)
     if req.status != PayoutRequest.Status.REQUESTED:
         raise RoyaltyError("This request has already been dealt with.")
+    _not_in_a_run(req)
     reference = (reference or "").strip()
     if not reference:
         raise RoyaltyError("Enter the payment reference from the mobile-money or bank confirmation.")
@@ -211,6 +218,7 @@ def reject_payout(req: PayoutRequest, actor, reason: str) -> PayoutRequest:
     req = PayoutRequest.objects.select_for_update().get(pk=req.pk)
     if req.status != PayoutRequest.Status.REQUESTED:
         raise RoyaltyError("This request has already been dealt with.")
+    _not_in_a_run(req)
     reason = (reason or "").strip()
     if not reason:
         raise RoyaltyError("Tell the member why the request was declined.")

@@ -1,11 +1,12 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { ApiError, api, post, upload } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
-type Payout = { id: number; amount: string; status: string; status_label: string; method_label: string; account_name: string; account_number: string; bank_name: string; requested_at: string; processed_at: string | null; reference: string; reject_reason: string; member_name: string; member_number: string };
+type Payout = { id: number; amount: string; status: string; status_label: string; method_label: string; account_name: string; account_number: string; bank_name: string; requested_at: string; processed_at: string | null; reference: string; reject_reason: string; member_name: string; member_number: string; run: number | null };
 type Entry = { id: number; period: string; amount: string; description: string; posted_at: string; member_name: string; member_number: string };
 type Data = { totals: { posted: string; paid: string; awaiting: string; awaiting_count: number; still_owed: string }; open: Payout[]; recent_payouts: Payout[]; recent_entries: Entry[] };
 type Hit = { member_number: string; name: string; category: string; available: string };
@@ -31,12 +32,12 @@ function OpenPayout({ p, done }: { p: Payout; done: (m: string) => void }) {
           <div className="small">{p.method_label} · {p.account_name} · <b className="num">{p.account_number}</b>{p.bank_name ? ` · ${p.bank_name}` : ""}</div>
           <div className="small muted">Asked {date(p.requested_at)}</div>
         </div>
-        {!mode && <div className="row"><button className="btn small" onClick={() => setMode("pay")}>Mark paid</button><button className="btn small ghost" onClick={() => setMode("reject")}>Decline</button></div>}
+        {p.run ? <Link className="btn small ghost" href={`/staff/pay-members/${p.run}`}>In payment {p.run}</Link> : !mode && <div className="row"><button className="btn small" onClick={() => setMode("pay")}>Mark paid</button><button className="btn small ghost" onClick={() => setMode("reject")}>Decline</button></div>}
       </div>
       {mode && (
         <div>
           {err && <Alert kind="red">{err}</Alert>}
-          <p className="small muted">{mode === "pay" ? "Pay it from your own mobile-money or bank account first, then enter the transaction reference here. The system moves no money." : "Say why. The member sees this reason."}</p>
+          <p className="small muted">{mode === "pay" ? "Pay it from your own mobile-money or bank account first, then enter the transaction reference here. Nothing is sent from here." : "Say why. The member sees this reason."}</p>
           <div className="row">
             <input className="input max-w-85" aria-label={mode === "pay" ? "Payment reference" : "Reason"} placeholder={mode === "pay" ? "Transaction reference" : "Reason"} value={text} onChange={(e) => setText(e.target.value)} />
             <button className="btn small" disabled={!text.trim()} onClick={() => void go()}>{mode === "pay" ? "Confirm paid" : "Confirm decline"}</button>
@@ -141,7 +142,7 @@ export default function Page() {
         </div>
       </section>
       <section className="panel">
-        <div className="panel-head"><h2>Payout requests to pay</h2></div>
+        <div className="panel-head"><h2>Payout requests to pay</h2><Link className="btn small ghost" href="/staff/pay-members">Pay many at once</Link></div>
         {data.open.length === 0 ? <p className="muted">Nothing waiting. New requests from members appear here.</p> : <ul className="plain">{data.open.map((p) => <OpenPayout key={p.id} p={p} done={done} />)}</ul>}
       </section>
       <section className="panel"><PostEntry done={done} /></section>
