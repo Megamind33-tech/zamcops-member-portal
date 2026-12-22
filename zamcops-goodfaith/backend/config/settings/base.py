@@ -203,6 +203,8 @@ MEMBERSHIP_GRACE_DAYS = int(env("MEMBERSHIP_GRACE_DAYS", default="30"))
 MEMBERSHIP_TERM_MONTHS = int(env("MEMBERSHIP_TERM_MONTHS", default="12"))
 # Registration paywall: the registration/activation fee is non-refundable, and registration (fee paid + a first work approved) must be completed in this window.
 REGISTRATION_WINDOW_MONTHS = int(env("REGISTRATION_WINDOW_MONTHS", default="3"))
+# The first approved work makes an applicant a candidate; a candidate becomes a full member this many years later.
+CANDIDATE_YEARS = int(env("CANDIDATE_YEARS", default="3"))
 PRIVACY_NOTICE_VERSION = env("PRIVACY_NOTICE_VERSION", default="2026-01")
 MOCK_PROVIDER_ENABLED = env.bool("MOCK_PROVIDER_ENABLED", default=False)
 PUBLIC_SITE_URL = env("PUBLIC_SITE_URL", default="http://localhost:3020")

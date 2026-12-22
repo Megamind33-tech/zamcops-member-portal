@@ -2,7 +2,7 @@
 import { IconCoin } from "@/components/icons";
 import { HeldWorks } from "@/components/HeldWorks";
 import { ActivationCard } from "@/components/ActivationCard";
-import { lockState } from "@/components/Shell";
+import { canRegister, lockState } from "@/components/Shell";
 import Link from "next/link";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
@@ -27,7 +27,7 @@ export default function Home() {
   const { member } = useSession();
   const { data: d, error, loading, reload } = useApi<Dashboard>("/me/dashboard/");
   const [err, setErr] = useState("");
-  const recent = useApi<Work[]>(member?.status === "ACTIVE" ? "/works/" : null).data;
+  const recent = useApi<Work[]>(member && canRegister(member) ? "/works/" : null).data;
   const unlocked = !!member && lockState(member) !== "locked";
   const roy = useApi<Royalties>(unlocked ? "/me/royalties/" : null).data;
   const roster = useApi<Artist[]>(unlocked && member?.category === "PUBLISHER" && member.status === "ACTIVE" ? "/me/artists/" : null).data;
@@ -48,11 +48,14 @@ export default function Home() {
     );
   }
 
-  const status = active && !isMember ? (!m.fee_paid ? "Pay your activation fee to unlock your account." : `Get your first work approved by ${date(m.registration_deadline)} to become a member.`)
-    : isMember ? (m.days_left !== null && m.days_left >= 0 ? `${m.category_label}, member ${m.number}. Valid until ${date(m.expires_on)}.` : "Your membership needs renewing.")
+  const applicant = (active || m.status === "SUBMITTED") && !isMember;
+  const status = applicant ? (!m.fee_paid ? "Pay your activation fee to unlock your account." : d.works.pending > 0 ? "Applicant. ZAMCOPS is reviewing your works. Once one is approved, you are given membership." : `Applicant. Register your first work and have it approved by ${date(m.registration_deadline)} to be given membership.`)
+    : isMember ? (m.days_left !== null && m.days_left >= 0 ? `${m.status_label}, ${m.category_label.toLowerCase()} ${m.number}. Valid until ${date(m.expires_on)}.` : `Your membership ended on ${date(m.expires_on)}. Renew by ${date(m.closes_on)} to keep your account open.`)
+    : m.status === "LAPSED" ? `Your membership ended on ${date(m.expires_on)}. Your works and royalties are safe. Renew to open everything again.`
     : m.status === "DRAFT" ? "Finish your profile and documents to apply."
+    : m.status === "PENDING_PAYMENT" && m.fee_paid ? "Your fee is paid. ZAMCOPS will now activate your account and your works."
     : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee."
-    : m.status === "SUBMITTED" ? "ZAMCOPS is reviewing your application." : m.status_label;
+    : m.status_label;
   const hello = (
     <header className="hello">
       <Portrait name={m.name} has={!!member?.has_photo} />
@@ -75,7 +78,7 @@ export default function Home() {
       {first && (
         <section className="next" aria-label="Next step">
           <div><h2>{first.label}</h2>{first.missing && first.missing.length > 0 ? <p>Still needed: {first.missing.map(words).join(", ")}</p> : <p>This is your next step.</p>}</div>
-          <Link className="btn" href={ACTION_LINK[first.code] ?? "/home"}>{first.code === "register_work" || first.code === "first_work" ? "Register a work" : "Continue"}</Link>
+          <Link className="btn" href={ACTION_LINK[first.code] ?? "/home"}>{first.code === "register_work" || first.code === "first_work" ? "Register a work" : first.code === "renew" ? "Renew membership" : "Continue"}</Link>
         </section>
       )}
 

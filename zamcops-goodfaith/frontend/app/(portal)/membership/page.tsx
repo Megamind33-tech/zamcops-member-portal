@@ -155,8 +155,8 @@ export default function Membership() {
       <section className="panel">
         <div className="top">
           <div className="row"><h1>{member.category_label} membership</h1></div>
-          <div className="fig mn num">{issued ? (member.member_number ?? "Pending approval") : "Not yet a member"}</div>
-          <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Issued on approval.") : editable ? "Details, documents, then pay." : ""}</div>
+          <div className="fig mn num">{issued ? (member.member_number ?? "Applicant") : "Not yet a member"}</div>
+          <div className="s">{issued ? (member.expires_on ? `Valid until ${date(member.expires_on)}` : "Your number is given when ZAMCOPS approves your first work.") : editable ? "Details, documents, then pay." : ""}</div>
         </div>
         <div className="stats">
           <div><span>Status</span><b><Badge status={member.status} label={member.status_label} /></b></div>
@@ -180,7 +180,7 @@ export default function Membership() {
             <div><button className="btn ghost" onClick={renew}>Renew membership</button></div>
           </div>
         )}
-        {member.status === "SUBMITTED" && <p className="muted">With ZAMCOPS for review.</p>}
+        {member.full_member_on && member.status_label === "Candidate" && <p className="muted">As a candidate you are a member: you collect your royalties and can attend general meetings. From {date(member.full_member_on)} you are a full member, and can also vote and stand in elections.</p>}
       </section>
 
       <section className="panel">
@@ -222,7 +222,7 @@ export default function Membership() {
           ))}
         </div>
         {editable && <button className="btn ghost" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>}
-        {!editable && <p className="muted small">Locked during review.</p>}
+        {!editable && <p className="muted small">To change these, contact ZAMCOPS.</p>}
       </form>
 
       </section>
@@ -234,7 +234,7 @@ export default function Membership() {
         {docs.loading ? <Loading /> : docs.error ? <LoadError message={docs.error} retry={docs.reload} /> : (docs.data ?? []).length === 0 ? <p className="muted">Nothing uploaded yet.</p> : (
           <ul className="feed">{docs.data!.map((d) => <li key={d.id}><span className="dot" /><div><b>{d.doc_type_label}</b><div className="small muted">{date(d.uploaded_at)}</div></div><Badge status={d.review} /></li>)}</ul>
         )}
-        {editable && (
+        {(editable || member.status === "SUBMITTED") && (
           <div className="row above">
             <select className="input w-auto" aria-label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>
               {DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"].map(([v, l]) => <option key={v} value={v}>{l}</option>)}

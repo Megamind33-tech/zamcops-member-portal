@@ -14,7 +14,7 @@ export function MemberCard({ member }: { member: Member }) {
   return (
     <div className="idcard-wrap">
       {src ? <img className="idcard" src={src} alt={`ZAMCOPS membership card, ${side}, for ${member.legal_name}`} />
-        : <div className="idcard idcard-empty">{member.status !== "ACTIVE" ? "Your ID card is issued when your membership is approved." : member.has_photo ? "Your photo is saved. The card appears once your membership is approved." : "Add your photo to get your ID card."}</div>}
+        : <div className="idcard idcard-empty">{member.status !== "ACTIVE" ? "Your ID card is issued when your first work is approved." : member.has_photo ? "Your photo is saved. The card appears once your membership is approved." : "Add your photo to get your ID card."}</div>}
       {src && <div className="row above"><button type="button" className={`btn small ${side === "front" ? "copper" : "ghost"}`} onClick={() => setSide("front")}>Front</button><button type="button" className={`btn small ${side === "back" ? "copper" : "ghost"}`} onClick={() => setSide("back")}>Back</button></div>}
     </div>
   );

@@ -11,6 +11,7 @@ import { api, ApiError, download, post, upload } from "@/lib/api";
 import { kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { startPayment } from "@/lib/pay";
+import { lockState } from "@/components/Shell";
 import { useSession } from "@/lib/session";
 import type { Contribution, Invite, MemberHit, Payment, WorkDetail } from "@/lib/types";
 
@@ -228,6 +229,8 @@ function YouTube({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
 
 /** Released recordings of this song, each with its ISRC. Can be added at any time: releases often come after registration. */
 function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => void; say: (k: "" | "red" | "green", t: string) => void }) {
+  const { member } = useSession();
+  const ended = !!member && lockState(member) === "expired";
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ isrc: "", performer: "", release_year: "", label: "" });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -244,7 +247,7 @@ function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => 
       {w.isrc_recordings.map((r) => (
         <div key={r.id} className="rec-row">
           <span><b className="num">{r.isrc_display}</b><small className="muted">{r.performer}{r.release_year ? ` · ${r.release_year}` : ""}{r.label ? ` · ${r.label}` : ""}</small></span>
-          <button type="button" className="btn small ghost" onClick={() => remove(r.id)} aria-label={`Remove ${r.isrc_display}`}>Remove</button>
+          {!ended && <button type="button" className="btn small ghost" onClick={() => remove(r.id)} aria-label={`Remove ${r.isrc_display}`}>Remove</button>}
         </div>
       ))}
       {open ? (
@@ -257,7 +260,7 @@ function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => 
           </div>
           <div className="row"><button className="btn">Add recording</button><button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button></div>
         </form>
-      ) : <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>Add recording</button>}
+      ) : !ended && <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>Add recording</button>}
     </section>
   );
 }
@@ -369,6 +372,8 @@ function Body({ id }: { id: string }) {
   const sp = useSearchParams();
   const { data: w, error, loading, reload, setData } = useApi<WorkDetail>(`/works/${id}/`);
   const [msg, setMsg] = useState<{ kind: "" | "red" | "green"; text: string } | null>(null);
+  const { member } = useSession();
+  const ended = !!member && lockState(member) === "expired";
   const [iswc, setIswc] = useState("");
   const [declared, setDeclared] = useState(false);
   const say = (kind: "" | "red" | "green", text: string) => setMsg({ kind, text });
@@ -380,6 +385,15 @@ function Body({ id }: { id: string }) {
   const sum = total(w);
   const shares = Math.abs(sum - 100) < 0.005;
   const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
+
+  const next = () => {
+    if (step === 2 && !shares) {
+      say("red", sum === 0 ? "Enter your share and tap Save my share. If you wrote it alone, that is 100." : `The shares add up to ${sum}%. They must add up to 100% before you go on.`);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    go(step + 1);
+  };
 
   async function submit() {
     try {
@@ -430,7 +444,7 @@ function Body({ id }: { id: string }) {
           <section className="card">
             <h2>ISWC</h2>
             {w.iswc?.iswc ? <p className="serif num figure">{w.iswc.iswc}</p> : <p className="muted">{w.iswc ? w.iswc.state_label : "No ISWC recorded for this work."}</p>}
-            {!w.iswc?.iswc && (
+            {!w.iswc?.iswc && !ended && (
               <div className="row above">
                 <input className="input max-w-65" placeholder="T-034.524.680-1" aria-label="Existing ISWC" value={iswc} onChange={(e) => setIswc(e.target.value)} />
                 <button className="btn ghost" onClick={() => post<WorkDetail>(`/works/${id}/iswc/`, { action: "declare", iswc }).then((r) => { setW(r); say("green", "ISWC recorded."); }).catch((e) => say("red", e.message))}>I already have an ISWC</button>
@@ -466,7 +480,7 @@ function Body({ id }: { id: string }) {
 
         <div className="actionbar">
           <button className="btn ghost" onClick={() => (step === 2 ? router.push("/works") : go(step - 1))}>{step === 2 ? "Save for later" : "Back"}</button>
-          {step < 4 ? <button className="btn" onClick={() => go(step + 1)}>Next</button> : <button className="btn copper" disabled={!canSubmit || !declared} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : Number(w.fee) > 0 ? `Pay ${kwacha(w.fee)} and submit` : "Submit work"}</button>}
+          {step < 4 ? <button className="btn" onClick={next}>Next</button> : <button className="btn copper" disabled={!canSubmit || !declared} onClick={submit}>{w.album && !w.album.submitted ? "Submit the album instead" : Number(w.fee) > 0 ? `Pay ${kwacha(w.fee)} and submit` : "Submit work"}</button>}
         </div>
         <div className="actionspace" aria-hidden />
       </section>

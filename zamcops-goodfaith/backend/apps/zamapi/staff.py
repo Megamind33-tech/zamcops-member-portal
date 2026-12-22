@@ -142,7 +142,7 @@ def overview(request):
 
 # ------------------------------------------------------------------ applications
 def _app_row(m: Member):
-    return {"id": m.id, "name": m.legal_name, "category": m.category, "category_label": m.get_category_display(), "status": m.status, "status_label": m.get_status_display(),
+    return {"id": m.id, "name": m.legal_name, "category": m.category, "category_label": m.get_category_display(), "status": m.status, "status_label": m.standing, "works_waiting": m.submitted_works.filter(status="SUBMITTED").count(),
             "email": m.email, "phone": m.phone, "registered_on": m.registered_on, "duplicate": bool(ms.find_duplicates(m).exists()) if m.status == "SUBMITTED" else False,
             "member_number": m.member_number, "docs_unchecked": m.documents.filter(review="PENDING").count()}
 
@@ -193,9 +193,7 @@ def application_detail(request, pk):
 def application_action(request, pk, action):
     m = _get_member(request, pk)
     try:
-        if action == "approve":
-            ms.approve(m, request.user, request)
-        elif action == "reject":
+        if action == "reject":  # there is no approve: the first approved work gives the membership
             ms.reject(m, request.user, request.data.get("reason", ""), request)
         else:
             return bad("Unknown action.", 404)
@@ -239,6 +237,8 @@ def member_name(request, pk):
 
 @staff_only(MEMBERSHIP, PUBLISHER)
 def document_review(request, pk):
+    from apps.zcore.models import Notification
+
     d = get_object_or_404(MemberDocument.objects.select_related("member"), pk=pk)
     _get_member(request, d.member_id)
     r = request.data.get("review")
@@ -246,6 +246,8 @@ def document_review(request, pk):
         return bad("review must be VERIFIED, REJECTED or PENDING.")
     d.review = r
     d.save(update_fields=["review"])
+    if r == "REJECTED":
+        Notification.objects.create(user=d.member.user, title="A document needs replacing", body=f"ZAMCOPS could not accept your {d.get_doc_type_display()}. Add a new one under My Membership.")
     audit.log(request.user, "member_document.review", d, f"{d.get_doc_type_display()}: {r}", request)
     return Response({"id": d.id, "review": d.review})
 

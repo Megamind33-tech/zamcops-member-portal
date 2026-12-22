@@ -12,7 +12,7 @@ import { useStaff } from "@/lib/staff";
 type D = {
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; biography: string; author_category: string;
-  registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; expires_on: string | null;
+  registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
   has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
   works_count?: number; wipo?: { linked: boolean; names: string[]; lines: number; total: string; open: number; claimed: number };
@@ -64,7 +64,6 @@ export default function Application() {
   if (error || !d) return <LoadError message={error} retry={reload} />;
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "green", text: ok }); await reload(); } catch (e) { setMsg({ kind: "red", text: e instanceof Error ? e.message : "Failed" }); } };
   const person = d.category !== "PUBLISHER";
-  const paid = d.payments.some((p) => p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED");
   const canDecide = d.status === "SUBMITTED" && !!me?.areas.applications;
   return (
     <div className="page">
@@ -76,7 +75,7 @@ export default function Application() {
           <div className="s">{d.category_label}{d.member_number ? " · " + d.member_number : ""}</div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-        {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving.</Alert>}
+        {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving their works.</Alert>}
         {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
         {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
       </section>
@@ -138,10 +137,9 @@ export default function Application() {
 
       {canDecide && (
         <section className="panel">
-          <div className="panel-head"><h2>Decision</h2></div>
-          {!paid && <Alert kind="red">No confirmed payment is recorded. Approval will be refused.</Alert>}
+          <div className="panel-head"><h2>Membership</h2></div>
+          <p>{d.works_waiting > 0 ? `${d.works_waiting} ${d.works_waiting === 1 ? "work is" : "works are"} waiting for review. ` : "They have not sent in a work yet. "}Membership and a number are given when the first work is approved.</p>
           <div className="row">
-            <button className="btn" onClick={() => run(() => post(`/staff/applications/${id}/approve/`), "Approved. The member has been given a number and notified.")}>Approve and issue member number</button>
             <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/applications/${id}/reject/`, { reason }), "Application rejected; the member was told why.")} />
           </div>
         </section>

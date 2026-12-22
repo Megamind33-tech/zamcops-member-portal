@@ -18,7 +18,7 @@ function Panel({ id, onClose }: { id: number; onClose: () => void }) {
       {loading ? <Loading /> : error || !d ? <LoadError message={error} retry={reload} /> : (
         <>
           <div className="row"><Badge status={d.status} label={d.status_label} />{d.member_number && <span className="mono">{d.member_number}</span>}</div>
-          {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate:</b> {d.possible_duplicates.map((x) => x.name).join(", ")}. Check before approving.</Alert>}
+          {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate:</b> {d.possible_duplicates.map((x) => x.name).join(", ")}. Check before approving their works.</Alert>}
           <dl>
             <dt>Phone</dt><dd className="num">{d.phone || "—"}</dd>
             <dt>Email</dt><dd>{d.email || "—"}</dd>
@@ -42,7 +42,7 @@ export default function Applications() {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const { data, error, loading, reload } = useApi<Page<Row>>(`/staff/applications/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
-  const label = ({ SUBMITTED: "waiting for review", ACTIVE: "active members", REJECTED: "sent back", PENDING_PAYMENT: "not yet paid", ALL: "applications" } as Record<string, string>)[status];
+  const label = ({ SUBMITTED: "applicants who have paid", ACTIVE: "active members", REJECTED: "sent back", PENDING_PAYMENT: "not yet paid", ALL: "applications" } as Record<string, string>)[status];
   return (
     <div className="page">
       <section className="panel">
@@ -52,11 +52,11 @@ export default function Applications() {
           <div className="s">{label}.</div>
         </div>
         <div className="search"><input className="input" type="search" placeholder="Name, member number, email, phone" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
-        <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Waiting"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />
+        <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["SUBMITTED", "Applicants"], ["ACTIVE", "Active"], ["REJECTED", "Rejected"], ["PENDING_PAYMENT", "Unpaid"], ["ALL", "All"]]} />
       </section>
       <section className="panel">
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.results.length === 0 ? (
-          <Empty title="Nothing waiting for review">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "New applications appear here once the member has paid the registration fee."}</Empty>
+          <Empty title="No one here">{q ? `No applications match “${q}”. Try a name, phone number or member number.` : "People appear here once they have paid the registration fee. They are given membership when their first work is approved."}</Empty>
         ) : (
           <>
             <table className="table">

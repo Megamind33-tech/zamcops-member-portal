@@ -1,6 +1,10 @@
+from datetime import timedelta
+from decimal import Decimal
+
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -84,18 +88,61 @@ class ApplicationTests(TestCase):
         self.assertIn(person.id, ids)
         self.assertNotIn(pub.id, ids)
         self.assertEqual(mo.get(f"{S}/applications/{pub.id}/").status_code, 404)
-        self.assertEqual(mo.post(f"{S}/applications/{pub.id}/approve/").status_code, 404)
+        self.assertEqual(mo.post(f"{S}/applications/{pub.id}/reject/", {"reason": "x"}, format="json").status_code, 404)
         po = cl(officer("PUBLISHER_OFFICER"))
         self.assertEqual([x["id"] for x in po.get(f"{S}/applications/").data["results"]], [pub.id])
 
-    def test_approve_issues_number_and_is_audited(self):
+    def work_of(self, m, title="First Song"):
+        """An applicant's finished song, waiting for review."""
+        w = svc.create_work(m, title)
+        me = svc.party_for_member(m)
+        svc.add_contribution(w, me, "COMPOSER")
+        svc.set_collaborator(w, me, "COMPOSER", Decimal("100"), m.user)
+        Work.objects.filter(pk=w.pk).update(status="SUBMITTED")
+        return w
+
+    def test_the_first_approved_work_gives_membership(self):
         m = submitted()
-        r = cl(officer("MEMBERSHIP_OFFICER")).post(f"{S}/applications/{m.id}/approve/")
+        w = self.work_of(m)
+        self.assertEqual((m.standing, m.member_number), ("Applicant", None))
+        self.assertEqual(cl(officer("MEMBERSHIP_OFFICER")).post(f"{S}/applications/{m.id}/approve/").status_code, 404)  # no other way in
+        ro = cl(officer("REPERTOIRE_OFFICER"))
+        r = ro.post(f"{S}/works/{w.id}/approve/", {}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         m.refresh_from_db()
-        self.assertEqual((m.status, bool(m.member_number)), ("ACTIVE", True))
+        self.assertEqual((m.status, bool(m.member_number), m.is_member, m.standing), ("ACTIVE", True, True, "Candidate"))
+        self.assertEqual(m.periods.count(), 1)
+        number = m.member_number
         self.assertTrue(AuditLog.objects.filter(action="member.approve").exists())
-        self.assertEqual(cl(officer("MEMBERSHIP_OFFICER", email="o2@example.zm")).post(f"{S}/applications/{m.id}/approve/").status_code, 409)  # not twice
+        ro.post(f"{S}/works/{self.work_of(m, 'Second Song').id}/approve/", {}, format="json")
+        m.refresh_from_db()
+        self.assertEqual((m.member_number, m.periods.count()), (number, 1))  # given once
+        # three years later they are a full member
+        Member.objects.filter(pk=m.pk).update(registered_on=ms.add_months(timezone.localdate(), -36))
+        m.refresh_from_db()
+        self.assertEqual(m.standing, "Full member")
+
+    def test_an_applicant_can_send_in_a_work_and_is_not_ended_while_it_is_reviewed(self):
+        m = submitted()
+        c = cl(m.user)
+        self.assertEqual(c.post("/api/zam/works/", {"title": "Mine", "work_type": "SONG"}, format="json").status_code, 201)
+        self.assertEqual(c.get("/api/zam/me/certificate.pdf").status_code, 409)
+        self.assertFalse(c.get("/api/zam/me/royalties/").data["can_request"])
+        w = self.work_of(m)
+        Member.objects.filter(pk=m.pk).update(registration_deadline=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(ms.sweep_registration_windows(), 0)
+        Work.objects.filter(pk=w.pk).update(status="REJECTED")
+        self.assertEqual(ms.sweep_registration_windows(), 1)
+        m.refresh_from_db()
+        self.assertEqual(m.standing, "Lapsed")
+
+    def test_a_sent_back_person_gets_no_membership_from_a_work(self):
+        m = submitted()
+        w = self.work_of(m)
+        ms.reject(m, None, "Not the person on the ID")
+        self.assertEqual(cl(officer("REPERTOIRE_OFFICER")).post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 409)
+        w.refresh_from_db()
+        self.assertEqual(w.status, "SUBMITTED")
 
     def test_reject_needs_a_reason_and_tells_the_member(self):
         m = submitted()
@@ -114,16 +161,23 @@ class ApplicationTests(TestCase):
         self.assertEqual(d["national_id_number"], m.national_id_number)  # officers see the NRC to verify it
         doc = d["documents"][0]["id"]
         self.assertEqual(c.post(f"{S}/documents/{doc}/review/", {"review": "REJECTED"}, format="json").status_code, 200)
-        self.assertEqual(c.post(f"{S}/applications/{m.id}/approve/").status_code, 409)
-        c.post(f"{S}/documents/{doc}/review/", {"review": "VERIFIED"}, format="json")
-        self.assertEqual(c.post(f"{S}/applications/{m.id}/approve/").status_code, 200)
+        w = self.work_of(m)
+        ro = cl(officer("REPERTOIRE_OFFICER"))
+        self.assertEqual(ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 409)
+        self.assertTrue(m.user.zam_notifications.filter(title="A document needs replacing").exists())
+        up = cl(m.user).post("/api/zam/me/documents/", {"doc_type": m.documents.get(pk=doc).doc_type, "file": SimpleUploadedFile("id2.pdf", b"%PDF-1.4 new")}, format="multipart")
+        self.assertEqual(up.status_code, 201, up.data)  # the member replaces it
+        self.assertEqual(ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 200)
         self.assertEqual(c.post(f"{S}/documents/{doc}/review/", {"review": "NOPE"}, format="json").status_code, 400)
 
     def test_unpaid_application_cannot_be_approved(self):
         m = make_member("COMPOSER", Member.Status.DRAFT)
         complete_application(m)
         ms.submit_application(m)  # PENDING_PAYMENT, never paid
-        self.assertEqual(cl(officer("MEMBERSHIP_OFFICER")).post(f"{S}/applications/{m.id}/approve/").status_code, 409)
+        with self.assertRaises(ms.MembershipError):
+            ms.approve(m, None)
+        with self.assertRaises(svc.RepertoireError):
+            svc.create_work(m, "Too soon")
 
     def test_non_pending_statuses_are_listed_on_request(self):
         m = activate(make_member("COMPOSER", Member.Status.DRAFT))

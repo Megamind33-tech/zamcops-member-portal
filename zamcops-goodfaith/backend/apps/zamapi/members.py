@@ -39,7 +39,7 @@ def _qs(request):
 
 def _row(m):
     return {"id": m.id, "name": m.legal_name, "stage_name": m.stage_name, "member_number": m.member_number, "category": m.category, "category_label": m.get_category_display(),
-            "status": m.status, "status_label": m.get_status_display(), "ipi_number": m.ipi_number, "phone": m.phone, "email": m.email,
+            "status": m.status, "status_label": m.standing, "ipi_number": m.ipi_number, "phone": m.phone, "email": m.email,
             "registered_on": m.registered_on, "expires_on": m.expires_on, "works": m.works, "wipo_linked": m.wipo}
 
 
@@ -62,7 +62,7 @@ def members_export(request):
     w.writerow(["Member number", "Legal name", "Stage name", "Category", "Status", "IPI", "Phone", "Email", "Registered", "Expires", "Works", "WIPO Connect linked"])
     n = 0
     for m in _qs(request).iterator():
-        w.writerow([m.member_number or "", m.legal_name, m.stage_name, m.get_category_display(), m.get_status_display(), m.ipi_number, m.phone, m.email,
+        w.writerow([m.member_number or "", m.legal_name, m.stage_name, m.get_category_display(), m.standing, m.ipi_number, m.phone, m.email,
                     m.registered_on or "", m.expires_on or "", m.works, "yes" if m.wipo else "no"])
         n += 1
     audit.log(request.user, "member.export", None, f"Exported {n} members", request)

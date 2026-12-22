@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { MemberPicker } from "@/components/MemberPicker";
+import { canRegister } from "@/components/Shell";
 import { Alert, Field, LoadError, Loading, Empty } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -60,7 +61,7 @@ function Body() {
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">on your roster.</div>
         </div>
-        {member.status !== "ACTIVE" && <Alert>You can build your roster now. Registering works for them opens once your membership is approved.</Alert>}
+        {!canRegister(member) && <Alert>You can build your roster now. Registering works for them opens once your fee is paid.</Alert>}
       </section>
       <section className="panel">
         <div className="panel-head"><h2>Your roster</h2></div>

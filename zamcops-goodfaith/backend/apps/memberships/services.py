@@ -1,5 +1,6 @@
 """Membership lifecycle: draft → pay → officer review → active → renew."""
 import calendar
+import logging
 from datetime import timedelta
 from datetime import date
 
@@ -11,6 +12,8 @@ from apps.zcore import audit
 from apps.zcore.models import Notification, Sequence
 
 from .models import CATEGORY_PREFIX, Category, Member, MembershipPeriod
+
+log = logging.getLogger(__name__)
 
 
 class MembershipError(Exception):
@@ -106,7 +109,7 @@ def on_membership_paid(payment):
         m.submitted_at = timezone.now()
         m.fee_paid_at = m.fee_paid_at or payment.verified_at or timezone.now()
         m.save(update_fields=["status", "submitted_at", "fee_paid_at"])
-        Notification.objects.create(user=m.user, title="Payment received", body="Your registration fee was received. A ZAMCOPS officer will review your application.")
+        Notification.objects.create(user=m.user, title="Payment received", body="Your registration fee was received. Now register your first work: once ZAMCOPS approves it, your membership is given.")
     else:
         _extend(m, payment)
 
@@ -119,8 +122,13 @@ def on_activation_paid(payment):
     fields = ["fee_paid_at"]
     if m.status == Member.Status.LAPSED and not m.confirmed_at:  # re-paying after the window ran out starts a fresh window
         m.registration_deadline = add_months(timezone.localdate(), settings.REGISTRATION_WINDOW_MONTHS)
-        m.status = Member.Status.ACTIVE if m.member_number else Member.Status.DRAFT
+        # back to where they were: nobody fills in their application twice
+        m.status = (Member.Status.ACTIVE if m.member_number else Member.Status.PENDING_PAYMENT if m.legacy_import
+                    else Member.Status.SUBMITTED if m.submitted_at else Member.Status.DRAFT)
         fields += ["registration_deadline", "status"]
+        if m.expires_on and m.expires_on < timezone.localdate():  # or the nightly check would close the account they just paid for
+            m.expires_on = add_months(timezone.localdate(), settings.MEMBERSHIP_TERM_MONTHS)
+            fields.append("expires_on")
     m.save(update_fields=fields)
     body = "Your activation fee was received. A ZAMCOPS officer will activate your account shortly." if m.legacy_import and m.status == Member.Status.PENDING_PAYMENT else "Your fee was received. Complete your registration by getting your first work approved."
     Notification.objects.create(user=m.user, title="Payment received", body=body)
@@ -171,8 +179,9 @@ def approve(member: Member, officer, request=None):
     member = Member.objects.select_for_update().get(pk=member.pk)
     if member.status != Member.Status.SUBMITTED:
         raise MembershipError("Only a paid, submitted application can be approved.")
-    if member.documents.filter(review="REJECTED").exists():
-        raise MembershipError("A document was rejected — resolve it before approving.")
+    latest = {d.doc_type: d for d in member.documents.order_by("id")}  # a newer copy replaces a refused one
+    if any(d.review == "REJECTED" for d in latest.values()):
+        raise MembershipError("One of this person's documents was refused and not yet replaced. It must be put right before they can be given membership.")
     today = timezone.localdate()
     member.member_number = f"ZAMC-{CATEGORY_PREFIX[member.category]}-{Sequence.next('member_' + member.category):05d}"
     member.status = Member.Status.ACTIVE
@@ -183,7 +192,7 @@ def approve(member: Member, officer, request=None):
     member.save()
     MembershipPeriod.objects.create(member=member, starts_on=today, ends_on=member.expires_on, payment=first)
     audit.log(officer, "member.approve", member, member.member_number, request)
-    Notification.objects.create(user=member.user, title="Welcome to ZAMCOPS", body=f"Your membership number is {member.member_number}.")
+    Notification.objects.create(user=member.user, title="Welcome to ZAMCOPS", body=f"You are now a candidate member. Your membership number is {member.member_number}.")
     return member
 
 
@@ -236,9 +245,16 @@ def registration_fee(member: Member):
     return Tariff.current(Tariff.Kind.ACTIVATION) if member.existing_member else membership_fee(member.category)
 
 
-def confirm_membership(member: Member):
-    """The first approved work completes registration. Called when a work is approved."""
+def confirm_membership(member: Member, officer=None, request=None):
+    """The first approved work gives the membership: an applicant gets their number and becomes a candidate. Called when a work is approved."""
     if member.confirmed_at:
+        return
+    if member.status == Member.Status.REJECTED:
+        raise MembershipError("This person's application was sent back, so their work cannot be approved.")
+    if member.is_applicant:
+        member = approve(member, officer, request)
+        member.confirmed_at = timezone.now()
+        member.save(update_fields=["confirmed_at"])
         return
     member.confirmed_at = timezone.now()
     member.save(update_fields=["confirmed_at"])
@@ -247,12 +263,17 @@ def confirm_membership(member: Member):
 
 def sweep_registration_windows() -> int:
     """Lapse everyone whose window ran out before they completed registration (fee paid + a first approved work).
-    The fee is non-refundable; to start again they pay it again."""
+    The fee is non-refundable; to start again they pay it again. Nobody loses it while ZAMCOPS is the one they are waiting for:
+    a work under review, or an account that is paid and not yet activated."""
     today = timezone.localdate()
     from django.db.models import Q
 
+    from apps.repertoire.models import Work
+
+    waiting = Q(pk__in=Work.objects.filter(status=Work.Status.SUBMITTED).values("submitted_by")) | Q(
+        legacy_import=True, status=Member.Status.PENDING_PAYMENT, fee_paid_at__isnull=False)
     qs = Member.objects.filter(registration_deadline__lt=today).filter(Q(fee_paid_at__isnull=True) | Q(confirmed_at__isnull=True)).exclude(
-        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED, Member.Status.DECEASED])
+        status__in=[Member.Status.LAPSED, Member.Status.REJECTED, Member.Status.SUSPENDED, Member.Status.DECEASED]).exclude(waiting)
     n = 0
     for m in qs:
         m.status = Member.Status.LAPSED
@@ -263,9 +284,54 @@ def sweep_registration_windows() -> int:
     return n
 
 
-def sweep_lapsed() -> int:
+def closes_on(member: Member) -> date | None:
+    """The last day a membership can be renewed before the account closes."""
+    return member.expires_on + timedelta(days=settings.MEMBERSHIP_GRACE_DAYS) if member.expires_on else None
+
+
+def ended_memberships():
+    """Full members whose renewal time has run out. Someone still completing registration has their own window."""
     cutoff = timezone.localdate() - timedelta(days=settings.MEMBERSHIP_GRACE_DAYS)
-    return Member.objects.filter(status=Member.Status.ACTIVE, expires_on__lt=cutoff).update(status=Member.Status.LAPSED)
+    return Member.objects.filter(status=Member.Status.ACTIVE, confirmed_at__isnull=False, expires_on__lt=cutoff)
+
+
+def _tell(member: Member, title: str, body: str) -> bool:
+    """Tell a member once, in the portal and by email. The title holds the date, so each year has its own."""
+    from apps.zcore.mail_design import send_notice
+
+    note, new = Notification.objects.get_or_create(user=member.user, title=title, defaults={"body": body})
+    if new and member.user.has_usable_password():
+        try:
+            send_notice(member.email, title, title, body, "Sign in to the member portal and open My Membership to renew.")
+        except Exception:  # the notice in the portal stays; one bad address must not stop the nightly job
+            log.warning("Renewal email could not be sent to member %s", member.pk)
+    return new
+
+
+def sweep_lapsed() -> int:
+    n = 0
+    for m in ended_memberships().select_related("user"):
+        if not Member.objects.filter(pk=m.pk, status=Member.Status.ACTIVE, expires_on=m.expires_on).update(status=Member.Status.LAPSED):
+            continue  # renewed a moment ago
+        audit.log(None, "member.lapsed", m, f"expired {m.expires_on}")
+        _tell(m, f"Your ZAMCOPS membership ended on {m.expires_on:%d %B %Y}",
+              "It was not renewed in time, so your account is closed for new work. Your works and royalties are safe. Renew to open everything again.")
+        n += 1
+    return n
+
+
+def remind_renewals() -> int:
+    """Once in the last 30 days, and once when it has ended but can still be renewed."""
+    today = timezone.localdate()
+    n = 0
+    for m in Member.objects.filter(status=Member.Status.ACTIVE, confirmed_at__isnull=False, expires_on__lte=today + timedelta(days=30),
+                                   expires_on__gte=today - timedelta(days=settings.MEMBERSHIP_GRACE_DAYS)).select_related("user"):
+        if m.expires_on >= today:
+            n += _tell(m, f"Your ZAMCOPS membership ends on {m.expires_on:%d %B %Y}", "Renew before then to keep your account open.")
+        else:
+            n += _tell(m, f"Renew your ZAMCOPS membership by {closes_on(m):%d %B %Y}",
+                       f"It ended on {m.expires_on:%d %B %Y}. After {closes_on(m):%d %B %Y} your account closes until you renew.")
+    return n
 
 
 def set_photo(member, upload):
