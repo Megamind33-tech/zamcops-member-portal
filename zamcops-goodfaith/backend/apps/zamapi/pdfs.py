@@ -39,6 +39,52 @@ def _logo(c, x, y, width):
 _logo_tight = _logo
 
 
+PRINT = Path(__file__).parent / "assets" / "zamcops-print.png"
+_print = {}
+
+
+def _print_images():
+    """ZAMCOPS's background print, supplied as an A4 portrait sheet, and one mark cut out of it for other shapes."""
+    if not _print:
+        from PIL import Image, ImageDraw
+
+        sheet = Image.open(PRINT).convert("RGBA")
+        _print["sheet"] = ImageReader(sheet.copy())
+        ImageDraw.Draw(sheet).ellipse((508, 746, 926, 1164), fill=(0, 0, 0, 0))  # the neighbour that reaches into the cut
+        _print["mark"] = ImageReader(sheet.crop((820, 262, 1340, 972)))
+    return _print
+
+
+def draw_print(c, w, h):
+    """The print, across the whole page. It is see-through, so it can go under the text or over a finished form."""
+    p = _print_images()
+    if h > w:
+        c.drawImage(p["sheet"], 0, 0, w, h, mask="auto")
+        return
+    mw, mh = h * 0.36, h * 0.36 * 710 / 520
+    for x, y in ((0.17, 0.70), (0.50, 0.70), (0.83, 0.70), (0.335, 0.31), (0.665, 0.31)):
+        c.drawImage(p["mark"], w * x - mw / 2, h * y - mh / 2, mw, mh, mask="auto")
+
+
+def with_print(pdf: bytes) -> bytes:
+    """The same document with the print on every page."""
+    from pypdf import PdfReader, PdfWriter
+
+    out, sheets = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf))), {}
+    for page in out.pages:
+        size = float(page.mediabox.width), float(page.mediabox.height)
+        if size not in sheets:
+            buf = io.BytesIO()
+            c = canvas.Canvas(buf, pagesize=size)
+            draw_print(c, *size)
+            c.save()
+            sheets[size] = PdfReader(buf).pages[0]
+        page.merge_page(sheets[size])
+    buf = io.BytesIO()
+    out.write(buf)
+    return buf.getvalue()
+
+
 def _gm_signature():
     """(image, name, title) of the General Manager if a super administrator has uploaded the signature; otherwise None. Never invented."""
     from apps.memberships.models import OfficialSignature
@@ -80,9 +126,8 @@ def membership_certificate(member) -> bytes:
     _fonts()
     c.setFillColor(colors.HexColor("#FFFBF4"))
     c.rect(0, 0, w, h, stroke=0, fill=1)
+    draw_print(c, w, h)
     c.saveState()
-    c.setStrokeAlpha(0.35)
-    _stroke_lines(c, gl.rosette(w / 2, h * 0.46, 170 * mm), colors.HexColor("#F2C9A6"), 0.15, clip=(0, 0, w, h))
     c.setStrokeAlpha(0.35)
     _stroke_lines(c, [[(x, y * 26 * mm + 14 * mm) for x, y in l] for l in gl.waves(w, 1.0, bands=26)], colors.HexColor("#BFDCCB"), 0.14, clip=(0, 0, w, 40 * mm))
     c.restoreState()
@@ -125,51 +170,106 @@ def membership_certificate(member) -> bytes:
     return buf.getvalue()
 
 
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "x x twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _words(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        return _TENS[n // 10] + (f"-{_ONES[n % 10]}" if n % 10 else "")
+    for size, name in ((1_000_000, "million"), (1000, "thousand"), (100, "hundred")):
+        if n >= size:
+            rest = n % size
+            return f"{_words(n // size)} {name}" + (f"{' and' if rest < 100 else ''} {_words(rest)}" if rest else "")
+
+
+def amount_in_words(amount) -> str:
+    kwacha, ngwee = divmod(round(amount * 100), 100)
+    t = f"{_words(int(kwacha))} kwacha" + (f" and {_words(int(ngwee))} ngwee" if ngwee else "") + " only"
+    return t[0].upper() + t[1:]
+
+
 def payment_receipt(payment) -> bytes:
+    from xml.sax.saxutils import escape
+
+    from django.utils import timezone
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph, Table, TableStyle
+
+    from apps.payments.statements import LUSAKA
+
+    _fonts()
     buf = io.BytesIO()
     w, h = A4
     c = canvas.Canvas(buf, pagesize=A4)
-    r = payment.receipt
-    m = payment.member
+    r, m = payment.receipt, payment.member
+    left, right, rule = 20 * mm, w - 20 * mm, colors.HexColor("#DDD6C6")
     c.setTitle(f"ZAMCOPS receipt {r.number}")
-    if not _logo(c, 25 * mm, h - 38 * mm, 44 * mm):
-        c.setFillColor(ORANGE)
-        c.setFont("Helvetica-Bold", 24)
-        c.drawString(25 * mm, h - 30 * mm, "ZAMCOPS")
+    draw_print(c, w, h)
+    _logo(c, left, h - 34 * mm, 48 * mm)
     c.setFillColor(MUTED)
-    c.setFont("Helvetica", 10)
-    c.drawString(25 * mm, h - 44 * mm, "Zambian Music Copyright Protection Society")
+    c.setFont("Barlow", 8.5)
+    c.drawString(left, h - 40 * mm, "Zambian Music Copyright Protection Society")
+    c.drawRightString(right, h - 40 * mm, "Lusaka, Zambia")
+    c.setFillColor(ORANGE)
+    c.rect(left, h - 45 * mm, right - left, 0.9 * mm, stroke=0, fill=1)
     c.setFillColor(INK)
-    c.setFont("Helvetica-Bold", 16)
-    c.drawRightString(w - 25 * mm, h - 30 * mm, "RECEIPT")
-    c.setFont("Helvetica", 11)
-    c.drawRightString(w - 25 * mm, h - 37 * mm, r.number)
-    rows = [
-        ("Received from", m.legal_name + (f" ({m.member_number})" if m.member_number else "")),
-        ("Category", m.get_category_display()),
-        ("Payment for", payment.get_purpose_display() + (f" — {payment.about}" if payment.about else "")),
-        ("Payment reference", payment.reference),
-        ("Date", f"{payment.verified_at:%d %B %Y %H:%M}" if payment.verified_at else "—"),
-        ("Provider", payment.provider),
-    ]
-    y = h - 65 * mm
-    for k, v in rows:
-        c.setFillColor(MUTED)
-        c.setFont("Helvetica", 10)
-        c.drawString(25 * mm, y, k)
-        c.setFillColor(INK)
-        c.setFont("Helvetica", 11)
-        c.drawString(75 * mm, y, str(v))
-        y -= 9 * mm
-    c.setStrokeColor(colors.HexColor("#cccccc"))
-    c.line(25 * mm, y + 3 * mm, w - 25 * mm, y + 3 * mm)
-    c.setFont("Helvetica-Bold", 14)
-    c.drawString(25 * mm, y - 8 * mm, "Amount received")
-    c.drawRightString(w - 25 * mm, y - 8 * mm, f"{payment.currency} {payment.amount:,.2f}")
-    c.setFont("Helvetica", 9)
+    c.setFont("BarlowCond", 34)
+    c.drawString(left, h - 64 * mm, "Receipt")
+    c.setFont("PlexMono-SemiBold", 11)
+    c.drawRightString(right, h - 59 * mm, r.number)
+    when = timezone.localtime(payment.verified_at or r.issued_at, LUSAKA)
     c.setFillColor(MUTED)
-    c.drawString(25 * mm, 30 * mm, "This receipt is issued only after the payment was confirmed with the payment provider.")
-    c.drawImage(_qr(f"{settings.PUBLIC_SITE_URL.rstrip('/')}/verify/receipt/{r.number}"), w - 55 * mm, 22 * mm, 28 * mm, 28 * mm)
+    c.setFont("Barlow", 9.5)
+    c.drawRightString(right, h - 64.5 * mm, f"{when:%d %B %Y, %H:%M}")
+    # the amount, on the dark band the certificate and letter also carry
+    top, band = h - 74 * mm, 34 * mm
+    c.setFillColor(CARD_INK)
+    c.roundRect(left, top - band, right - left, band, 2.5 * mm, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#9DB5A8"))
+    c.setFont("Barlow", 10)
+    c.drawString(left + 8 * mm, top - 9 * mm, "Amount received")
+    c.setFillColor(colors.white)
+    c.setFont("BarlowCond", 36)
+    c.drawString(left + 8 * mm, top - 22 * mm, f"K{payment.amount:,.2f}" if payment.currency == "ZMW" else f"{payment.currency} {payment.amount:,.2f}")
+    c.setFillColor(colors.HexColor("#CFD9D2"))
+    c.setFont("Barlow", 10)
+    if payment.currency == "ZMW":
+        c.drawString(left + 8 * mm, top - 29 * mm, amount_in_words(payment.amount))
+    status = "Paid in full" if payment.status == "SUCCEEDED" else payment.get_status_display()
+    c.setFont("Barlow-Bold", 11)
+    sw = c.stringWidth(status, "Barlow-Bold", 11) + 9 * mm
+    c.setFillColor(ORANGE)
+    c.roundRect(right - 8 * mm - sw, top - 21.5 * mm, sw, 8.5 * mm, 4.25 * mm, stroke=0, fill=1)
+    c.setFillColor(CARD_INK)
+    c.drawCentredString(right - 8 * mm - sw / 2, top - 18.6 * mm, status)
+    # who and what
+    k_, v_ = ParagraphStyle("k", fontName="Barlow", fontSize=10, leading=14, textColor=MUTED), ParagraphStyle("v", fontName="Barlow-SemiBold", fontSize=11, leading=14, textColor=INK)
+    rows = [("Received from", m.legal_name), ("Membership number", m.member_number), ("Category", m.get_category_display()), ("Payment for", payment.get_purpose_display()), ("Title", payment.about),
+            ("Membership years", str(payment.years) if payment.purpose.startswith("MEMBERSHIP") and payment.years > 1 else ""), ("Payment reference", payment.reference)]
+    t = Table([[Paragraph(k, k_), Paragraph(escape(str(v)), v_)] for k, v in rows if v], colWidths=[52 * mm, right - left - 52 * mm])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, rule), ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+    _, th = t.wrap(right - left, 150 * mm)
+    t.drawOn(c, left, top - band - 7 * mm - th)
+    # proof
+    c.setFillColor(colors.white)
+    c.setStrokeColor(rule)
+    c.roundRect(left, 22 * mm, 34 * mm, 34 * mm, 2 * mm, stroke=1, fill=1)
+    c.drawImage(_qr(f"{settings.PUBLIC_SITE_URL.rstrip('/')}/verify/receipt/{r.number}"), left + 2 * mm, 24 * mm, 30 * mm, 30 * mm)
+    c.setFillColor(INK)
+    c.setFont("Barlow-Bold", 11)
+    c.drawString(left + 41 * mm, 48 * mm, "Check this receipt")
+    c.setFillColor(MUTED)
+    c.setFont("Barlow", 9.5)
+    for n, line in enumerate(["Scan the code with a phone camera. A genuine receipt opens on the", "ZAMCOPS website with the same number and amount.", "Issued after the payment was confirmed. No signature is needed."]):
+        c.drawString(left + 41 * mm, (42.5 - n * 5) * mm, line)
+    c.setFillColor(CARD_INK)
+    c.rect(0, 0, w, 10 * mm, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#9DB5A8"))
+    c.setFont("Barlow", 8)
+    c.drawString(left, 4 * mm, f"{settings.PUBLIC_SITE_URL.rstrip('/').split('://')[-1]}/verify/receipt/{r.number}")
     c.showPage()
     c.save()
     return buf.getvalue()
@@ -392,19 +492,14 @@ def work_clearance_letter(work) -> bytes:
     It states what was registered and who declared which share. It is not a licence, and it does not assert an ISWC that has not been allocated."""
     from decimal import Decimal
 
-    from . import guilloche as gl
-
     _fonts()
     buf = io.BytesIO()
     w, h = A4
     c = canvas.Canvas(buf, pagesize=A4)
     ref = clearance_number(work)
     c.setTitle(f"ZAMCOPS letter of clearance {ref}")
-    # letterhead: faint guilloche corner, wordmark, orange rule
-    c.saveState()
-    c.setStrokeAlpha(0.3)
-    _stroke_lines(c, gl.rosette(w, h, 120 * mm), colors.HexColor("#F2C9A6"), 0.14, clip=(0, 0, w, h))
-    c.restoreState()
+    # letterhead: the ZAMCOPS print, wordmark, orange rule
+    draw_print(c, w, h)
     _logo(c, 20 * mm, h - 34 * mm, 48 * mm)
     c.setFillColor(MUTED)
     c.setFont("Barlow", 8.5)

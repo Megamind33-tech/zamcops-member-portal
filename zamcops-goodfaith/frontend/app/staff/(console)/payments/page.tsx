@@ -1,7 +1,8 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Alert, Badge, Loading, LoadError, Empty } from "@/components/ui";
+import { NO_SIGN, SignFields, signed } from "@/components/SignFields";
+import { Alert, Badge, Field, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
 import { post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
@@ -26,7 +27,32 @@ function Refund({ r, done }: { r: Row; done: () => void }) {
   );
 }
 
-type Out = { id: number; member_name: string; member_number: string; amount: string; status: string; status_label: string; method_label: string; bank_name: string; account_hint: string; reference: string; processed_at: string | null; requested_at: string };
+type Out = { kind: "member" | "bank"; id: number; to: string; detail: string; amount: string; status: string; status_label: string; reference: string; at: string; note: string; by: string };
+type Held = { available: string | null; bank: { bank: string; hint: string; holder: string; free: string } | null };
+const OUT_TONE: Record<string, string> = { PAID: "ACTIVE", SENDING: "PENDING", FAILED: "FAILED" };
+
+function ToBank({ bank, done }: { bank: NonNullable<Held["bank"]>; done: () => void }) {
+  const [open, setOpen] = useState(false); const [f, setF] = useState({ amount: "", note: "" }); const [sign, setSign] = useState(NO_SIGN);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  if (!open) return <div><button className="btn" onClick={() => setOpen(true)}>Send money to the bank</button></div>;
+  async function send() {
+    setBusy(true); setErr("");
+    try { await post("/staff/payments/bank/", { ...f, ...sign }); setOpen(false); setF({ amount: "", note: "" }); done(); } catch (x) { setErr(x instanceof Error ? x.message : "That did not work. Try again."); } finally { setBusy(false); setSign(NO_SIGN); }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>Send money to the bank</h2></div>
+      <p>To <b>{bank.holder}</b>, {bank.bank} <span className="num">{bank.hint}</span>. <b className="num">{kwacha(bank.free)}</b> can be sent now.</p>
+      {err && <Alert kind="red">{err}</Alert>}
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        <Field label="Amount in kwacha" htmlFor="ba"><input id="ba" className="input max-w-75" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label="What it is for (optional)" htmlFor="bn"><input id="bn" className="input" maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <SignFields value={sign} onChange={setSign} />
+        <div className="row"><button className="btn" disabled={busy || !(Number(f.amount) > 0) || !signed(sign)}>{busy ? "Sending…" : `Send ${Number(f.amount) > 0 ? kwacha(f.amount) : "money"} to the bank`}</button><button type="button" className="btn ghost" onClick={() => setOpen(false)}>Close</button></div>
+      </form>
+    </section>
+  );
+}
 
 function MoneyIn({ status, q, page, setPage }: { status: string; q: string; page: number; setPage: (n: number) => void }) {
   const [msg, setMsg] = useState("");
@@ -53,13 +79,13 @@ function MoneyOut({ q, page, setPage }: { q: string; page: number; setPage: (n: 
   const { data, error, loading, reload } = useApi<Page<Out>>(`/staff/payments/out/?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   if (loading) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
-  if (data.results.length === 0) return <Empty title="Nothing paid out">Members who are paid appear here.</Empty>;
+  if (data.results.length === 0) return <Empty title="Nothing paid out">Payments to members and to the bank appear here.</Empty>;
   return (
     <>
       {data.results.map((r) => (
-        <div key={r.id} className="row spread lined">
-          <div className="min-w-0"><b>{r.member_name}</b> <span className="muted num">{r.member_number}</span><div className="small muted wrap-anywhere">{r.method_label}{r.bank_name ? `, ${r.bank_name}` : ""} {r.account_hint}{r.reference ? ` · ${r.reference}` : ""} · {date(r.processed_at ?? r.requested_at)}</div></div>
-          <div className="row tight"><span className="num">{kwacha(r.amount)}</span><Badge status={r.status === "PAID" ? "ACTIVE" : "PENDING"} label={r.status_label} /></div>
+        <div key={`${r.kind}${r.id}`} className="row spread lined">
+          <div className="min-w-0"><b>{r.to}</b> <span className="muted">{r.kind === "bank" ? "ZAMCOPS bank account" : "Member"}</span><div className="small muted wrap-anywhere">{r.detail}{r.reference ? ` · ${r.reference}` : ""} · {date(r.at)}{r.by ? ` · ${r.by}` : ""}</div>{r.note && <div className="small">{r.note}</div>}</div>
+          <div className="row tight"><span className="num">{kwacha(r.amount)}</span><Badge status={OUT_TONE[r.status]} label={r.status_label} /></div>
         </div>))}
       <Pager page={data.page} pages={data.pages} onPage={setPage} />
     </>
@@ -72,7 +98,8 @@ function Inner() {
   const [status, setStatus] = useState(sp.get("status") ?? "");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const { data: held } = useApi<{ available: string | null }>("/staff/payments/balance/");
+  const [sent, setSent] = useState(0);
+  const { data: held, reload } = useApi<Held>("/staff/payments/balance/");
   return (
     <div className="page">
       <section className="panel">
@@ -84,7 +111,8 @@ function Inner() {
         <div className="search"><input className="input" type="search" placeholder="Reference, member or number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         {side === "in" && <select className="input max-w-75" aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All payments</option><option value="PENDING">Pending</option><option value="SUCCEEDED">Paid</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option></select>}
       </section>
-      <section className="panel">{side === "in" ? <MoneyIn status={status} q={q} page={page} setPage={setPage} /> : <MoneyOut q={q} page={page} setPage={setPage} />}</section>
+      {side === "out" && held?.bank && <ToBank bank={held.bank} done={() => { setSent(sent + 1); void reload(); }} />}
+      <section className="panel">{side === "in" ? <MoneyIn status={status} q={q} page={page} setPage={setPage} /> : <MoneyOut key={sent} q={q} page={page} setPage={setPage} />}</section>
     </div>
   );
 }

@@ -11,9 +11,10 @@ from django.test import TestCase, override_settings
 from apps.payments import shares
 from apps.payments import statements as st
 from apps.payments.providers.lenco import LencoError
+from apps.royalties import bank
 from apps.royalties import payouts as po
 from apps.royalties import services as roy
-from apps.royalties.models import PayoutBatch, PayoutItem, PayoutRequest
+from apps.royalties.models import BankTransfer, PayoutBatch, PayoutItem, PayoutRequest
 
 from .helpers import make_member, make_super
 from .test_split import SPLIT
@@ -24,7 +25,7 @@ ON = {**SPLIT, "LENCO_PAYOUTS": True, "PAYOUT_DAILY_LIMIT": Decimal("1000"), "SE
 
 
 @override_settings(**ON)
-class PayoutTests(TestCase):
+class PayoutBase(TestCase):
     def setUp(self):
         cache.clear()
         self.sent, self.books, self.names, self.mode, self.state, self.balance = [], {}, {}, "", "successful", "5000.00"
@@ -87,6 +88,9 @@ class PayoutTests(TestCase):
     def members_paid(self):
         return [x for x in self.sent if x[0] != "/transfers/account"]
 
+
+@override_settings(**ON)
+class PayoutTests(PayoutBase):
     def test_whole_flow_through_the_api(self):
         r1, r2 = self.ask(self.members[0]), self.ask(self.members[1], "60", "BANK", "1234567890", "ZANACO plc")
         d = cl(self.b).post(f"{S}/pay-members/", {"release": self.r.pk, "requests": [r1.pk, r2.pk]}, format="json").data
@@ -235,7 +239,7 @@ class PayoutTests(TestCase):
         self.assertNotIn("fee", str(a.get(f"{S}/pay-members/{run.pk}/").data))
         out = a.get(f"{S}/payments/out/").data
         self.assertEqual([(x["amount"], x["status"]) for x in out["results"]], [("50.00", "PAID")])
-        self.assertEqual(a.get(f"{S}/payments/balance/").data, {"available": "5000.00"})
+        self.assertEqual(a.get(f"{S}/payments/balance/").data, {"available": "5000.00", "bank": None})
 
     def test_only_released_money_can_be_paid(self):
         r1, r2 = self.ask(self.members[0], "60"), self.ask(self.members[1], "60")
@@ -274,3 +278,80 @@ class PayoutTests(TestCase):
         c = cl(self.b)
         self.assertEqual(c.post(f"{S}/pay-members/requests/{r2.pk}/priority/", {"on": True}, format="json").status_code, 200)
         self.assertEqual([x["id"] for x in c.get(f"{S}/pay-members/").data["requests"]], [r2.pk, r1.pk])
+
+
+BANK = {"ZAMCOPS_BANK_ID": "2", "ZAMCOPS_BANK_ACCOUNT": "9990001234"}
+
+
+@override_settings(**ON, **BANK)
+class BankTransferTests(PayoutBase):
+    """The general manager sends money to ZAMCOPS's own bank account."""
+
+    def setUp(self):
+        super().setUp()
+        p = patch("apps.royalties.bank.call", self.fake)
+        p.start()
+        self.addCleanup(p.stop)
+        self.gm = officer("GENERAL_MANAGER")
+        self.gm.totp_secret = pyotp.random_base32()
+        self.gm.save()
+
+    def give(self, amount="100", who=None, **over):
+        u = who or self.gm
+        return cl(u).post(f"{S}/payments/bank/", {"amount": amount, "note": "Rent", "password": PW, "code": self.code(u), **over}, format="json")
+
+    def test_manager_sends_to_the_one_account(self):
+        d = cl(self.gm).get(f"{S}/payments/balance/").data
+        self.assertEqual((d["bank"]["bank"], d["bank"]["hint"], d["bank"]["holder"]), ("Absa Bank", "•••• 1234", "BANDAX MARY"))
+        r = self.give(account_number="555", bank_id="1")  # a destination sent by the browser counts for nothing
+        self.assertEqual(r.status_code, 201, r.data)
+        t = BankTransfer.objects.get()
+        bank.run(t.pk)
+        bank.run(t.pk)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual((self.sent[0][0], self.sent[0][1]["accountNumber"], self.sent[0][1]["bankId"], self.sent[0][1]["amount"]), ("/transfers/bank-account", "9990001234", "2", 100.0))
+        out = cl(self.a).get(f"{S}/payments/out/").data["results"]
+        self.assertEqual([(x["kind"], x["to"], x["amount"], x["status"]) for x in out], [("bank", "Absa Bank", "100.00", "PAID")])
+        self.assertNotIn("9990001234", str(out))
+
+    def test_only_the_manager_with_password_and_code(self):
+        for u in (self.a, self.b):
+            self.assertEqual(self.give(who=u).status_code, 403)
+        self.assertIsNone(cl(self.a).get(f"{S}/payments/balance/").data["bank"])
+        self.assertEqual(self.give(password="no").status_code, 409)
+        self.assertEqual(self.give(code="000").status_code, 409)
+        self.assertEqual(BankTransfer.objects.count(), 0)
+        self.assertTrue(cl(self.gm).get(f"{S}/me/").data["areas"]["payments"])
+        self.assertEqual(cl(self.gm).get(f"{S}/service-fees/").status_code, 403)
+
+    def test_money_for_members_stays(self):
+        free = Decimal("5000") - Decimal("1500") - Decimal("60")  # 1500 released, 4 per cent of it due on top
+        self.assertEqual(self.give(str(free + Decimal("0.01"))).status_code, 409)
+        self.assertEqual(self.give(str(free)).status_code, 201)
+        with self.assertRaisesMessage(roy.RoyaltyError, "does not hold enough"):
+            po.release(self.a, "1", "", PW, self.code(self.a))
+
+    def test_one_at_a_time_and_a_lost_answer_is_looked_up(self):
+        self.mode = "lost"
+        self.assertEqual(self.give().status_code, 201)
+        self.assertIn("still on its way", self.give().data["detail"])
+        t = BankTransfer.objects.get()
+        bank.run(t.pk)
+        t.refresh_from_db()
+        self.assertEqual(t.state, "SENDING")
+        self.mode = ""
+        bank.run_all()
+        t.refresh_from_db()
+        self.assertEqual((t.state, len(self.sent)), ("PAID", 1))
+
+    def test_a_refusal_frees_the_money(self):
+        self.mode = "refused"
+        self.give()
+        bank.run_all()
+        t = BankTransfer.objects.get()
+        self.assertEqual((t.state, t.note_failed), ("FAILED", "Restriction on debit account"))
+        self.assertEqual(self.give().status_code, 201)
+
+    @override_settings(ZAMCOPS_BANK_ID="")
+    def test_off_until_set_up(self):
+        self.assertEqual(self.give().status_code, 409)

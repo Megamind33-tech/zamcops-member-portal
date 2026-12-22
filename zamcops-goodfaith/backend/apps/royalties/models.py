@@ -155,3 +155,31 @@ class PayoutItem(models.Model):
     class Meta:
         ordering = ["id"]
         constraints = [models.UniqueConstraint(fields=["payout"], condition=Q(state__in=["NEW", "PROBLEM", "OK", "SENDING"]), name="payout_in_one_run")]
+
+
+class BankTransfer(models.Model):
+    """Money sent from the payment account to ZAMCOPS's own bank account."""
+
+    class State(models.TextChoices):
+        SENDING = "SENDING", "On its way"
+        PAID = "PAID", "Sent"
+        FAILED = "FAILED", "Not sent"
+
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    note = models.CharField(max_length=200, blank=True)
+    reference = models.CharField(max_length=40, unique=True)
+    bank_id = models.CharField(max_length=40)
+    bank_name = models.CharField(max_length=120)
+    account_hint = models.CharField(max_length=20)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.SENDING)
+    note_failed = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    asked_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    cost = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="bank_transfer_amount_positive"),
+                       models.UniqueConstraint(fields=["state"], condition=Q(state="SENDING"), name="one_bank_transfer_at_a_time")]

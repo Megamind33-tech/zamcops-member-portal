@@ -145,6 +145,7 @@ urlpatterns = [
     path("staff/service-fees.csv", st.service_fees_csv),
     path("staff/payments/<str:reference>/<str:action>/", st.payment_action),
     path("staff/payments/balance/", po.balance),
+    path("staff/payments/bank/", po.bank_transfer),
     path("staff/payments/out/", po.money_out),
     path("staff/pay-members/releases/", po.releases),
     path("staff/pay-members/requests/<int:pk>/priority/", po.priority),

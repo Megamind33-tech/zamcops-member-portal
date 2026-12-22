@@ -18,6 +18,8 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 
+from .pdfs import with_print
+
 ASSETS = Path(__file__).parent / "assets" / "forms"
 INK = Color(0.05, 0.05, 0.12)
 _slots = None
@@ -31,7 +33,7 @@ def slots_sheet(template: str) -> dict:
 
 
 def blank_form(template: str) -> bytes:
-    return (ASSETS / f"{template}.pdf").read_bytes()
+    return with_print((ASSETS / f"{template}.pdf").read_bytes())
 
 
 # ------------------------------------------------------------------ the stamping engine
@@ -153,7 +155,7 @@ def stamp_form(template: str, stamps: list[dict]) -> bytes:
             page.merge_page(PdfReader(buf).pages[0])
     out = io.BytesIO()
     writer.write(out)
-    return out.getvalue()
+    return with_print(out.getvalue())
 
 
 # ------------------------------------------------------------------ slot-based writer (port of the Sheet class)

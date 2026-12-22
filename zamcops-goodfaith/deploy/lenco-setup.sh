@@ -5,6 +5,7 @@
 #   bash deploy/lenco-setup.sh fees     type the agreed service fee amounts (kept on this server only)
 #   bash deploy/lenco-setup.sh split    move the service fee to its own Lenco account after each payment
 #   bash deploy/lenco-setup.sh payouts  let officers pay members from the Lenco account ("payouts off" stops it)
+#   bash deploy/lenco-setup.sh bank     the one ZAMCOPS bank account the general manager can send money to ("bank off" removes it)
 #   bash deploy/lenco-setup.sh test     only test accounts can pay, nothing else changes
 #   bash deploy/lenco-setup.sh off      close online payment again
 # - Asks for the Lenco API token here on the server. It is not shown, logged or passed on a command line.
@@ -112,6 +113,29 @@ if [ "${1:-}" = payouts ]; then
   OLD='LENCO_PAYOUTS|SERVICE_FEE_PAYOUT_PERCENT|PAYOUT_DAILY_LIMIT'
   save "LENCO_PAYOUTS=True" "SERVICE_FEE_PAYOUT_PERCENT=$N" "PAYOUT_DAILY_LIMIT=$L"
   restart; echo "Paying members is on. The finance officer releases money and the distributions officer pays it out."; exit 0
+fi
+if [ "${1:-}" = bank ]; then
+  OLD='ZAMCOPS_BANK_ID|ZAMCOPS_BANK_ACCOUNT'
+  if [ "${2:-}" = off ]; then save; restart; echo "Money can no longer be sent to the bank from the portal."; exit 0; fi
+  case "$(value LENCO_API_URL)" in *sandbox*|"") echo "Connect the live Lenco system first: bash deploy/lenco-setup.sh"; exit 1;; esac
+  [ -n "$(value LENCO_MAIN_ACCOUNT)" ] || { echo "Turn on the split first: bash deploy/lenco-setup.sh split"; exit 1; }
+  read -rp "Name of the bank [Stanbic]: " B; B="${B:-Stanbic}"
+  [[ "$B" =~ ^[A-Za-z\ ]+$ ]] || { echo "Type the name of the bank in letters only. Nothing was changed."; exit 1; }
+  mapfile -t ROWS < <($DC exec -T backend python manage.py lenco_bank --find "$B" | tr -d '\r')
+  [ "${#ROWS[@]}" -ge 1 ] || { echo "Lenco lists no bank with that name. Nothing was changed."; exit 1; }
+  for i in "${!ROWS[@]}"; do echo "  $((i+1))) ${ROWS[$i]#*|}"; done
+  N=1; [ "${#ROWS[@]}" = 1 ] || read -rp "Which bank (number): " N
+  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && [ "$N" -le "${#ROWS[@]}" ] || { echo "Choose a number from the list. Nothing was changed."; exit 1; }
+  B="${ROWS[$((N-1))]}"
+  read -rp "ZAMCOPS account number at ${B#*|}: " A; A="${A// /}"
+  [[ "$A" =~ ^[0-9]{6,20}$ ]] || { echo "An account number has digits only. Nothing was changed."; exit 1; }
+  WHO=$(printf '%s\n' "$A" | $DC exec -T backend python manage.py lenco_bank --bank "${B%%|*}" | tr -d '\r') || WHO=""
+  [ -n "$WHO" ] || { echo "Lenco does not find that account. Nothing was changed."; exit 1; }
+  echo "Account holder: $WHO"
+  read -rp "Money can then be sent to this account and to no other. Is this the ZAMCOPS account? (yes/no): " Y
+  [ "$Y" = yes ] || { echo "Nothing was changed."; exit 1; }
+  save "ZAMCOPS_BANK_ID=${B%%|*}" "ZAMCOPS_BANK_ACCOUNT=$A"
+  restart; echo "The general manager can now send money to ${B#*|}."; exit 0
 fi
 if [ "${1:-}" = off ]; then
   # The key stays: Lenco may still report on payments already started.

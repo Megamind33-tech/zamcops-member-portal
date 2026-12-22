@@ -30,7 +30,7 @@ from apps.payments.statements import LUSAKA
 from apps.zcore import audit
 from apps.zcore.models import Notification
 
-from .models import PayoutBatch, PayoutItem, PayoutRelease, PayoutRequest, RoyaltyEntry
+from .models import BankTransfer, PayoutBatch, PayoutItem, PayoutRelease, PayoutRequest, RoyaltyEntry
 from .services import METHOD_LABELS, ZERO, RoyaltyError, _money
 
 log = logging.getLogger(__name__)
@@ -54,6 +54,18 @@ def left(r: PayoutRelease) -> Decimal:
     return r.amount - (PayoutItem.objects.filter(batch__release=r, state__in=[*PayoutItem.LIVE, I.PAID]).aggregate(t=Sum("amount"))["t"] or ZERO)
 
 
+def to_bank() -> Decimal:
+    return BankTransfer.objects.filter(state=BankTransfer.State.SENDING).aggregate(t=Sum("amount"))["t"] or ZERO
+
+
+def committed() -> Decimal:
+    """Already spoken for in the payment account: released to members, on its way to them or the bank, and the charges on it."""
+    open_ = sum((left(r) for r in PayoutRelease.objects.filter(closed_at=None)), ZERO)
+    live = PayoutItem.objects.filter(state__in=PayoutItem.LIVE).aggregate(t=Sum("amount"))["t"] or ZERO
+    paid = PayoutItem.objects.filter(state=I.PAID, batch__status=B.SENDING).aggregate(t=Sum("amount"))["t"] or ZERO
+    return open_ + live + fee_on(open_ + live + paid, settings.SERVICE_FEE_PAYOUT_PERCENT) + shares.owed() + to_bank()
+
+
 def _open_release(pk) -> PayoutRelease:
     r = PayoutRelease.objects.select_for_update().filter(pk=pk or 0, closed_at=None).first()
     if not r:
@@ -69,8 +81,8 @@ def release(actor, amount, note: str, password: str, code: str, request=None) ->
     _sign(actor, password, code)
     have = lenco_balance()
     with transaction.atomic():
-        others = sum((left(r) for r in PayoutRelease.objects.select_for_update().filter(closed_at=None)), ZERO)
-        if amount + others + shares.owed() > have:
+        list(PayoutRelease.objects.select_for_update().filter(closed_at=None))
+        if amount + fee_on(amount, settings.SERVICE_FEE_PAYOUT_PERCENT) + committed() > have:
             raise RoyaltyError("The payment account does not hold enough for this and what is already released.")
         r = PayoutRelease.objects.create(amount=amount, note=(note or "").strip()[:200], created_by=actor)
         audit.log(actor, "payoutrelease.create", r, f"K{amount} {r.note}", request)
@@ -317,7 +329,7 @@ def approve(batch_id, actor, password: str, code: str, names_ok: bool = False, r
         if total + today > settings.PAYOUT_DAILY_LIMIT:
             raise RoyaltyError(f"The limit is K{settings.PAYOUT_DAILY_LIMIT:,.2f} a day and K{today:,.2f} is already approved today. Take some members out, or pay the rest tomorrow.")
         on_the_way = PayoutItem.objects.filter(batch__status=B.SENDING, state__in=[I.OK, I.SENDING]).aggregate(t=Sum("amount"))["t"] or ZERO
-        if have < total + fee_on(total, settings.SERVICE_FEE_PAYOUT_PERCENT) + on_the_way + shares.owed():
+        if have < total + fee_on(total, settings.SERVICE_FEE_PAYOUT_PERCENT) + on_the_way + to_bank() + shares.owed():
             raise RoyaltyError("The payment account does not hold enough for this payment and the charges already due from it. Nothing was sent.")
         PayoutRequest.objects.filter(pk__in=ids).update(status=P.SENDING)
         b.status, b.approved_by, b.approved_at, b.fee_percent = B.SENDING, actor, timezone.now(), settings.SERVICE_FEE_PAYOUT_PERCENT

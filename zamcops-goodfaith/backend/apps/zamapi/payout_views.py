@@ -1,37 +1,67 @@
 """Staff: money out. Finance releases an amount and sees who is paid; the distributions officer pays members from it."""
 from django.conf import settings
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
 from apps.payments.providers.lenco import LencoError
+from apps.royalties import bank
 from apps.royalties import payouts as po
-from apps.royalties.models import PayoutBatch, PayoutItem, PayoutRelease, PayoutRequest
+from apps.royalties.models import BankTransfer, PayoutBatch, PayoutItem, PayoutRelease, PayoutRequest
 from apps.royalties.services import RoyaltyError
 
 from .extra_views import D, _payout_dict
-from .staff import DISTRIBUTION, FINANCE, _can, _page, staff_only
+from .staff import DISTRIBUTION, FINANCE, GM, _can, _page, staff_only
 from .views import bad
 
 
 @staff_only(FINANCE)
 def balance(request):
-    """What the ZAMCOPS payment account holds now."""
+    """What the ZAMCOPS payment account holds now, and for the general manager the bank account it can go to."""
     if not settings.LENCO_API_KEY or not settings.LENCO_MAIN_ACCOUNT:
-        return Response({"available": None})
+        return Response({"available": None, "bank": None})
     try:
-        return Response({"available": D(po.lenco_balance())})
+        have = po.lenco_balance()
     except RoyaltyError:
-        return Response({"available": None})
+        return Response({"available": None, "bank": None})
+    to = bank.account() if _can(request.user, GM) else None
+    return Response({"available": D(have), "bank": {**to, "free": D(bank.free(have))} if to else None})
+
+
+@staff_only(GM)
+def bank_transfer(request):
+    if request.method != "POST":
+        return bad("POST only.", 405)
+    d = request.data
+    try:
+        t = bank.send(request.user, d.get("amount"), str(d.get("note") or ""), str(d.get("password") or ""), str(d.get("code") or ""), request)
+    except RoyaltyError as e:
+        return bad(str(e), 409)
+    return Response(_transfer_dict(t), status=201)
+
+
+def _transfer_dict(t: BankTransfer) -> dict:
+    return {"kind": "bank", "id": t.pk, "to": t.bank_name, "detail": f"{t.account_hint}{f' · {t.note}' if t.note else ''}", "amount": D(t.amount), "status": t.state, "status_label": t.get_state_display(),
+            "reference": t.reference, "at": t.finished_at or t.created_at, "note": t.note_failed, "by": _who(t.created_by)}
+
+
+def _paid_out_dict(r: PayoutRequest) -> dict:
+    return {"kind": "member", "id": r.pk, "to": r.member.display_name, "detail": " ".join(x for x in [r.get_method_display(), r.bank_name, r.account_hint] if x), "amount": D(r.amount), "status": r.status,
+            "status_label": r.get_status_display(), "reference": r.reference, "at": r.processed_at or r.requested_at, "note": "", "by": _who(r.processed_by)}
 
 
 @staff_only(FINANCE)
 def money_out(request):
-    """Paid to members, or on its way. The service fee is on its own statement, for super administrators."""
-    qs = PayoutRequest.objects.filter(status__in=["PAID", "SENDING"]).select_related("member")
+    """Paid to members and to the ZAMCOPS bank, newest first. The service fee is on its own statement, for super administrators."""
+    a = PayoutRequest.objects.filter(status__in=["PAID", "SENDING"])
+    b = BankTransfer.objects.all()
     if q := request.query_params.get("q", "").strip():
-        qs = qs.filter(Q(reference__icontains=q) | Q(member__legal_name__icontains=q) | Q(member__member_number__icontains=q))
-    return _page(request, qs.order_by(F("processed_at").desc(nulls_first=True), "-id"), lambda r: _payout_dict(r, True))
+        a = a.filter(Q(reference__icontains=q) | Q(member__legal_name__icontains=q) | Q(member__member_number__icontains=q))
+        b = b.filter(Q(reference__icontains=q) | Q(note__icontains=q) | Q(bank_name__icontains=q))
+    rows = a.order_by().annotate(kind=Value("member"), at=Coalesce("processed_at", "requested_at")).values_list("kind", "pk", "at").union(
+        b.order_by().annotate(kind=Value("bank"), at=Coalesce("finished_at", "created_at")).values_list("kind", "pk", "at"), all=True).order_by("-at")
+    return _page(request, rows, lambda x: _transfer_dict(b.get(pk=x[1])) if x[0] == "bank" else _paid_out_dict(a.select_related("member", "processed_by").get(pk=x[1])))
 
 
 def _who(u):
