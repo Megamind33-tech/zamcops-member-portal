@@ -1,6 +1,8 @@
 """Recordings (ISRC), dispute cases and moving songs between publishers."""
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
 from django.utils import timezone
 
@@ -8,6 +10,7 @@ from apps.memberships.models import Member
 from apps.zcore import audit
 from apps.zcore.identifiers import clean_isrc
 from apps.zcore.models import Notification, Sequence
+from apps.zcore.uploads import KINDS, validate_upload
 
 from .models import Contribution, Dispute, DisputeEntry, PublisherTransfer, Recording, RightsClaim, Work
 from .services import RepertoireError, assign_claim, party_for_member, reconcile
@@ -78,8 +81,11 @@ def member_disputes(member: Member):
 
 
 def _people(d: Dispute):
-    """Members to tell about a case (never the actor)."""
+    """Every member in a case, the one who raised it included."""
     out = {d.work.submitted_by}
+    raiser = getattr(d.raised_by, "member", None) if d.raised_by_id else None
+    if raiser:
+        out.add(raiser)
     for c in d.claims.select_related("holder__member"):
         if c.holder.member:
             out.add(c.holder.member)
@@ -88,8 +94,34 @@ def _people(d: Dispute):
     return out
 
 
+MAX_PROOFS = 10
+
+
+def proof(kind="", file=None, link="") -> dict:
+    """One piece of evidence, checked before anything is saved: a document, photo or recording, or a web link."""
+    kind = kind if kind in DisputeEntry.Proof.values else DisputeEntry.Proof.OTHER
+    link = (link or "").strip()
+    if file:
+        ext = file.name.rsplit(".", 1)[-1].lower()
+        validate_upload(file, "audio" if ext in KINDS["audio"]["ext"] else "document")
+    else:
+        try:
+            URLValidator(schemes=["http", "https"])(link)
+        except ValidationError:
+            raise RepertoireError("That link does not look right. It should start with https://")
+        if len(link) > 500:
+            raise RepertoireError("That link is too long.")
+    return {"proof": kind, "file": file or "", "link": "" if file else link}
+
+
+def _add_proofs(d, actor, proofs, kind=DisputeEntry.Kind.EVIDENCE):
+    if len(proofs) > MAX_PROOFS:
+        raise RepertoireError(f"Send at most {MAX_PROOFS} pieces of evidence at a time.")
+    return [DisputeEntry.objects.create(dispute=d, kind=kind, author=actor, author_label=_label(actor), **p) for p in proofs]
+
+
 @transaction.atomic
-def open_dispute(work: Work, actor, reason: str, *, claims=(), contribution: Contribution | None = None, staff: bool = False, file=None) -> Dispute:
+def open_dispute(work: Work, actor, reason: str, *, claims=(), contribution: Contribution | None = None, staff: bool = False, proofs=(), ground: str = "") -> Dispute:
     reason = (reason or "").strip()
     if not reason:
         raise RepertoireError("Say what is wrong, so ZAMCOPS can look into it.")
@@ -97,21 +129,20 @@ def open_dispute(work: Work, actor, reason: str, *, claims=(), contribution: Con
     if contribution:
         existing = Dispute.objects.filter(contribution=contribution, status__in=[Dispute.Status.OPEN, Dispute.Status.UNDER_REVIEW]).first()
         if existing:
-            add_entry(existing, actor, DisputeEntry.Kind.STATEMENT, reason, file)
+            add_entry(existing, actor, DisputeEntry.Kind.STATEMENT, reason, proofs)
             existing.claims.add(*claims)
             _mark_disputed(claims, reason)
             return existing
     d = Dispute.objects.create(reference=f"DSP-{timezone.localdate().year}-{Sequence.next('dispute'):05d}", work=work, contribution=contribution,
-                               raised_by=actor, raised_by_staff=staff, reason=reason, deadline=timezone.localdate() + timedelta(days=DISPUTE_DAYS))
+                               raised_by=actor, raised_by_staff=staff, reason=reason, ground=ground if ground in Dispute.Ground.values else "", deadline=timezone.localdate() + timedelta(days=DISPUTE_DAYS))
     d.claims.add(*claims)
     _mark_disputed(claims, reason)
     DisputeEntry.objects.create(dispute=d, kind=DisputeEntry.Kind.STATEMENT, text=reason, author=actor, author_label=_label(actor))
-    if file:
-        DisputeEntry.objects.create(dispute=d, kind=DisputeEntry.Kind.EVIDENCE, text="Evidence sent with the complaint", file=file, author=actor, author_label=_label(actor))
+    _add_proofs(d, actor, proofs)
     audit.log(actor, "dispute.open", d, f"{d.reference} on {work.reference}: {reason[:120]}")
     for m in _people(d):
         if m.user_id != getattr(actor, "id", None):
-            _notify(m, f"Dispute opened on “{work.title}”", f"Case {d.reference}. ZAMCOPS will decide by {d.deadline:%d %b %Y}. Add your side and any evidence in Disputes.", "/disputes")
+            _notify(m, f"Dispute opened on “{work.title}”", f"Case {d.reference}. ZAMCOPS will decide by {d.deadline:%d %b %Y}. Add your side and any evidence in Disputes.", f"/disputes?case={d.pk}")
     reconcile(work)
     return d
 
@@ -127,16 +158,20 @@ def _check_open(d: Dispute):
         raise RepertoireError("This case is closed.")
 
 
-def add_entry(d: Dispute, actor, kind: str, text: str = "", file=None) -> DisputeEntry:
+@transaction.atomic
+def add_entry(d: Dispute, actor, kind: str, text: str = "", proofs=()):
+    """Words and evidence added to an open case. Everyone else in the case is told."""
     _check_open(d)
     text = (text or "").strip()
-    if not text and not file:
-        raise RepertoireError("Write something or attach a file.")
-    if file and kind != DisputeEntry.Kind.NOTE:
-        kind = DisputeEntry.Kind.EVIDENCE
-    e = DisputeEntry.objects.create(dispute=d, kind=kind, text=text[:4000], file=file or "", author=actor, author_label=_label(actor))
-    audit.log(actor, f"dispute.{kind.lower()}", d, d.reference)
-    return e
+    if not text and not proofs:
+        raise RepertoireError("Write something or add a file or link.")
+    if text:
+        DisputeEntry.objects.create(dispute=d, kind=kind, text=text[:4000], author=actor, author_label=_label(actor))
+    _add_proofs(d, actor, proofs, kind if kind == DisputeEntry.Kind.NOTE else DisputeEntry.Kind.EVIDENCE)
+    audit.log(actor, f"dispute.{'evidence' if proofs else kind.lower()}", d, d.reference)
+    for m in _people(d):
+        if m.user_id != getattr(actor, "id", None):
+            _notify(m, f"New in case {d.reference}", f"{_label(actor)} added to the case about “{d.work.title}”. Read it and reply in Disputes.", f"/disputes?case={d.pk}")
 
 
 def start_review(d: Dispute, officer):
@@ -196,7 +231,7 @@ def decide(d: Dispute, officer, outcome: str, decision: str, reject_claim_ids=()
     d.save()
     audit.log(officer, "dispute.decide", d, f"{d.reference}: {outcome}", removed=sorted(ids))
     for m in _people(d):
-        _notify(m, f"Decision on case {d.reference}", f"{d.get_outcome_display()}: {decision[:300]}", "/disputes")
+        _notify(m, f"Decision on case {d.reference}", f"{d.get_outcome_display()}: {decision[:300]}", f"/disputes?case={d.pk}")
     reconcile(d.work)
     return d
 
@@ -243,6 +278,7 @@ def request_transfer(sender: Member, receiver: Member, work_ids, effective_date,
         raise RepertoireError("Choose a different publisher.")
     if not agreement:
         raise RepertoireError("Attach the signed assignment agreement between the two publishers.")
+    validate_upload(agreement, "document")
     ids = {int(i) for i in work_ids or ()}
     if not ids:
         raise RepertoireError("Pick at least one song.")

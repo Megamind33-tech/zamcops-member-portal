@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.zcore import audit
+from apps.zcore.uploads import validate_upload
 
 from .models import Estate, Heir, Member
 
@@ -39,6 +40,8 @@ def record_death(member: Member, officer, *, date_of_death, certificate, executo
         raise EstateError("Attach the death certificate.")
     if date_of_death > timezone.localdate():
         raise EstateError("The date of death cannot be in the future.")
+    for paper in filter(None, (certificate, letters)):
+        validate_upload(paper, "document")
     e = Estate.objects.create(member=member, date_of_death=date_of_death, death_certificate=certificate, letters_of_administration=letters or "",
                               executor_name=(executor_name or "").strip()[:200], executor_phone=(executor_phone or "").strip()[:20], notes=(notes or "").strip(), recorded_by=officer)
     member.status = Member.Status.DECEASED
@@ -69,6 +72,8 @@ def add_heir(e: Estate, officer, *, name, relationship, share, phone="", email="
         raise EstateError("A share is more than 0 and at most 100%.")
     if heirs_total(e) + share > HUNDRED:
         raise EstateError(f"Shares would add up to more than 100%. {HUNDRED - heirs_total(e)}% is left.")
+    if proof:
+        validate_upload(proof, "document")
     h = Heir.objects.create(estate=e, name=name[:200], relationship=relationship[:60], share=share, phone=(phone or "").strip()[:20], email=(email or "").strip(),
                             national_id_number=(national_id_number or "").strip()[:60], proof=proof or "")
     audit.log(officer, "estate.heir_add", e.member, f"{name} {share}%")

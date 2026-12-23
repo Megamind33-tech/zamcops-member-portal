@@ -1023,7 +1023,8 @@ def collaborations(request):
 def collaboration_respond(request, contribution_id):
     c = get_object_or_404(Contribution, pk=contribution_id)
     svc.respond_to_credit(_member(request), c, request.data.get("action", ""), request.data.get("note", ""))
-    return Response({"ok": True, "confirmation": Contribution.objects.get(pk=c.pk).confirmation})
+    case = c.disputes.filter(status__in=["OPEN", "UNDER_REVIEW"]).values_list("pk", flat=True).first()
+    return Response({"ok": True, "confirmation": Contribution.objects.get(pk=c.pk).confirmation, "case": case})
 
 
 @api_view(["GET", "POST", "DELETE"])

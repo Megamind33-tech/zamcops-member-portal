@@ -120,6 +120,7 @@ def overview(request):
         sc = _work_scope(u)
         out["works_waiting"] = Work.objects.filter(sc, status="SUBMITTED").count()
         out["works_disputed"] = Work.objects.filter(sc, status="SUBMITTED", claims__verification="DISPUTED", claims__superseded_at__isnull=True).distinct().count()
+    if _can(u, REPERTOIRE, PUBLISHER, GM):
         from django.utils import timezone
 
         from apps.repertoire.models import Dispute
@@ -148,7 +149,7 @@ def overview_pulse(request):
     from django.db.models import Min
 
     from apps.payments import growth
-    from apps.repertoire.models import PublisherTransfer
+    from apps.repertoire.models import Dispute, PublisherTransfer
     from apps.royalties.models import PayoutRequest
 
     u = request.user
@@ -170,6 +171,8 @@ def overview_pulse(request):
         works = Work.objects.filter(_work_scope(u))
         out["works"] = growth.counted(works, "submitted_at", 6)
         first("works_waiting", works.filter(status="SUBMITTED"), "submitted_at")
+    if can_open(u, "disputes"):
+        first("disputes_open", Dispute.objects.filter(status__in=["OPEN", "UNDER_REVIEW"]), "created_at")
     if can_open(u, "iswc"):
         first("iswc_requests", ISWCRecord.objects.filter(_work_scope(u, "work__"), state="PENDING"), "requested_at")
     if can_open(u, "transfers"):

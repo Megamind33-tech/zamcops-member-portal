@@ -97,6 +97,7 @@ urlpatterns = [
     path("me/transfers/publishers/", cs.publisher_search),
     path("me/transfers/<int:pk>/<str:action>/", cs.my_transfer_action),
     path("staff/disputes/", cs.staff_disputes),
+    path("staff/disputes/summary/", cs.staff_disputes_summary),
     path("staff/disputes/files/<int:entry_id>/", cs.staff_dispute_file),
     path("staff/disputes/<int:pk>/", cs.staff_dispute),
     path("staff/disputes/<int:pk>/<str:action>/", cs.staff_dispute_action),

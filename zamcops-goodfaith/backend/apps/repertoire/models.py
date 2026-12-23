@@ -418,12 +418,20 @@ class Dispute(models.Model):
         DISMISSED = "DISMISSED", "Complaint dismissed"
         SETTLED = "SETTLED", "Settled between the parties"
 
+    class Ground(models.TextChoices):
+        TAKEN = "TAKEN", "Someone registered my song as theirs"
+        LEFT_OUT = "LEFT_OUT", "I helped make this song but I am not listed"
+        WRONG_SHARE = "WRONG_SHARE", "The shares are wrong"
+        NOT_MINE = "NOT_MINE", "I am listed but I had no part in it"
+        OTHER = "OTHER", "Something else"
+
     reference = models.CharField(max_length=20, unique=True)
     work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="disputes")
     claims = models.ManyToManyField(RightsClaim, blank=True, related_name="disputes")
     contribution = models.ForeignKey(Contribution, null=True, blank=True, on_delete=models.SET_NULL, related_name="disputes")
     raised_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     raised_by_staff = models.BooleanField(default=False)
+    ground = models.CharField(max_length=12, choices=Ground.choices, blank=True)
     reason = models.TextField()
     status = models.CharField(max_length=14, choices=Status.choices, default=Status.OPEN, db_index=True)
     deadline = models.DateField()
@@ -452,16 +460,29 @@ class DisputeEntry(models.Model):
         EVIDENCE = "EVIDENCE", "Evidence"
         NOTE = "NOTE", "Officer note"
 
+    class Proof(models.TextChoices):
+        AGREEMENT = "AGREEMENT", "Signed split sheet or agreement"
+        CONTRACT = "CONTRACT", "Contract with a producer, label or publisher"
+        RECORDING = "RECORDING", "First recording or demo"
+        LYRICS = "LYRICS", "Handwritten lyrics or music notes"
+        STUDIO = "STUDIO", "Studio receipt or session record"
+        RELEASE = "RELEASE", "Proof of release"
+        MESSAGES = "MESSAGES", "Messages between the people involved"
+        WITNESS = "WITNESS", "Signed letter from a witness"
+        OTHER = "OTHER", "Other proof"
+
     dispute = models.ForeignKey(Dispute, on_delete=models.CASCADE, related_name="entries")
     kind = models.CharField(max_length=10, choices=Kind.choices)
     text = models.TextField(blank=True)
-    file = models.FileField(storage=private_storage, upload_to="dispute_evidence/", blank=True, validators=[validator_for("document")])
+    file = models.FileField(storage=private_storage, upload_to="dispute_evidence/", blank=True)  # a document or a recording: checked in cases.proof
     author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    proof = models.CharField(max_length=12, choices=Proof.choices, blank=True)
+    link = models.URLField(max_length=500, blank=True)
     author_label = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created_at"]
+        ordering = ["created_at", "id"]
 
 
 class PublisherTransfer(models.Model):

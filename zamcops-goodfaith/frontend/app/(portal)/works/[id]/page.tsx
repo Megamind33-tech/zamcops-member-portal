@@ -266,7 +266,7 @@ function Recordings({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => 
 }
 
 function Cases({ w }: { w: WorkDetail }) {
-  if (!w.disputes.length) return null;
+  if (!w.disputes.length) return w.status === "DRAFT" ? null : <p className="small muted">Is a share wrong? <Link className="text-link" href={`/disputes?song=${w.id}`}>Open a dispute</Link></p>;
   return (
     <section className="card gap">
       <h2>Disputes</h2>

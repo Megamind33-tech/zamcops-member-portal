@@ -75,11 +75,12 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
         <div className="stack">
           {err && <Alert kind="red">{err}</Alert>}
           <div className="row">
-            <Link className="btn small ghost" href={`/staff/works/${d.work.id}`}>Open song</Link>
-            {d.status === "OPEN" && <button className="btn small" onClick={() => post<DisputeDetail>(`/staff/disputes/${id}/review/`).then(set).catch((x) => setErr(x.message))}>Start review</button>}
+            {d.can_open_work && <Link className="btn small ghost" href={`/staff/works/${d.work.id}`}>Open song</Link>}
+            {d.can_decide && d.status === "OPEN" && <button className="btn small" onClick={() => post<DisputeDetail>(`/staff/disputes/${id}/review/`).then(set).catch((x) => setErr(x.message))}>Start review</button>}
           </div>
-          <CaseFile d={d} postTo={`/staff/disputes/${id}/`} onChange={set} addLabel="Officer note (both sides see it)" />
-          {open && <><Extend d={d} onDone={set} /><Decide d={d} onDone={set} /></>}
+          <CaseFile d={d} postTo={`/staff/disputes/${id}/`} onChange={set} addLabel="Officer note (both sides see it)" readOnly={!d.can_decide} />
+          {open && !d.can_decide && <p className="small muted">A repertoire or publisher officer decides this case.</p>}
+          {open && d.can_decide && <><Extend d={d} onDone={set} /><Decide d={d} onDone={set} /></>}
         </div>
       )}
     </SlideOver>
@@ -94,16 +95,25 @@ function Body() {
   const params = useSearchParams();
   const [status, setStatus] = useState("OPEN"); const [q, setQ] = useState(""); const [page, setPage] = useState(1); const [open, setOpen] = useState<number | null>(Number(params.get("case")) || null);
   const { data, error, loading, reload } = useApi<Page<Dispute>>(`/staff/disputes/?status=${status}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
-  const late = useApi<Page<Dispute>>("/staff/disputes/?status=OVERDUE");
+  const sum = useApi<{ open: number; late: number; no_evidence: number; decided: number }>("/staff/disputes/summary/");
+  const s = sum.data;
+  const pick = (v: string) => { setStatus(v); setPage(1); };
   return (
     <div className="page">
       <section className="panel">
         <div className="top">
           <div className="row"><h1>Disputes</h1></div>
-          <div className="fig num">{status === "OPEN" && data ? data.total : "—"}</div>
-          <div className="s">open cases{late.data?.total ? ` · ${late.data.total} past deadline` : ""}</div>
+          <div className="fig num">{s?.open ?? "—"}</div>
+          <div className="s">open cases</div>
         </div>
-        <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["OPEN", "Open"], ["OVERDUE", "Late"], ["RESOLVED", "Decided"], ["WITHDRAWN", "Withdrawn"], ["ALL", "All"]]} />
+        {s && (
+          <div className="stats three">
+            <div><span>Late</span><b className={`num ${s.late ? "bad" : ""}`}>{s.late}</b></div>
+            <div><span>No proof yet</span><b className="num">{s.no_evidence}</b></div>
+            <div><span>Decided this year</span><b className="num">{s.decided}</b></div>
+          </div>
+        )}
+        <Tabs value={status} onChange={pick} items={[["OPEN", "Open"], ["OVERDUE", "Late"], ["NO_EVIDENCE", "No proof yet"], ["RESOLVED", "Decided"], ["WITHDRAWN", "Withdrawn"], ["ALL", "All"]]} />
         <div className="search"><input className="input" type="search" placeholder="Case, song title or reference" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
       <section className="panel">
@@ -114,7 +124,7 @@ function Body() {
             {data.results.map((d) => (
               <button key={d.id} className="entry" onClick={() => setOpen(d.id)}>
                 <span className="thumb coin" aria-hidden><IconScale /></span>
-                <span><b>{d.work.title}</b><small>{d.reference} · {d.work.reference}</small><small className="role-line"><Due d={d} />{d.outcome_label}</small></span>
+                <span><b>{d.work.title}</b><small>{d.reference} · {d.work.reference}</small><small>{[d.ground_label, d.evidence ? `${d.evidence} ${d.evidence === 1 ? "piece" : "pieces"} of proof` : "No proof yet"].filter(Boolean).join(" · ")}</small><small className="role-line"><Due d={d} />{d.outcome_label}</small></span>
                 <Badge status={d.overdue ? "REJECTED" : caseBadge(d.status)} label={d.overdue ? "Late" : d.status_label} />
               </button>
             ))}
@@ -122,7 +132,7 @@ function Body() {
           </>
         )}
       </section>
-      {open !== null && <Panel id={open} onClose={() => setOpen(null)} onChanged={() => { reload(); late.reload(); }} />}
+      {open !== null && <Panel id={open} onClose={() => setOpen(null)} onChanged={() => { reload(); sum.reload(); }} />}
     </div>
   );
 }

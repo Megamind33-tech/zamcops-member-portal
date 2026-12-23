@@ -158,6 +158,65 @@ class DisputeTests(Base):
         self.assertEqual(cl(officer("FINANCE_OFFICER")).get(f"{S}/disputes/").status_code, 403)
 
 
+    def test_evidence_of_many_kinds(self):
+        w = self.song()
+        c = cl(self.other.user)
+        mp3 = SimpleUploadedFile("demo.mp3", b"ID3" + b"0" * 40, content_type="audio/mpeg")
+        r = c.post(f"{API}/me/disputes/", {"work_reference": w.reference.lower(), "ground": "TAKEN", "reason": "I recorded this in 2019.", "evidence": [pdf("split.pdf"), mp3],
+                                           "evidence_kind": ["AGREEMENT", "RECORDING"], "link": ["https://example.com/watch"], "link_kind": ["RELEASE"]}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual([(e["kind"], e["proof"]) for e in r.data["entries"]], [("STATEMENT", ""), ("EVIDENCE", "AGREEMENT"), ("EVIDENCE", "RECORDING"), ("EVIDENCE", "RELEASE")])
+        self.assertEqual((r.data["evidence"], r.data["mine"], r.data["ground_label"]), (3, True, "Someone registered my song as theirs"))
+        self.assertEqual(cl(self.composer.user).get(API + r.data["entries"][2]["file"]).status_code, 200)  # the other side can listen
+        self.assertEqual(c.post(f"{API}/me/disputes/", {"work_reference": w.reference, "reason": "again"}, format="multipart").status_code, 409)  # one open case each
+
+    def test_bad_evidence_is_refused_and_nothing_is_opened(self):
+        w = self.song()
+        c = cl(self.other.user)
+        for extra in ({"evidence": [SimpleUploadedFile("x.exe", b"MZ")]}, {"evidence": [SimpleUploadedFile("x.pdf", b"MZ not a pdf")]}, {"link": ["javascript:alert(1)"]}, {"link": ["https://example.com/a"] * 11}):
+            r = c.post(f"{API}/me/disputes/", {"work_reference": w.reference, "reason": "Mine", **extra}, format="multipart")
+            self.assertIn(r.status_code, (400, 409), extra)
+        self.assertFalse(Dispute.objects.exists())
+
+    def test_the_submitter_can_dispute_a_share_on_their_own_song(self):
+        w = self.credited_song()
+        c = cl(self.composer.user)
+        self.assertEqual(c.post(f"{API}/me/disputes/", {"work_id": w.id, "reason": "x"}, format="multipart").status_code, 400)  # must say which share
+        claim = w.claims.get(holder=self.op)
+        r = c.post(f"{API}/me/disputes/", {"work_id": w.id, "ground": "WRONG_SHARE", "reason": "We agreed 20%", "claim_ids": [claim.id]}, format="multipart")
+        self.assertEqual((r.status_code, [x["id"] for x in r.data["claims"]]), (201, [claim.id]), r.data)
+        draft = self.song(title="Draft", submit=False)
+        self.assertEqual(c.post(f"{API}/me/disputes/", {"work_id": draft.id, "reason": "x"}, format="multipart").status_code, 409)
+
+    def test_everyone_in_the_case_is_told(self):
+        w = self.song()
+        d = cases.open_dispute(w, self.other.user, "Mine", claims=list(w.claims.all()))
+        told = lambda m: m.user.zam_notifications.filter(url=f"/disputes?case={d.pk}").count()
+        self.assertEqual((told(self.composer), told(self.other)), (1, 0))
+        cl(self.composer.user).post(f"{API}/me/disputes/{d.pk}/", {"text": "I wrote it"}, format="multipart")
+        self.assertEqual((told(self.composer), told(self.other)), (1, 1))
+        cl(self.ro).post(f"{S}/disputes/{d.pk}/", {"text": "Please send the split sheet"}, format="multipart")
+        self.assertEqual((told(self.composer), told(self.other)), (2, 2))
+        cases.decide(d, self.ro, "DISMISSED", "The registration stands.")
+        self.assertEqual((told(self.composer), told(self.other)), (3, 3))  # the one who complained hears the decision too
+
+    def test_the_general_manager_reads_every_case_but_does_not_decide(self):
+        w = self.song()
+        d = cases.open_dispute(w, self.other.user, "Mine", claims=list(w.claims.all()), proofs=[cases.proof("AGREEMENT", pdf())])
+        gm = cl(officer("GENERAL_MANAGER", email="gm@example.zm"))
+        self.assertEqual(gm.get(f"{S}/disputes/").data["results"][0]["evidence"], 1)
+        self.assertEqual(gm.get(f"{S}/disputes/?status=NO_EVIDENCE").data["total"], 0)
+        self.assertEqual(gm.get(f"{S}/disputes/summary/").data, {"open": 1, "late": 0, "no_evidence": 0, "decided": 0})
+        r = gm.get(f"{S}/disputes/{d.pk}/")
+        self.assertEqual((r.status_code, r.data["can_decide"], r.data["can_open_work"]), (200, False, False))
+        self.assertEqual(gm.get(API + r.data["entries"][1]["file"]).status_code, 200)
+        self.assertEqual(gm.get(f"{S}/overview/").data["disputes_open"], 1)
+        self.assertIn("disputes_open", gm.get(f"{S}/overview/pulse/").data["oldest"])
+        self.assertEqual(gm.post(f"{S}/disputes/{d.pk}/", {"text": "x"}, format="json").status_code, 403)
+        self.assertEqual(gm.post(f"{S}/disputes/{d.pk}/decide/", {"outcome": "UPHELD", "decision": "x"}, format="json").status_code, 403)
+        self.assertTrue(cl(self.ro).get(f"{S}/disputes/{d.pk}/").data["can_decide"])
+
+
 class TransferTests(Base):
     def setUp(self):
         super().setUp()

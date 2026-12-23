@@ -27,7 +27,7 @@ PAGES = {
     "imports": ("Imports", "Music", (MEMBERSHIP, PUBLISHER)),
     "iswc": ("ISWC", "Music", (REPERTOIRE, PUBLISHER)),
     "transfers": ("Transfers", "Music", (PUBLISHER,)),
-    "disputes": ("Disputes", "Music", (REPERTOIRE, PUBLISHER)),
+    "disputes": ("Disputes", "Music", (REPERTOIRE, PUBLISHER, GENERAL_MANAGER)),
     "payments": ("Payments", "Money", (FINANCE,)),
     "royalties": ("Royalties", "Money", (FINANCE,)),
     "pay_members": ("Pay members", "Money", (FINANCE, DISTRIBUTION)),
