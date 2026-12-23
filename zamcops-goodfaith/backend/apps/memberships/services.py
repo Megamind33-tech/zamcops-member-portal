@@ -59,6 +59,8 @@ def missing_fields(member: Member) -> list[str]:
             out.append("business_registration_document")
     elif not member.documents.filter(doc_type="ID").exists():
         out.append("id_document")
+    if member.needs_id_back:
+        out.append("id_back_document")
     return out
 
 
@@ -74,7 +76,7 @@ def submit_application(member: Member, years: int = 1):
     from apps.payments.models import Payment
     from apps.payments.services import start_payment
 
-    if member.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}:
+    if member.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT, Member.Status.REJECTED}:
         raise MembershipError("This application has already been submitted.")
     gaps = missing_fields(member)
     if gaps:
@@ -83,9 +85,7 @@ def submit_application(member: Member, years: int = 1):
     if dups.exists():
         member.duplicate_flag = "Possible duplicate of: " + ", ".join(d.member_number or f"#{d.pk}" for d in dups[:5])
     if member.fee_paid_at:  # the fee for this window is already in; it is never charged twice
-        member.status = Member.Status.SUBMITTED
-        member.submitted_at = timezone.now()
-        member.save()
+        _back_to_review(member)
         return None
     from django.db import transaction
     from apps.payments.services import PaymentError
@@ -206,7 +206,44 @@ def reject(member: Member, officer, reason: str, request=None):
     member.rejection_reason, member.reviewed_by, member.reviewed_at = reason, officer, timezone.now()
     member.save()
     audit.log(officer, "member.reject", member, reason, request)
-    Notification.objects.create(user=member.user, title="Application not approved", body=reason)
+    Notification.objects.create(user=member.user, title="Your application needs changes", body=f"{reason} Correct it under My Membership and send it again. You do not pay again.", url="/membership")
+
+
+def _back_to_review(member: Member):
+    member.status, member.submitted_at, member.rejection_reason = Member.Status.SUBMITTED, timezone.now(), ""
+    today = timezone.localdate()
+    if member.registration_deadline and member.registration_deadline < today:  # the time ran out while it was with the other side
+        member.registration_deadline = add_months(today, settings.REGISTRATION_WINDOW_MONTHS)
+    member.save()
+
+
+@transaction.atomic
+def reopen(member: Member, officer, request=None):
+    """An officer takes back a "Send back". The fee stays paid, so nobody pays twice."""
+    member = Member.objects.select_for_update().get(pk=member.pk)
+    if member.status != Member.Status.REJECTED or not member.fee_paid_at:
+        raise MembershipError("Only a paid application that was sent back can be opened again.")
+    _back_to_review(member)
+    audit.log(officer, "member.reopen", member, member.legal_name, request)
+    Notification.objects.create(user=member.user, title="Your application is open again", body="ZAMCOPS is looking at your application again. You can send in your works.")
+
+
+def ask_for_id_back(member: Member, officer, request=None):
+    """Ask, in the portal and by email, for the side of the NRC we do not have."""
+    from apps.zcore.mail_design import send_notice
+
+    if not member.needs_id_back:
+        raise MembershipError("We already have everything we need for this person's ID.")
+    title = "Add the back of your NRC"
+    if Notification.objects.filter(user=member.user, title=title, created_at__gte=timezone.now() - timedelta(days=1)).exists():
+        raise MembershipError("They were already asked in the last 24 hours.")
+    body = "ZAMCOPS has the front of your NRC but not the back. Take a clear photo of the back and add it under My Membership, Supporting documents."
+    Notification.objects.create(user=member.user, title=title, body=body, url="/membership")
+    audit.log(officer, "member.ask_id_back", member, member.legal_name, request)
+    try:
+        send_notice(member.email, title, title, body)
+    except Exception:  # the notice in the portal stays
+        log.warning("NRC email could not be sent to member %s", member.pk)
 
 
 def _years(member: Member, years) -> int:
@@ -250,7 +287,7 @@ def confirm_membership(member: Member, officer=None, request=None):
     if member.confirmed_at:
         return
     if member.status == Member.Status.REJECTED:
-        raise MembershipError("This person's application was sent back, so their work cannot be approved.")
+        raise MembershipError("This person's application was sent back, so their work cannot be approved. Open the application again first, under Applications.")
     if member.is_applicant:
         member = approve(member, officer, request)
         member.confirmed_at = timezone.now()

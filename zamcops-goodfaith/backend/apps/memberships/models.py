@@ -174,6 +174,11 @@ class Member(models.Model):
         return bool(self.fee_paid_at and self.confirmed_at and self.status == self.Status.ACTIVE)
 
     @property
+    def needs_id_back(self) -> bool:
+        """An NRC has two sides. A passport is one page."""
+        return not self.is_publisher and self.national_id_type not in {"PASSPORT", "OTHER"} and not self.documents.filter(doc_type="ID_BACK").exists()
+
+    @property
     def is_applicant(self) -> bool:
         """Has paid to join and is sending in works; the first approved one makes them a candidate."""
         return self.status == self.Status.SUBMITTED and bool(self.fee_paid_at)
@@ -224,7 +229,8 @@ class MembershipPeriod(models.Model):
 
 class MemberDocument(models.Model):
     class DocType(models.TextChoices):
-        ID = "ID", "National ID / passport"
+        ID = "ID", "NRC front, or passport"
+        ID_BACK = "ID_BACK", "NRC back"
         ADDRESS = "ADDRESS", "Proof of address"
         BUSINESS_REG = "BUSINESS_REG", "Business registration"
         PUBLISHING_AGREEMENT = "PUBLISHING_AGREEMENT", "Publishing agreement"

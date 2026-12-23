@@ -30,7 +30,7 @@ function Card({ t, reload }: { t: Transfer; reload: () => void }) {
       {!!t.open_disputes && <Alert kind="red">{t.open_disputes} song(s) have an open dispute. Decide those first.</Alert>}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       <div className="row">
-        {t.agreement && <button className="btn small ghost" onClick={() => openFile(t.agreement!).catch((x) => setMsg({ kind: "red", text: x.message }))}>📎 Agreement</button>}
+        {t.agreement && <button className="btn small ghost" onClick={() => openFile(t.agreement!, "Agreement").catch((x) => setMsg({ kind: "red", text: x.message }))}>📎 Agreement</button>}
         {t.status === "AWAITING_STAFF" && <button className="btn small" disabled={!!t.open_disputes} onClick={() => window.confirm(`Move ${t.works.length} song(s) to ${t.to.name}? The old claims are kept as history.`) && act("approve")}>Approve transfer</button>}
         {(t.status === "AWAITING_STAFF" || t.status === "AWAITING_RECEIVER") && <ReasonButton label="Reject" prompt="Reason (both publishers read it)" onSubmit={(n) => act("reject", n)} />}
       </div>

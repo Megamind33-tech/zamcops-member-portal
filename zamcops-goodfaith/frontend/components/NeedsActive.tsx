@@ -10,8 +10,8 @@ export function NeedsActive({ children }: { children: ReactNode }) {
   if (!member) return <Loading />;
   if (!canRegister(member) && lockState(member) !== "expired")
     return (
-      <Empty title="Available once your fee is paid" action={<LinkBtn href="/membership" kind="copper">Go to My Membership</LinkBtn>}>
-        {member.fee_paid_at ? "Your fee is paid. ZAMCOPS will now activate your account and your works." : "Finish your application and pay the registration fee to start registering works."}
+      <Empty title={member.status === "REJECTED" ? "Correct your application first" : "Available once your fee is paid"} action={<LinkBtn href="/membership" kind="copper">Go to My Membership</LinkBtn>}>
+        {member.status === "REJECTED" ? "ZAMCOPS asked you to correct something on your application. Send it again under My Membership and this opens." : member.fee_paid_at ? "Your fee is paid. ZAMCOPS will now activate your account and your works." : "Finish your application and pay the registration fee to start registering works."}
       </Empty>
     );
   return <>{children}</>;

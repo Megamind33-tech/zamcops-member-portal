@@ -10,6 +10,7 @@ import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
 type D = {
+  needs_id_back: boolean; fee_paid: boolean; works_to_review: { id: number; title: string; reference: string }[];
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
@@ -65,6 +66,11 @@ export default function Application() {
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "green", text: ok }); await reload(); } catch (e) { setMsg({ kind: "red", text: e instanceof Error ? e.message : "Failed" }); } };
   const person = d.category !== "PUBLISHER";
   const canDecide = d.status === "SUBMITTED" && !!me?.areas.applications;
+  const files = [
+    ...(d.has_photo ? [{ path: `/staff/files/member-photo/${id}/`, title: "Member photo" }] : []), ...(d.has_signature ? [{ path: `/staff/files/member-signature/${id}/`, title: "Signature" }] : []),
+    ...d.documents.map((x) => ({ path: `/staff/files/member-document/${x.id}/`, title: x.type_label })),
+  ];
+  const unchecked = d.documents.filter((x) => x.review === "PENDING").length;
   return (
     <div className="page">
       <section className="panel">
@@ -76,9 +82,30 @@ export default function Application() {
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         {d.possible_duplicates.length > 0 && <Alert kind="red"><b>Possible duplicate.</b> Same name and {person ? "date of birth" : "phone"} as: {d.possible_duplicates.map((x) => `${x.name}${x.member_number ? ` (${x.member_number})` : ""} — ${x.status}`).join("; ")}. Check before approving their works.</Alert>}
-        {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
+        {d.rejection_reason && <Alert><b>Sent back:</b> {d.rejection_reason}</Alert>}
         {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
       </section>
+
+      {canDecide && (
+        <section className="panel">
+          <div className="panel-head"><h2>Give membership</h2></div>
+          <p>Approve their first work and they become a member straight away, with a number. There is no separate button to press.</p>
+          <div className="row spread lined"><span><b>Registration fee</b></span><Badge status={d.fee_paid ? "VERIFIED" : "PENDING"} label={d.fee_paid ? "Paid" : "Not paid"} /></div>
+          <div className="row spread lined"><span><b>Documents</b></span><Badge status={unchecked || d.needs_id_back ? "PENDING" : "VERIFIED"} label={unchecked ? `${unchecked} to check` : d.needs_id_back ? "NRC back missing" : "Checked"} /></div>
+          {d.works_to_review.map((w) => <div key={w.id} className="row spread lined"><span><b>{w.title}</b> <span className="muted num">{w.reference}</span></span><Link className="btn small" href={`/staff/works/${w.id}`}>Review work</Link></div>)}
+          {d.works_to_review.length === 0 && <div className="row spread lined"><span><b>First work</b> <span className="muted">{d.works_waiting > 0 ? "sent in. A repertoire officer needs to review it" : "they have not sent one in yet"}</span></span><Badge status="PENDING" label="Waiting" /></div>}
+          <div className="row above">
+            <ReasonButton label="Send back" prompt="What must they correct? (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/applications/${id}/reject/`, { reason }), "Sent back. The member was told what to correct.")} />
+          </div>
+        </section>
+      )}
+      {d.status === "REJECTED" && d.fee_paid && !!me?.areas.applications && (
+        <section className="panel">
+          <div className="panel-head"><h2>Sent back to the member</h2></div>
+          <p>They can correct it and send it again without paying again. If you sent it back by mistake, open it again here.</p>
+          <div className="row"><button className="btn" onClick={() => run(() => post(`/staff/applications/${id}/reopen/`), "Open again. The member has been told.")}>Open it again</button></div>
+        </section>
+      )}
 
       <section className="panel">
         <div className="panel-head"><h2>Identity (KYC)</h2></div>
@@ -115,14 +142,15 @@ export default function Application() {
 
       <section className="panel">
         <div className="panel-head"><h2>Documents</h2></div>
-        <div className="row spread lined"><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-photo/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
-        <div className="row spread lined"><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-signature/${id}/`), "Opened in a new tab (this view is logged).")}>View</button>}</div>
+        <div className="row spread lined"><span><b>Member photo</b> <span className="muted">{d.has_photo ? "printed on the ID card" : "not added yet"}</span></span>{d.has_photo && <button className="btn small ghost" onClick={() => openFile(`/staff/files/member-photo/${id}/`, undefined, files)}>View</button>}</div>
+        <div className="row spread lined"><span><b>Signature</b> <span className="muted">{d.has_signature ? "drawn by the member for the application and deed" : "not drawn yet"}</span></span>{d.has_signature && <button className="btn small ghost" onClick={() => openFile(`/staff/files/member-signature/${id}/`, undefined, files)}>View</button>}</div>
+        {d.needs_id_back && d.documents.length > 0 && <div className="row spread lined"><span><b>NRC back</b> <span className="muted">not sent by the member</span></span>{!!me?.areas.applications && ["SUBMITTED", "ACTIVE"].includes(d.status) && <button className="btn small ghost" onClick={() => run(() => post(`/staff/applications/${id}/ask-id-back/`), "The member has been asked to add the back of their NRC.")}>Ask for it</button>}</div>}
         {d.documents.length === 0 ? <Alert kind="red">No documents uploaded.</Alert> : d.documents.map((x) => (
           <div key={x.id} className="row spread lined">
             <div><b>{x.type_label}</b><div className="small muted">Uploaded {date(x.uploaded_at)}</div></div>
             <div className="row tight">
               <Badge status={x.review} />
-              <button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/member-document/${x.id}/`), "Opened in a new tab (this view is logged).")}>View</button>
+              <button className="btn small ghost" onClick={() => openFile(`/staff/files/member-document/${x.id}/`, undefined, files)}>View</button>
               {canDecide && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
             </div>
           </div>))}
@@ -134,16 +162,6 @@ export default function Application() {
         <div className="panel-head"><h2>Payments</h2></div>
         {d.payments.length === 0 ? <p className="muted">None.</p> : d.payments.map((p) => <div key={p.reference} className="row spread lined"><span><b>{p.purpose}</b> <span className="muted num">{p.reference}</span></span><span className="row"><span className="num">{kwacha(p.amount)}</span><Badge status={p.status} label={p.status_label} /></span></div>)}
       </section>
-
-      {canDecide && (
-        <section className="panel">
-          <div className="panel-head"><h2>Membership</h2></div>
-          <p>{d.works_waiting > 0 ? `${d.works_waiting} ${d.works_waiting === 1 ? "work is" : "works are"} waiting for review. ` : "They have not sent in a work yet. "}Membership and a number are given when the first work is approved.</p>
-          <div className="row">
-            <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/applications/${id}/reject/`, { reason }), "Application rejected; the member was told why.")} />
-          </div>
-        </section>
-      )}
     </div>
   );
 }

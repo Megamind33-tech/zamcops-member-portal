@@ -1,7 +1,9 @@
 from datetime import timedelta
 from decimal import Decimal
 
+import pyotp
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
@@ -44,6 +46,17 @@ def submitted(category="COMPOSER"):
 
 
 class AccessTests(TestCase):
+    def test_two_factor_is_a_choice_for_members_and_never_for_staff(self):
+        m = activate(make_member("COMPOSER", Member.Status.DRAFT))
+        self.assertIn("two_factor", [a["code"] for a in cl(m.user).get("/api/zam/me/dashboard/").data["next_actions"]])
+        for u, status in ((m.user, 200), (officer("MEMBERSHIP_OFFICER"), 400)):
+            u.set_password("long-enough-pw-1")
+            u.is_2fa_enabled, u.totp_secret = True, "JBSWY3DPEHPK3PXP"
+            u.save()
+            r = cl(u).post("/api/auth/2fa/disable/", {"password": "long-enough-pw-1", "code": pyotp.TOTP(u.totp_secret).now()}, format="json")
+            self.assertEqual(r.status_code, status, r.data)
+        self.assertFalse(cl(m.user).get("/api/zam/me/").data["two_factor"])
+
     def test_two_factor_is_required_for_every_staff_endpoint(self):
         c = cl(officer("MEMBERSHIP_OFFICER", twofa=False))
         r = c.get(f"{S}/applications/")
@@ -152,6 +165,60 @@ class ApplicationTests(TestCase):
         m.refresh_from_db()
         self.assertEqual(m.status, "REJECTED")
         self.assertTrue(m.user.zam_notifications.filter(body__icontains="unreadable").exists())
+
+    def test_a_sent_back_person_corrects_it_and_sends_it_again_without_paying(self):
+        m = submitted()
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        paid = m.payments.count()
+        c.post(f"{S}/applications/{m.id}/reject/", {"reason": "Wrong address"}, format="json")
+        me = cl(m.user)
+        self.assertEqual(me.patch("/api/zam/me/", {"physical_address": "Ndola"}, format="json").status_code, 200)
+        self.assertEqual(me.post("/api/zam/me/documents/", {"doc_type": "ADDRESS", "file": SimpleUploadedFile("a.pdf", b"%PDF-1.4 a")}, format="multipart").status_code, 201)
+        Member.objects.filter(pk=m.pk).update(registration_deadline=timezone.localdate() - timedelta(days=1))  # the window ran out meanwhile
+        r = me.post("/api/zam/me/submit/", {}, format="json")
+        self.assertTrue(r.data.get("submitted"), r.data)
+        m.refresh_from_db()
+        self.assertEqual((m.standing, m.rejection_reason, m.payments.count()), ("Applicant", "", paid))
+        self.assertEqual(ms.sweep_registration_windows(), 0)
+
+    def test_an_officer_can_open_a_sent_back_application_again(self):
+        m = submitted()
+        w = self.work_of(m)
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/reopen/").status_code, 409)  # nothing to open
+        c.post(f"{S}/applications/{m.id}/reject/", {"reason": "By mistake"}, format="json")
+        self.assertEqual(cl(officer("FINANCE_OFFICER")).post(f"{S}/applications/{m.id}/reopen/").status_code, 403)
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/reopen/").status_code, 200)
+        self.assertEqual(c.get(f"{S}/applications/{m.id}/").data["works_to_review"], [])  # works are for repertoire officers
+        boss = make_super("root@example.zm")
+        boss.is_2fa_enabled = True
+        boss.save()
+        self.assertEqual(cl(boss).get(f"{S}/applications/{m.id}/").data["works_to_review"][0]["id"], w.id)
+        ro = cl(officer("REPERTOIRE_OFFICER"))
+        self.assertTrue(ro.get(f"{S}/works/{w.id}/").data["gives_membership"])
+        r = ro.post(f"{S}/works/{w.id}/approve/", {}, format="json")
+        m.refresh_from_db()
+        self.assertTrue(m.member_number)
+        self.assertEqual(r.data["membership_given"], m.member_number)
+
+    def test_an_nrc_needs_both_sides_and_an_officer_can_ask_for_the_back(self):
+        m = submitted()
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/ask-id-back/").status_code, 409)  # we have it
+        m.documents.filter(doc_type="ID_BACK").delete()
+        self.assertIn("id_back_document", ms.missing_fields(m))
+        self.assertTrue(c.get(f"{S}/applications/{m.id}/").data["needs_id_back"])
+        mail.outbox.clear()
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/ask-id-back/").status_code, 200)
+        self.assertEqual(c.post(f"{S}/applications/{m.id}/ask-id-back/").status_code, 409)  # once a day
+        self.assertEqual(len(mail.outbox), 1)
+        Member.objects.filter(pk=m.pk).update(status="ACTIVE", confirmed_at=timezone.now())
+        def add(kind):
+            return cl(m.user).post("/api/zam/me/documents/", {"doc_type": kind, "file": SimpleUploadedFile("b.pdf", b"%PDF-1.4 b")}, format="multipart").status_code
+        self.assertEqual((add("ID"), add("ID_BACK"), add("ID_BACK")), (409, 201, 409))  # a member may add the missing back, and nothing else
+        m.national_id_type = "PASSPORT"
+        m.documents.filter(doc_type="ID_BACK").delete()
+        self.assertFalse(m.needs_id_back)
 
     def test_rejected_document_blocks_approval_and_detail_logs_a_view(self):
         m = submitted()
@@ -315,7 +382,7 @@ class IswcAndPaymentTests(TestCase):
         self.assertEqual(fo.post(f"{S}/payments/{p.reference}/mark-paid/").status_code, 404)
 
     def test_overview_counts_are_scoped(self):
-        self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed"})
+        self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed", "payouts_waiting"})
         d = self.ro.get(f"{S}/overview/").data
         self.assertEqual(set(d), {"works_waiting", "works_disputed", "disputes_open", "disputes_overdue", "iswc_requests"})
 

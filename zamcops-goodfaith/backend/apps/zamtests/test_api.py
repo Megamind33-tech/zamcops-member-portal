@@ -43,6 +43,7 @@ class JourneyAPITests(TestCase):
         self.assertEqual(c.post(f"{API}/me/submit/").status_code, 409)
         self.assertEqual(c.patch(f"{API}/me/", PROFILE, format="json").status_code, 200)
         d = c.post(f"{API}/me/documents/", {"doc_type": "ID", "file": SimpleUploadedFile("nrc.pdf", PDF)}, format="multipart")
+        c.post(f"{API}/me/documents/", {"doc_type": "ID_BACK", "file": SimpleUploadedFile("nrc.pdf", PDF)}, format="multipart")
         self.assertEqual(d.status_code, 201, d.data)
         self.assertNotIn("file", d.data)  # a file path is never returned
         r = c.post(f"{API}/me/submit/")

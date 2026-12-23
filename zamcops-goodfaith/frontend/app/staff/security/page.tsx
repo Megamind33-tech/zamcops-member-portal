@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PublicFrame } from "@/components/PublicFrame";
+import { BackupCodes, TwoFactorSetup } from "@/components/TwoFactor";
 import { Alert, Field, Loading } from "@/components/ui";
 import { patch, post } from "@/lib/api";
 import { StaffProvider, useStaff } from "@/lib/staff";
@@ -40,19 +41,10 @@ function MyDetails() {
 function Body() {
   const { me, loading, denied, refresh } = useStaff();
   const router = useRouter();
-  const [setup, setSetup] = useState<{ secret: string; qr_code: string } | null>(null);
-  const [code, setCode] = useState("");
   const [backup, setBackup] = useState<string[] | null>(null);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
   useEffect(() => { if (!loading && !me && !denied) router.replace("/staff/login"); }, [loading, me, denied, router]);
   if (loading || !me) return <div className="public"><Loading /></div>;
 
-  async function begin() { setErr(""); try { setSetup(await post("/api/auth/2fa/setup/")); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } }
-  async function confirm(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
-    try { const r = await post<{ backup_codes: string[] }>("/api/auth/2fa/confirm/", { code }); setBackup(r.backup_codes); await refresh(); } catch (x) { setErr(x instanceof Error ? x.message : "Failed"); } finally { setBusy(false); }
-  }
   return (
     <PublicFrame home="/staff" nav={false}>
       <div className="page">
@@ -67,8 +59,7 @@ function Body() {
           {backup ? (
             <>
               <div className="panel-head"><h2>Backup codes</h2></div>
-              <Alert kind="green">Save these somewhere safe. Each works once if you lose your phone. They will not be shown again.</Alert>
-              <pre className="num codes">{backup.join("\n")}</pre>
+              <BackupCodes codes={backup} />
               <button className="btn" onClick={() => router.replace("/staff")}>Continue to the console</button>
             </>
           ) : me.two_factor ? (
@@ -79,17 +70,7 @@ function Body() {
           ) : (
             <>
               <div className="panel-head"><h2>Set up</h2></div>
-              {err && <Alert kind="red">{err}</Alert>}
-              {!setup ? <button className="btn" onClick={begin}>Set up two-factor</button> : (
-                <form onSubmit={confirm}>
-                  <p>Scan this with Google Authenticator, Microsoft Authenticator or similar.</p>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className="qr" src={setup.qr_code} alt="Authenticator QR code" width={200} height={200} />
-                  <p className="small muted">Can&apos;t scan? Enter this key: <b className="num">{setup.secret}</b></p>
-                  <Field label="6-digit code" htmlFor="c"><input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-                  <button className="btn" disabled={busy || code.length < 6}>{busy ? "Turning on…" : "Turn on"}</button>
-                </form>
-              )}
+              <TwoFactorSetup onDone={(codes) => { setBackup(codes); void refresh(); }} />
             </>
           )}
         </section>

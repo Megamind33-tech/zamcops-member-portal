@@ -184,6 +184,7 @@ h2 .badge { font-stretch: 100%; letter-spacing: 0; vertical-align: 2px; margin-l
 .stats > * { background: var(--surface); padding: 16px 20px; min-width: 0; }
 .stats span { display: block; } .stats span.badge { display: inline-flex; font-size: var(--t-1); color: var(--ink); } .stats span.badge.green { color: var(--green); } .stats span.badge.gold { color: var(--gold); } .stats span.badge.red { color: var(--red); }
 .stats b { display: block; margin-top: 4px; font-size: var(--t-5); font-weight: 700; font-stretch: 105%; letter-spacing: -.015em; line-height: 1.25; overflow-wrap: anywhere; }
+.stats small { display: block; margin-top: 2px; font-size: var(--t-2); color: var(--ink-2); }
 .stats a:hover { background: var(--hover); }
 @media (max-width: 480px) { .stats { grid-template-columns: 1fr 1fr; } .stats.three { grid-template-columns: repeat(3, 1fr); } .stats > * { padding: 12px 14px; } .stats:not(.three) > :last-child:nth-child(odd) { grid-column: 1 / -1; } .stats b { font-size: 18px; } }
 
@@ -194,6 +195,17 @@ h2 .badge { font-stretch: 100%; letter-spacing: 0; vertical-align: 2px; margin-l
 .balance .s { max-width: 44ch; color: var(--on-field-2); } .balance .btn { margin-top: 16px; background: #fff; color: #084a31; border-color: #fff; } .balance .btn:hover { background: #e1f2e9; }
 .balance .btn:focus-visible { outline-color: #fff; }
 @media (max-width: 480px) { .balance { padding: 24px 20px 28px; } .balance .s { max-width: 26ch; } }
+
+/* the staff overview: what needs doing first, then how things are growing */
+.command { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; } .command .balance { min-height: 220px; align-content: center; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 4px 12px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); } a.tile:hover { border-color: var(--green); } a.tile:hover .k { text-decoration: underline; text-underline-offset: 3px; }
+.tile .k { align-self: center; font-weight: 600; } .tile .thumb { width: 40px; height: 40px; } .tile .thumb.late { background: var(--red-bg); color: var(--red); }
+.tile .fig { grid-column: 1 / -1; margin-top: 8px; font-size: 36px; font-weight: 750; font-stretch: 110%; letter-spacing: -.03em; line-height: 1.1; overflow-wrap: anywhere; } .tile .s { grid-column: 1 / -1; font-size: var(--t-2); color: var(--ink-2); } .tile .s.bad { color: var(--red); font-weight: 600; }
+.tile.trend .fig { grid-column: 1; align-self: end; } .spark { display: flex; align-items: flex-end; gap: 4px; width: 92px; height: 52px; } .spark i { flex: 1; border-radius: 2px 2px 0 0; background: var(--green); opacity: .45; } .spark i:last-child { opacity: 1; }
+.clear { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .command { gap: 16px; } .command .balance { min-height: 0; } .tiles { gap: 12px; } }
+@media (max-width: 480px) { .tiles.todo { grid-template-columns: 1fr 1fr; } .tiles.todo .tile { padding: 16px; } .tiles.todo .thumb { display: none; } .tiles.todo .k { grid-column: 1 / -1; } }
 
 /* ---------- list rows ---------- */
 .entry { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 16px; align-items: center; width: 100%; min-height: 72px; padding: 12px 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
@@ -306,7 +318,7 @@ summary { font-weight: 600; padding: 4px 0; }
 .ipi-card > * + * { margin-top: 2px; } .ipi-card b { display: block; font-size: var(--t-5); }
 
 /* chart */
-.chart { display: block; width: 100%; height: 220px; overflow: visible; } .chart rect { fill: var(--green); } .chart rect.neg { fill: var(--red); } .chart line { stroke: var(--line-2); } .chart text { font-size: 13px; fill: var(--ink-2); text-anchor: middle; font-variant-numeric: tabular-nums; } .chart .v { font-weight: 650; fill: var(--ink); }
+.chart { display: block; width: 100%; height: 220px; overflow: visible; } .chart rect { fill: var(--green); } .chart rect.neg { fill: var(--red); } .chart rect.hit { fill: transparent; } .chart .pick { cursor: pointer; } .chart .pick:is(:hover, .on) rect:not(.hit, .neg) { fill: var(--green-2); } .chart .pick:not(.on, :hover) rect:not(.hit) { opacity: .55; } .chart .pick:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; } .chart line { stroke: var(--line-2); } .chart text { font-size: 13px; fill: var(--ink-2); text-anchor: middle; font-variant-numeric: tabular-nums; } .chart .v { font-weight: 650; fill: var(--ink); }
 
 /* ---------- tables ---------- */
 .table { width: 100%; border-collapse: collapse; }
@@ -357,7 +369,8 @@ summary { font-weight: 600; padding: 4px 0; }
 @media (max-width: 700px) { .rec-hero-id { padding: 20px 16px; } .rec-facts { grid-template-columns: 1fr 1fr; } .rec-facts > div { padding: 12px 16px; } .rec-facts > :last-child:nth-child(odd) { grid-column: 1 / -1; } .sec-head { padding: 18px 16px 6px; } .sec-body { padding: 6px 16px 16px; } }
 
 /* slide-over */
-.so { position: fixed; inset: 0 0 0 auto; z-index: 61; display: flex; flex-direction: column; width: min(520px, 100vw); background: var(--surface); box-shadow: var(--lift); animation: slide .2s ease-out; } .so:focus { outline: none; }
+.so { position: fixed; inset: 0 0 0 auto; z-index: 61; display: flex; flex-direction: column; width: min(520px, 100vw); background: var(--surface); box-shadow: var(--lift); animation: slide .2s ease-out; } .so:focus { outline: none; } .so.wide { width: min(960px, 100vw); }
+.file-view { overflow: auto; } .file-view img { display: block; max-width: 100%; max-height: 68dvh; margin-inline: auto; border-radius: 6px; } .file-view img.big { max-width: none; max-height: none; width: 200%; } .file-pdf { width: 100%; height: 68dvh; border: 1px solid var(--line); border-radius: 6px; }
 .so header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 24px 16px; border-bottom: 1px solid var(--line); } .so header h2 { font-size: var(--t-5); overflow-wrap: anywhere; } .so header .kv-k { margin-bottom: 2px; } .so-body { flex: 1; overflow: auto; padding: 24px; } .so footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 24px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 @media (max-width: 560px) { .so header, .so-body, .so footer { padding-inline: 16px; } }
 

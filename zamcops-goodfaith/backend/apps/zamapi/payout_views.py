@@ -5,6 +5,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
+from apps.payments import growth
 from apps.payments.providers.lenco import LencoError
 from apps.royalties import bank
 from apps.royalties import payouts as po
@@ -27,6 +28,13 @@ def balance(request):
         return Response({"available": None, "bank": None})
     to = bank.account() if _can(request.user, GM) else None
     return Response({"available": D(have), "bank": {**to, "free": D(bank.free(have))} if to else None})
+
+
+@staff_only(FINANCE)
+def money_summary(request):
+    """Month by month, for the charts on the Payments page. ?side=in|out&months=6|12"""
+    side = "out" if request.query_params.get("side") == "out" else "in"
+    return Response(growth.summary(side, 6 if request.query_params.get("months") == "6" else 12))
 
 
 @staff_only(GM)

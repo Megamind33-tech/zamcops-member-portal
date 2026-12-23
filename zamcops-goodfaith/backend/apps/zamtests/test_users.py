@@ -1,7 +1,9 @@
+from django.contrib.auth.models import Group
 from django.test import TestCase
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
 from apps.zcore.models import AuditLog
 
 from .helpers import make_member, make_super
@@ -76,8 +78,42 @@ class UserManagementTests(TestCase):
     def test_cannot_lock_out_last_admin_or_self(self):
         self.assertEqual(self.c.post(f"{U}{self.boss.id}/suspend/").status_code, 409)
         other = admin("two@example.zm")
-        self.assertEqual(self.c.post(f"{U}{other.id}/revoke_super/").status_code, 200)
+        self.assertEqual(self.c.post(f"{U}{other.id}/revoke_super/").status_code, 409)  # they would be left with no page at all
+        self.assertTrue(User.objects.get(pk=other.pk).is_superuser)
+        r = self.c.post(f"{U}{other.id}/revoke_super/", {"roles": ["GENERAL_MANAGER"]}, format="json")
+        self.assertEqual((r.status_code, [x["code"] for x in r.data["user"]["roles"]]), (200, ["GENERAL_MANAGER"]))
         self.assertEqual(cl(other).get(U).status_code, 403)
+        self.assertEqual(cl(other).get("/api/zam/staff/service-fees/").status_code, 403)
+        me = cl(other).get("/api/zam/staff/me/").data["areas"]
+        self.assertTrue(me["payments"] and me["royalties"] and me["pay_members"])
+        self.assertFalse(me["audit"] or me["users"])
+        self.assertEqual(cl(other).get("/api/zam/staff/overview/").status_code, 200)
+
+    def test_roles_are_saved_even_if_the_database_has_none_yet(self):
+        u = officer("FINANCE_OFFICER")
+        Group.objects.all().delete()
+        r = self.c.post(f"{U}{u.id}/set_roles/", {"roles": ["GENERAL_MANAGER"]}, format="json")
+        self.assertEqual([x["code"] for x in r.data["user"]["roles"]], ["GENERAL_MANAGER"])
+        self.assertEqual(cl(u).get("/api/zam/staff/payments/").status_code, 200)
+
+    def test_roles_are_created_when_debug_is_off(self):
+        """Signals drop a lambda unless DEBUG is on, which once left the live server without any officer role."""
+        from django.db.models.signals import post_migrate
+
+        from apps.zcore import apps as zcore
+        self.assertIn(zcore._sync_roles, [r[1]() for r in post_migrate.receivers if r[0][0] == "zcore.sync_roles"])
+        Group.objects.all().delete()
+        zcore._sync_roles()
+        self.assertEqual(Group.objects.count(), 6)
+
+    def test_an_officer_without_a_role_is_told_what_to_do(self):
+        u = officer("FINANCE_OFFICER")
+        u.groups.clear()
+        r = cl(u).get("/api/zam/staff/overview/")
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("no role yet", r.data["detail"])
+        self.assertEqual(self.c.post(f"{U}{u.id}/set_roles/", {"roles": ["GENERAL_MANAGER"], "closed_pages": []}, format="json").status_code, 200)
+        self.assertEqual(cl(u).get("/api/zam/staff/overview/").status_code, 200)
 
     def test_member_roles_refused_and_grant_needs_2fa(self):
         m = make_member()

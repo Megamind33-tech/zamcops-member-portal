@@ -64,7 +64,6 @@ ROLE_PERMISSIONS = {
         "payments.transaction": ["view", "change"],
         "payments.refund": ["view", "add"],
         "payments.receipt": ["view"],
-        "memberships.tariff": ["view"],
     },
     DISTRIBUTION_OFFICER: {"royalties.payoutrequest": ["view"]},  # pays members from what finance has released, and sees nothing else
 }

@@ -61,7 +61,7 @@ export function CaseFile({ d, postTo, onChange, addLabel = "Add to the case" }: 
           <li key={e.id} className={`t-${e.kind.toLowerCase()}`}>
             <div className="row spread"><b>{e.author}</b><small className="muted">{e.kind_label} · {new Date(e.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</small></div>
             {e.text && <p>{e.text}</p>}
-            {e.file && <button type="button" className="btn small ghost" onClick={() => openFile(e.file!).catch((x) => setErr(x.message))}>📎 {e.file_name}</button>}
+            {e.file && <button type="button" className="btn small ghost" onClick={() => openFile(e.file!, e.file_name || "File").catch((x) => setErr(x.message))}>📎 {e.file_name}</button>}
           </li>
         ))}
       </ol>

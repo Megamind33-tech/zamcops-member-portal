@@ -2,7 +2,7 @@ export type Category = "COMPOSER" | "AUTHOR" | "PUBLISHER";
 export type Money = string;
 
 export type Member = {
-  has_photo: boolean; has_signature: boolean;
+  has_photo: boolean; has_signature: boolean; two_factor: boolean;
   legacy_import: boolean; full_member_on?: string | null; existing_member?: boolean; fee_paid_at?: string | null; confirmed_at?: string | null; registration_deadline?: string | null;
   id: number; category: Category; category_label: string; status: string; status_label: string;
   member_number: string | null; email: string; registered_on: string | null; expires_on: string | null;

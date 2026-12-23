@@ -323,6 +323,10 @@ class BankTransferTests(PayoutBase):
         self.assertEqual(BankTransfer.objects.count(), 0)
         self.assertTrue(cl(self.gm).get(f"{S}/me/").data["areas"]["payments"])
         self.assertEqual(cl(self.gm).get(f"{S}/service-fees/").status_code, 403)
+        for path in ("service-fees.csv", "users/", "audit/"):
+            self.assertEqual(cl(self.gm).get(f"{S}/{path}").status_code, 403, path)
+        self.assertFalse(self.gm.has_perm("memberships.view_tariff"))  # the bare prices would show what is added to them
+        self.assertFalse(self.gm.has_perm("payments.view_techfeeentry"))
 
     def test_money_for_members_stays(self):
         free = Decimal("5000") - Decimal("1500") - Decimal("60")  # 1500 released, 4 per cent of it due on top

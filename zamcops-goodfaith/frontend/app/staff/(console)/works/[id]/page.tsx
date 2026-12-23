@@ -10,6 +10,7 @@ import { useApi } from "@/lib/hooks";
 
 type Claim = { id: number; holder: string; holder_id: number; holder_ipi: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
 type D = {
+  gives_membership: boolean; sent_back: boolean;
   album_letter: boolean;
   id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; youtube_url?: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
   submitted_by_name: string; submitted_by_number: string | null; on_behalf_of: string | null; studio_receipt: boolean; needs_receipt: boolean; override_note: string;
@@ -43,6 +44,19 @@ export default function WorkReview() {
   if (loading) return <Loading />;
   if (error || !d) return <LoadError message={error} retry={reload} />;
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "green", text: ok }); await reload(); } catch (e) { setMsg({ kind: "red", text: e instanceof Error ? e.message : "Failed" }); } };
+  const files = [
+    ...(d.has_artwork ? [{ path: `/staff/files/artwork/${d.id}/`, title: "Front cover" }] : []), ...(d.has_artwork_back ? [{ path: `/staff/files/artwork/${d.id}/?side=back`, title: "Back cover" }] : []),
+    ...(d.album && d.album_receipt ? [{ path: `/staff/files/album-receipt/${d.album.id}/`, title: "Studio receipt" }] : []),
+    ...d.documents.map((x) => ({ path: `/staff/files/work-document/${x.id}/`, title: x.label })), ...d.recordings.map((x) => ({ path: `/staff/files/recording/${x.id}/`, title: "Recording" })),
+  ];
+  const view = (path: string, title?: string) => openFile(path, title, files);
+  const approve = async () => {
+    try {
+      const r = await post<{ membership_given: string | null }>(`/staff/works/${id}/approve/`, { note });
+      setMsg({ kind: "green", text: r.membership_given ? `Work approved, and ${d.submitted_by_name} is now a member. Their number is ${r.membership_given}.` : "Approved. The work is now registered." });
+      await reload(); window.scrollTo({ top: 0 });
+    } catch (e) { setMsg({ kind: "red", text: e instanceof Error ? e.message : "Failed" }); window.scrollTo({ top: 0 }); }
+  };
   const waiting = d.status === "SUBMITTED";
   const own = d.ownership;
   const blocked = own.status === "conflict" || own.status === "disputed";
@@ -98,16 +112,16 @@ export default function WorkReview() {
         <div className="pair">
           {(["front", "back"] as const).map((side) => {
             const path = `/staff/files/artwork/${d.id}/${side === "back" ? "?side=back" : ""}`;
-            return <div key={side}><div className="kv-k">{side} cover</div><PrivateImage path={`/api/zam${path}`} alt={`${side} cover`} onOpen={() => run(() => openFile(path), "Opened in a new tab (logged).")} /></div>;
+            return <div key={side}><div className="kv-k">{side} cover</div><PrivateImage path={`/api/zam${path}`} alt={`${side} cover`} onOpen={() => view(path, `${side} cover`)} /></div>;
           })}
         </div>
       </section>
       <section className="panel">
         <div className="panel-head"><h2>Files</h2></div>
         {d.documents.length + d.recordings.length === 0 && !d.album_receipt && <p className="muted">No files.</p>}
-        {d.album && d.album_receipt && <div className="row spread lined"><span><b>Studio receipt</b> <span className="muted">once for the album “{d.album.title}”</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/album-receipt/${d.album!.id}/`), "Opened in a new tab (logged).")}>View</button></div>}
-        {d.documents.map((x) => <div key={`d${x.id}`} className="row spread lined"><span><b>{x.label}</b> <span className="muted">{x.description}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/work-document/${x.id}/`), "Opened in a new tab (logged).")}>View</button></div>)}
-        {d.recordings.map((x) => <div key={`r${x.id}`} className="row spread lined"><span><b>Recording</b> <span className="muted">{x.format}</span></span><button className="btn small ghost" onClick={() => run(() => openFile(`/staff/files/recording/${x.id}/`), "Opened in a new tab (logged).")}>Open</button></div>)}
+        {d.album && d.album_receipt && <div className="row spread lined"><span><b>Studio receipt</b> <span className="muted">once for the album “{d.album.title}”</span></span><button className="btn small ghost" onClick={() => view(`/staff/files/album-receipt/${d.album!.id}/`)}>View</button></div>}
+        {d.documents.map((x) => <div key={`d${x.id}`} className="row spread lined"><span><b>{x.label}</b> <span className="muted">{x.description}</span></span><button className="btn small ghost" onClick={() => view(`/staff/files/work-document/${x.id}/`)}>View</button></div>)}
+        {d.recordings.map((x) => <div key={`r${x.id}`} className="row spread lined"><span><b>Recording</b> <span className="muted">{x.format}</span></span><button className="btn small ghost" onClick={() => view(`/staff/files/recording/${x.id}/`)}>Open</button></div>)}
         {d.youtube_url && <p><a className="yt-link" href={d.youtube_url} target="_blank" rel="noopener noreferrer">Play on YouTube</a></p>}
         {d.lyrics && <details><summary>Lyrics</summary><pre className="whitespace-pre-wrap">{d.lyrics}</pre></details>}
       </section>
@@ -135,10 +149,12 @@ export default function WorkReview() {
       {waiting && (
         <section className="panel">
           <div className="panel-head"><h2>Decision</h2></div>
+          {d.gives_membership && <Alert><b>{d.submitted_by_name} is an applicant.</b> This would be their first approved work, so approving it also gives them their membership and number.</Alert>}
+          {d.sent_back && <Alert kind="red">This person&apos;s application was sent back to them. Open it again under Applications before approving their work.</Alert>}
           {blocked && <Alert kind="red">Approval is blocked while ownership is {own.status}. Resolve it, or reject the work.</Alert>}
           {own.status === "incomplete" && <><Alert>Ownership is incomplete. You may still approve, but you must record why.</Alert><label className="small font-semibold" htmlFor="note">Approval note</label><textarea id="note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></>}
           <div className="row above">
-            <button className="btn" disabled={blocked || (own.status === "incomplete" && !note.trim())} onClick={() => run(() => post(`/staff/works/${id}/approve/`, { note }), "Approved. The work is now registered.")}>Approve work</button>
+            <button className="btn" disabled={blocked || d.sent_back || (own.status === "incomplete" && !note.trim())} onClick={() => approve()}>{d.gives_membership ? "Approve work and give membership" : "Approve work"}</button>
             <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/works/${id}/reject/`, { reason }), "Work sent back with your reason.")} />
           </div>
         </section>
