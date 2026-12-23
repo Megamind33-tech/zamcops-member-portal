@@ -24,19 +24,6 @@ type D = {
   disputes: { id: number; reference: string; status: string; status_label: string; deadline: string }[]; iswc: { state: string; state_label: string; iswc: string } | null;
 };
 
-/** Officers can set or correct the IPI name number of anyone on a work. */
-function Ipi({ partyId, value, onSaved, onError }: { partyId: number; value: string; onSaved: () => void; onError: (m: string) => void }) {
-  const [open, setOpen] = useState(false); const [v, setV] = useState(value);
-  if (!open) return <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>{value ? "Edit IPI" : "Add IPI"}</button>;
-  return (
-    <span className="row tight">
-      <input className="input num w-37.5" aria-label="IPI name number" placeholder="00012345624" value={v} onChange={(e) => setV(e.target.value)} />
-      <button type="button" className="btn small" onClick={() => post(`/staff/parties/${partyId}/ipi/`, { ipi_number: v }).then(() => { setOpen(false); onSaved(); }).catch((x) => onError(x.message))}>Save</button>
-      <button type="button" className="btn small ghost" onClick={() => setOpen(false)}>Cancel</button>
-    </span>
-  );
-}
-
 /** Where to hear the release, whether every song on it was sent, and the other songs that came with it. */
 function Listen({ r, workId, onDone, onError }: { r: Release; workId: number; onDone: (m: string) => void; onError: (m: string) => void }) {
   const [n, setN] = useState("");
@@ -112,8 +99,8 @@ export default function WorkReview() {
         {d.contributions.length === 0 && <p className="muted">No writers recorded yet.</p>}
         {d.contributions.map((c) => (
           <div key={c.id} className="row spread lined">
-            <div><b>{c.name}</b> <span className="muted">· {c.role_label}</span><div className="small muted">{c.is_member ? "ZAMCOPS member" : "Not a member"}{c.ipi ? ` · IPI ${c.ipi}` : ""}{c.dispute_note ? ` · “${c.dispute_note}”` : ""}</div></div>
-            <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /><Ipi partyId={c.party_id} value={c.ipi} onSaved={() => { setMsg({ kind: "green", text: "IPI saved." }); void reload(); }} onError={(t) => setMsg({ kind: "red", text: t })} /></div>
+            <div><b>{c.name}</b> <span className="muted">· {c.role_label}</span><div className="small muted">{c.is_member ? "ZAMCOPS member" : "Not a member"}{c.ipi ? ` · IPI ${c.ipi}` : c.is_member ? " · IPI not issued yet" : ""}{c.dispute_note ? ` · “${c.dispute_note}”` : ""}</div></div>
+            <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /></div>
           </div>))}
       </section>
 
