@@ -5,7 +5,7 @@ from apps.memberships import services as ms
 
 class Command(BaseCommand):
     help = ("The nightly membership check: ends registrations not completed within 3 months, reminds members to renew, "
-            "and closes memberships not renewed within the extra days after they end.")
+            "closes memberships not renewed within the extra days after they end, and reminds people named on songs to answer.")
 
     def add_arguments(self, parser):
         parser.add_argument("--check", action="store_true", help="Only say how many memberships would be closed; change nothing.")
@@ -17,3 +17,6 @@ class Command(BaseCommand):
         self.stdout.write(f"{ms.sweep_registration_windows()} registration(s) lapsed")
         self.stdout.write(f"{ms.sweep_lapsed()} membership(s) closed")
         self.stdout.write(f"{ms.remind_renewals()} renewal reminder(s)")
+        from apps.repertoire.credits import remind
+
+        self.stdout.write(f"{remind()} reminder(s) to people named on songs")

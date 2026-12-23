@@ -11,10 +11,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.memberships import services as ms
-from apps.memberships.models import Member, MemberDocument
+from apps.memberships.models import Member, MemberDocument, SongDiscount
+from apps.memberships.normalize import normalize_name
 from apps.payments import services as pay
 from apps.payments import statements
 from apps.payments.models import Payment
+from apps.repertoire import credits
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
 from apps.repertoire.models import CatalogueSubmission, ISWCRecord, RightsClaim, Work
@@ -331,6 +333,7 @@ def work_detail(request, pk):
     d["recordings"] = [{"id": x.id, "format": x.format} for x in w.recordings.all()]
     d["album_receipt"] = bool(w.album_id and w.album.receipt)
     d["release"] = _release(w.album) if w.album_id else None
+    d["listen_url"], d["credits"] = w.listen_url, credits.for_officer(w)
     d["submitted_by_name"] = w.submitted_by.display_name
     d["submitted_by_number"] = w.submitted_by.member_number
     d["gives_membership"] = w.submitted_by.is_applicant
@@ -353,7 +356,10 @@ def _release(a) -> dict:
     if a.release_key:
         same |= Any(release_key=a.release_key)
     others = Album.objects.filter(same, submitted_at__isnull=False).exclude(pk=a.pk).select_related("member")[:5]
-    return {"id": a.id, "artist": a.artist, "release_url": a.release_url, "audio_url": a.audio_url, "songs_sent": a.tracks.count(), "songs_listed": a.songs_listed,
+    if a.is_profile:  # a member may send the rest of their own profile later
+        others = [o for o in others if o.member_id != a.member_id]
+    names = {normalize_name(a.member.legal_name), normalize_name(a.member.stage_name)}
+    return {"id": a.id, "profile": a.is_profile, "other_name": a.is_profile and normalize_name(a.artist) not in names, "artist": a.artist, "release_url": a.release_url, "audio_url": a.audio_url, "songs_sent": a.tracks.count(), "songs_listed": a.songs_listed,
             "songs_counted": a.songs_counted, "songs_missing": a.songs_missing, "audio_asked_at": a.audio_asked_at,
             "songs": [{"id": t.id, "title": t.title, "status": t.status, "status_label": t.get_status_display()} for t in a.tracks.exclude(status="DRAFT").order_by("id")],
             "also_sent_by": [{"member": o.member.display_name, "reference": o.reference, "mine": o.member_id == a.member_id} for o in others]}
@@ -491,6 +497,28 @@ def service_fees(request):
     except pay.PaymentError as e:
         return bad(str(e), 409)
     return Response(statements.statement(month))
+
+
+@staff_only()
+def song_discounts(request):
+    """Money off for whole profiles. POST replaces the list: {rules: [{min_songs, percent}]}. An empty list turns it off."""
+    if request.method == "POST":
+        rules = {}
+        try:
+            for r in request.data.get("rules") or []:
+                n, p = int(str(r.get("min_songs"))), Decimal(str(r.get("percent"))).quantize(Decimal("0.1"))
+                if not 2 <= n <= 200 or not 1 <= p <= 90 or n in rules:
+                    raise ValueError
+                rules[n] = p
+        except (ValueError, ArithmeticError, AttributeError, TypeError):
+            return bad("Give each discount its own number of songs, from 2 to 200, and a percentage from 1 to 90.")
+        if len(rules) > 5:
+            return bad("Use at most 5 discounts.")
+        with transaction.atomic():
+            SongDiscount.objects.all().delete()
+            SongDiscount.objects.bulk_create(SongDiscount(min_songs=n, percent=p) for n, p in sorted(rules.items()))
+            audit.log(request.user, "discount.set", None, ", ".join(f"{p}% from {n} songs" for n, p in sorted(rules.items())) or "No discount", request)
+    return Response([{"min_songs": d.min_songs, "percent": f"{d.percent.normalize():f}"} for d in SongDiscount.objects.all()])
 
 
 @staff_only()

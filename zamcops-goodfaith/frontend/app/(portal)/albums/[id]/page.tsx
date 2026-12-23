@@ -4,6 +4,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { PrivateImage } from "@/components/Cover";
 import { Declaration } from "@/components/Declaration";
+import { Helpers } from "@/components/Helpers";
 import { NeedsActive } from "@/components/NeedsActive";
 import { count, MB, meRow, message, PICTURE, SOUND, startWriters, Stepper, titles, toRows, WriterEditor, writersBody, writersTodo, type Writers } from "@/components/Release";
 import { SlideOver } from "@/components/StaffUi";
@@ -181,9 +182,10 @@ function Check({ a, setA, say, go }: Props) {
         </div>
         {a.release_url && !a.submitted && <p className="small muted wrap-anywhere">ZAMCOPS will listen here: <a className="text-link" href={a.release_url} target="_blank" rel="noopener noreferrer">{a.release_url}</a></p>}
       </section>
+      <Helpers a={a} setA={setA} />
       <section className="panel">
         <h2 className="panel-title">{fee > 0 ? "What you pay" : "Send it"}</h2>
-        {fee > 0 && <div><div className="figure num">{kwacha(fee)}</div><p className="small muted above">{a.submitted ? "For the added songs only." : `${count(a.track_count)}. ${kwacha(a.block_price)} covers up to 10 songs.`} The invoice and receipt come to your email.</p></div>}
+        {fee > 0 && <div><div className="figure num">{kwacha(fee)}</div><p className="small muted above">{a.submitted ? "For the added songs only." : `${count(a.track_count)}. ${kwacha(a.block_price)} covers up to 10 songs.`}{Number(a.full_fee) > fee ? ` Your discount is ${kwacha(Number(a.full_fee) - fee)}.` : ""} The invoice and receipt come to your email.</p></div>}
         {a.missing.length > 0 && <Alert>Still needed: {a.missing.join(", ")}.</Alert>}
         <Declaration checked={declared} onChange={setDeclared} />
         <Bar back={<button className="btn ghost" onClick={() => go(2)}>Back</button>}><button className="btn" disabled={busy || !a.can_submit || !declared} onClick={send}>{busy ? "One moment…" : fee > 0 ? `Pay ${kwacha(fee)}` : "Send to ZAMCOPS"}</button></Bar>
@@ -208,6 +210,13 @@ function Sent({ a, setA, say }: Omit<Props, "go">) {
           ))}
         </div>
       </section>
+      {a.to_tell.length > 0 && (
+        <section className="panel">
+          <div className="panel-head"><h2>Tell these people yourself</h2></div>
+          <p className="small muted">They have no portal account, so ZAMCOPS cannot message them here. Send them the reason to join, so they can confirm their share.</p>
+          <div className="people">{a.to_tell.map((p) => <div key={p.name}><b>{p.name}</b><a className="btn small ghost" href={p.whatsapp} target="_blank" rel="noopener noreferrer" aria-label={`Send a WhatsApp message to ${p.name}`}>Send on WhatsApp</a></div>)}</div>
+        </section>
+      )}
       {later && (wants ? <section className="panel"><Folder a={a} setA={setA} say={say} /></section> : (
         <details className="panel"><summary>Send the recordings too (optional)</summary><p className="small muted">Clear recordings help ZAMCOPS check your songs sooner.</p><Folder a={a} setA={setA} say={say} /></details>
       ))}

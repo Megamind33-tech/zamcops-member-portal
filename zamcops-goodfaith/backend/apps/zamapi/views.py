@@ -1,6 +1,7 @@
 """ZAMCOPS member API. Business rules live in the services of memberships/payments/repertoire;
 these views only authenticate, authorise (own records only), validate and serialise."""
 import re
+from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import quote
 
@@ -28,7 +29,7 @@ from apps.memberships.models import Category, Member, MemberDocument, Tariff
 from apps.payments import services as pay
 from apps.payments.models import MockCharge, Payment
 from apps.payments.providers.mock import MockProvider
-from apps.repertoire import people
+from apps.repertoire import credits, people
 from apps.repertoire import catalogue as cat
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
@@ -468,7 +469,8 @@ def invite_text(name: str) -> dict:
     """Advice for a co-writer who is not a member yet. Nothing is sent on anyone's behalf; the member shares it themselves."""
     url = settings.PUBLIC_SITE_URL.rstrip("/") + "/register"
     msg = (f"Hi {name.split()[0]}, I listed you as a co-writer on a song I registered with ZAMCOPS. "
-           f"Register as a member at {url} using your full name exactly as on your NRC, so you can claim your share and collect your royalties.")
+           f"Open your account at {url} with your full name exactly as on your NRC, and confirm your share. "
+           f"If you do not, ZAMCOPS goes ahead with the share I gave, your royalties cannot be paid to you, and changing it later needs proof.")
     return {"message": msg, "whatsapp": "https://wa.me/?text=" + quote(msg), "register_url": url}
 
 
@@ -486,7 +488,7 @@ def work_dict(w: Work, detail=False) -> dict:
             "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "on_register": c.party.on_register, "ipi": "" if c.party.on_register else c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
                                "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(), "dispute_note": c.dispute_note,
                                "share": str(sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))),
-                               "invite": None if c.party.is_member or c.party.on_register else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
+                               "invite": None if c.party.is_member else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
             "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_cover": w.work_type in ("SONG", "INSTRUMENTAL"),
             "claims": [{"id": c.id, "holder": c.holder.name, "holder_id": c.holder_id, "holder_ipi": "" if c.holder.on_register else c.holder.ipi_number, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
@@ -934,7 +936,7 @@ def work_collaborator(request, pk):
         party = svc.nonmember_party(name)
     c = svc.set_collaborator(w, party, role, pct, request.user)
     out = work_dict(w, True)
-    adv = None if party.is_member or party.on_register else invite_text(party.name)
+    adv = None if party.is_member else invite_text(party.name)
     audit.log(request.user, "work.collaborator", w, f"{party.name} {role} {pct}%", request)
     return Response({**out, "advice": adv, "added": c.id}, status=201)
 
@@ -1012,8 +1014,28 @@ def collaborations(request):
         out.append({"id": c.id, "work_id": w.id, "title": w.title, "reference": w.reference, "has_artwork": bool(w.artwork_thumb),
                     "listed_by": w.submitted_by.display_name, "role": c.role, "role_label": c.get_role_display(), "share": str(share),
                     "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(),
-                    "needs_match": c.party_id != mine.id, "listed_as": c.party.name, "dispute_note": c.dispute_note, "work_status": w.status})
+                    "needs_match": c.party_id != mine.id, "listed_as": c.party.name, "dispute_note": c.dispute_note, "work_status": w.status,
+                    "until": timezone.localdate(since) + timedelta(days=credits.ANSWER_DAYS) if (since := c.told_at or w.submitted_at) else None})
     return Response(out)
+
+
+@api_view(["GET"])
+@permission_classes([IsActiveMember])
+def performer_notices(request):
+    """Songs that name this member as a performer only."""
+    return Response([{"id": n.id, "title": n.work.title, "reference": n.work.reference, "listed_by": n.work.submitted_by.display_name, "until": timezone.localdate(n.told_at) + timedelta(days=credits.ANSWER_DAYS)}
+                     for n in credits.notices(_member(request))])
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def performer_notice_answer(request, pk):
+    m = _member(request)
+    if request.data.get("wrote") not in (True, False):
+        return bad("Choose one of the two answers.")
+    case = credits.answer_notice(m, get_object_or_404(credits.PerformerNotice, pk=pk, member=m), request.data["wrote"], str(request.data.get("note") or ""))
+    return Response({"case": case.pk if case else None})
 
 
 @api_view(["POST"])

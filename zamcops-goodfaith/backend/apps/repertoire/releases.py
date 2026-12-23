@@ -23,6 +23,19 @@ KEEP = 12 * 3600
 NOISE = re.compile(r"\((official|lyric|audio|video|visuali)[^)]*\)|\[[^\]]*\]| - (single|ep)$", re.I)
 
 
+FEAT = re.compile(r"\s*[\(\[]?\s*\b(?:feat|ft|featuring)\b\.?\s+([^\)\]]+)[\)\]]?", re.I)
+
+
+def featured(title: str) -> list[str]:
+    """The guests a title names: "Song (feat. A & B)" gives A and B."""
+    found = [x.strip(" .-") for part in FEAT.findall(title or "") for x in re.split(r"\s*(?:,|&|\band\b)\s*", part, flags=re.I)]
+    return [x[:200] for x in found if x][:12]
+
+
+def without_featured(title: str) -> str:
+    return " ".join(FEAT.sub(" ", title or "").split()) or (title or "").strip()
+
+
 def _get(address: str, **query) -> dict:
     full = f"{address}?{urllib.parse.urlencode(query)}" if query else address
     if (hit := cache.get(k := f"release:{full}"[:240])) is not None:
@@ -30,7 +43,7 @@ def _get(address: str, **query) -> dict:
     try:
         req = urllib.request.Request(full, headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 (member portal)"})
         with urllib.request.urlopen(req, timeout=6) as r:  # noqa: S310 - fixed https addresses only
-            d = json.loads(r.read(2_000_000))
+            d = json.loads(r.read(5_000_000))
     except (OSError, ValueError) as e:  # a shop that is down or slow only means the member types the titles
         log.warning("release lookup failed: %s", e)
         return {}
@@ -73,6 +86,19 @@ def _is(host: str, *domains) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
 
+def track(key: str) -> dict:
+    """One song: its cover, its recording code (ISRC) and everyone performing on it. Empty values when the shop does not say."""
+    out = {"cover": "", "isrc": "", "artist": "", "year": "", "performers": []}
+    if not (m := re.fullmatch(r"(deezer|apple):(\d{1,15})", key or "")):
+        return out
+    if m[1] == "deezer":
+        d = _get(f"https://api.deezer.com/track/{m[2]}")
+        return {"cover": (d.get("album") or {}).get("cover_xl") or "", "isrc": d.get("isrc") or "", "artist": (d.get("artist") or {}).get("name", ""), "year": str(d.get("release_date") or "")[:4],
+                "performers": [c["name"] for c in d.get("contributors") or [] if c.get("name")]}
+    d = next(iter(_get("https://itunes.apple.com/lookup", id=m[2]).get("results") or []), {})
+    return {**out, "cover": str(d.get("artworkUrl100") or "").replace("100x100bb", "1000x1000bb"), "artist": d.get("artistName", ""), "year": str(d.get("releaseDate") or "")[:4]}
+
+
 def load(key: str) -> dict | None:
     """One release with its song titles, or None."""
     m = KEY.match(key or "")
@@ -98,6 +124,27 @@ def load(key: str) -> dict | None:
     if not out["title"] or not songs:
         return None
     return {"key": key, "title": NOISE.sub("", out["title"]).strip()[:250], "artist": out["artist"][:200], "year": str(out["date"])[:4], "songs": songs, "count": len(songs), "cover": out["cover"] or ""}
+
+
+def who_performs(key: str, songs: list[str]) -> dict:
+    """{song title: (its key in the shop, the other artists on it)} for a release found with `load`."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    m = KEY.match(key or "")
+    if not m:
+        return {}
+    shop, rid, _ = m.groups()
+    if shop == "deezer":
+        rows = [(f"deezer:{t.get('id')}", t.get("title") or "") for t in _get(f"https://api.deezer.com/album/{rid}/tracks", limit=200).get("data") or []]
+        with ThreadPoolExecutor(6) as pool:
+            names = list(pool.map(lambda r: track(r[0])["performers"], rows[:40]))
+    else:
+        found = next((r for c in ("ZM", "US") if len(r := _get("https://itunes.apple.com/lookup", id=rid, entity="song", limit=200, country=c).get("results") or []) > 1), [])
+        found = [r for r in found if r.get("wrapperType") == "track"]
+        rows = [(f"apple:{r.get('trackId')}", r.get("trackName") or "") for r in found]
+        names = [[x.strip() for x in re.split(r"\s*(?:,|&)\s*", r.get("artistName") or "") if x.strip()] for r in found]
+    names += [[]] * (len(rows) - len(names))
+    return {t[:250]: (k, n) for (k, t), n in zip(rows, names, strict=True) if t[:250] in songs}
 
 
 def cover(url: str) -> io.BytesIO | None:

@@ -84,8 +84,13 @@ class Base(TestCase):
     pass
 
 
+ANSWERS = {"beat": "ME", "borrowed": "", "nobody_left": True}  # nobody else helped to make these songs
+
+
 def submit_and_pay(client, url):
     """Submit a song or album; when a fee is due, pay it and return the item as it then stands."""
+    if "/albums/" in url:
+        client.post(f"{url}/credits/", ANSWERS, format="json")
     r = client.post(f"{url}/submit/", {"declared": True}, format="json")
     if "payment" not in r.data:
         return r

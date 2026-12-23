@@ -22,6 +22,19 @@ class Category(models.TextChoices):
 CATEGORY_PREFIX = {"COMPOSER": "C", "AUTHOR": "A", "PUBLISHER": "P"}
 
 
+class SongDiscount(models.Model):
+    """Money off for an artist who registers many songs of their profile at once. None exist until a super administrator adds one."""
+
+    min_songs = models.PositiveSmallIntegerField(unique=True)
+    percent = models.DecimalField(max_digits=4, decimal_places=1)
+
+    class Meta:
+        ordering = ["min_songs"]
+
+    def __str__(self):
+        return f"{self.percent}% from {self.min_songs} songs"
+
+
 class TariffNotConfigured(Exception):
     pass
 

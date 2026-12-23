@@ -34,11 +34,11 @@ export const startWriters = (rows: Row[]): Writers => ({ rows, equal: rows.every
 export const writersTodo = ({ rows, equal }: Writers) => (!rows.length ? "Add who wrote it." : !equal && sum(rows) !== 100 ? `The shares add up to ${sum(rows)}%. They must add up to 100%.` : "");
 export const writersBody = ({ rows, equal }: Writers) => rows.map((r) => ({ ...(r.party_id ? { party_id: r.party_id } : r.register_id ? { register_id: r.register_id } : { name: r.name }), role: r.role, share: equal ? null : r.share }));
 
-/** The people who wrote a song and their shares. Everyone gets the same share unless the member sets them. */
-export function WriterEditor({ value, onChange, me }: { value: Writers; onChange: (w: Writers) => void; me: AlbumDetail["me"] }) {
-  const { rows, equal } = value;
-  const past = useApi<{ party_id: number; name: string; is_member: boolean; on_register: boolean }[]>("/me/writers/");
-  const [q, setQ] = useState("");
+export type Person = Omit<Row, "role" | "share">;
+
+/** Find one person: a member, someone on the ZAMCOPS register, or a typed name. */
+export function PersonSearch({ id, label, start = "", onPick, onTyping }: { id: string; label: string; start?: string; onPick: (p: Person) => void; onTyping?: (typing: boolean) => void }) {
+  const [q, setQ] = useState(start);
   const [hits, setHits] = useState<MemberHit[] | null>(null);
   const [err, setErr] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,12 +50,38 @@ export function WriterEditor({ value, onChange, me }: { value: Writers; onChange
     }, 350);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [q]);
+  const type = (v: string) => { setQ(v); onTyping?.(!!v); };
+  const pick = (p: Person) => { onPick(p); type(""); setHits(null); };
+  const typed = q.trim().replace(/\s+/g, " ");
+  return (
+    <>
+      <Field label={label} htmlFor={id}><input id={id} className="input" type="search" autoComplete="off" placeholder="Stage name, full name or NRC" value={q} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} /></Field>
+      {err && <Alert kind="red">{err}</Alert>}
+      {hits && (
+        <div>
+          {hits.map((h) => (
+            <button key={h.register_id ?? h.party_id} type="button" className="pick" onClick={() => pick(h.register_id ? { register_id: h.register_id, name: h.name, on_register: true } : { party_id: h.party_id, name: h.name, is_member: true })}>
+              <span className="avatar" aria-hidden>{h.name.charAt(0).toUpperCase()}</span><span><b>{h.stage_name || h.name}</b><small className="muted block">{[h.stage_name && h.name, h.category_label, h.member_number].filter(Boolean).join(", ")}</small></span>{!h.register_id && <span className="badge green">Member</span>}
+            </button>
+          ))}
+          {!/\d{3}/.test(typed) && <button type="button" className="btn ghost above" onClick={() => pick({ name: typed })}>{hits.length ? `None of these. Add ${typed}` : `Add ${typed}`}</button>}
+          {!hits.length && /\d{3}/.test(typed) && <p className="small muted">No member has that number. Type their full name to add them.</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The people who wrote a song and their shares. Everyone gets the same share unless the member sets them. */
+export function WriterEditor({ value, onChange, me }: { value: Writers; onChange: (w: Writers) => void; me: AlbumDetail["me"] }) {
+  const { rows, equal } = value;
+  const past = useApi<{ party_id: number; name: string; is_member: boolean; on_register: boolean }[]>("/me/writers/");
+  const [typing, setTyping] = useState(false);
   const has = (r: Pick<Row, "party_id" | "register_id" | "name">) => rows.some((x) => (r.party_id && x.party_id === r.party_id) || (r.register_id && x.register_id === r.register_id) || x.name.toLowerCase() === r.name.toLowerCase());
   const set = (next: Row[], eq = equal) => onChange({ rows: next, equal: eq });
-  const add = (r: Omit<Row, "role" | "share">) => { if (!has(r)) set([...rows, { role: "COMPOSER_AUTHOR", share: "", ...r }]); setQ(""); setHits(null); };
+  const add = (r: Person) => { if (!has(r)) set([...rows, { role: "COMPOSER_AUTHOR", share: "", ...r }]); };
   const edit = (i: number, more: Partial<Row>) => set(rows.map((r, j) => (j === i ? { ...r, ...more } : r)));
   const known = (past.data ?? []).filter((p) => !has(p));
-  const typed = q.trim().replace(/\s+/g, " ");
   const each = rows.length ? Math.round(10000 / rows.length) / 100 : 0;
   return (
     <div className="stack">
@@ -76,20 +102,8 @@ export function WriterEditor({ value, onChange, me }: { value: Writers; onChange
         </div>
       )}
       <div className="stack">
-        <Field label={rows.length ? "Add another person" : "Add a person"} htmlFor="ws"><input id="ws" className="input" type="search" autoComplete="off" placeholder="Stage name, full name or NRC" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} /></Field>
-        {err && <Alert kind="red">{err}</Alert>}
-        {hits && (
-          <div>
-            {hits.map((h) => (
-              <button key={h.register_id ?? h.party_id} type="button" className="pick" onClick={() => add(h.register_id ? { register_id: h.register_id, name: h.name, on_register: true } : { party_id: h.party_id, name: h.name, is_member: true })}>
-                <span className="avatar" aria-hidden>{h.name.charAt(0).toUpperCase()}</span><span><b>{h.stage_name || h.name}</b><small className="muted block">{[h.stage_name && h.name, h.category_label, h.member_number].filter(Boolean).join(", ")}</small></span>{!h.register_id && <span className="badge green">Member</span>}
-              </button>
-            ))}
-            {!/\d/.test(typed) && <button type="button" className="btn ghost above" onClick={() => add({ name: typed })}>{hits.length ? `None of these. Add ${typed}` : `Add ${typed}`}</button>}
-            {!hits.length && /\d/.test(typed) && <p className="small muted">No member has that number. Type their full name to add them.</p>}
-          </div>
-        )}
-        {!q && (known.length > 0 || (!me.publisher && !has(me))) && (
+        <PersonSearch id="ws" label={rows.length ? "Add another person" : "Add a person"} onPick={add} onTyping={setTyping} />
+        {!typing && (known.length > 0 || (!me.publisher && !has(me))) && (
           <div>
             <p className="small muted">Tap to add</p>
             <div className="row tight above">
