@@ -109,10 +109,12 @@ class CatalogueSubmission(models.Model):
 
 
 class Album(models.Model):
-    """A release of up to 10 tracks. The front and back cover and the studio receipt are provided ONCE here,
-    not per track. Each track is still its own Work with its own writers, shares and review."""
+    """A release: a single or an album. What the songs share is given ONCE here, not per track. Each track is still
+    its own Work with its own writers, shares and review. Priced per 10 songs, like a catalogue.
 
-    MAX_TRACKS = 10
+    ZAMCOPS needs a way to hear it: the link it was released on, a shared folder, or the recordings."""
+
+    MAX_TRACKS = 100
 
     member = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="albums")
     title = models.CharField(max_length=250)
@@ -120,6 +122,14 @@ class Album(models.Model):
     artwork_thumb = models.ImageField(storage=private_storage, upload_to="album_art_thumbs/", null=True, blank=True, editable=False)
     artwork_back = models.ImageField(storage=private_storage, upload_to="album_art_back/", null=True, blank=True, editable=False)
     receipt = models.FileField(storage=private_storage, upload_to="album_receipts/", null=True, blank=True, validators=[validator_for("document")])
+    artist = models.CharField(max_length=200, blank=True, help_text="The name the release came out under.")
+    release_url = models.URLField(max_length=500, blank=True, help_text="Where the release can be heard.")
+    link_key = models.CharField(max_length=300, blank=True, db_index=True, editable=False)
+    release_key = models.CharField(max_length=40, blank=True, db_index=True, editable=False, help_text="The release this was matched to, e.g. deezer:123.")
+    songs_listed = models.PositiveSmallIntegerField(null=True, blank=True, editable=False, help_text="Songs the online shop lists for it.")
+    audio_url = models.URLField(max_length=500, blank=True, help_text="A shared folder with the recordings.")
+    audio_asked_at = models.DateTimeField(null=True, blank=True, editable=False)
+    songs_counted = models.PositiveSmallIntegerField(null=True, blank=True, editable=False, help_text="Songs an officer found, when some were missing. Opens the album for the rest.")
     created_at = models.DateTimeField(auto_now_add=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     declared_at = models.DateTimeField(null=True, blank=True, editable=False, help_text="When the member ticked that everything submitted is true and complete.")
@@ -133,6 +143,16 @@ class Album(models.Model):
     @property
     def reference(self):
         return f"ZA-{self.pk:06d}" if self.pk else "ZA-new"
+
+    @property
+    def songs_missing(self) -> int:
+        """Songs still to be added after an officer found more than were sent."""
+        return max((self.songs_counted or 0) - self.tracks.count(), 0) if self.submitted_at else 0
+
+    @property
+    def open(self) -> bool:
+        """Can songs be added or sent now?"""
+        return not self.submitted_at or bool(self.songs_missing) or self.tracks.filter(status="DRAFT").exists()
 
 
 class Work(models.Model):

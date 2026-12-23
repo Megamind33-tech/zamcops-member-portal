@@ -327,6 +327,7 @@ def work_detail(request, pk):
     d["documents"] = [{"id": x.id, "doc_type": x.doc_type, "label": x.get_doc_type_display(), "description": x.description, "uploaded_at": x.uploaded_at} for x in w.documents.all()]
     d["recordings"] = [{"id": x.id, "format": x.format} for x in w.recordings.all()]
     d["album_receipt"] = bool(w.album_id and w.album.receipt)
+    d["release"] = _release(w.album) if w.album_id else None
     d["submitted_by_name"] = w.submitted_by.display_name
     d["submitted_by_number"] = w.submitted_by.member_number
     d["gives_membership"] = w.submitted_by.is_applicant
@@ -336,6 +337,43 @@ def work_detail(request, pk):
     d["superseded"] = [{"holder": c.holder.name, "kind": c.get_kind_display(), "percentage": str(c.percentage), "verification": c.verification} for c in w.claims.filter(superseded_at__isnull=False)]
     audit.log(request.user, "work.view", w, w.reference, request)
     return Response(d)
+
+
+def _release(a) -> dict:
+    """What an officer needs to hear a release and check its songs. The same link sent by someone else is worth a look."""
+    from django.db.models import Q as Any
+
+    from apps.repertoire.models import Album
+
+    same = Any(link_key=a.link_key) if a.link_key else Any(pk__in=[])
+    if a.release_key:
+        same |= Any(release_key=a.release_key)
+    others = Album.objects.filter(same, submitted_at__isnull=False).exclude(pk=a.pk).select_related("member")[:5]
+    return {"id": a.id, "artist": a.artist, "release_url": a.release_url, "audio_url": a.audio_url, "songs_sent": a.tracks.count(), "songs_listed": a.songs_listed,
+            "songs_counted": a.songs_counted, "songs_missing": a.songs_missing, "audio_asked_at": a.audio_asked_at,
+            "songs": [{"id": t.id, "title": t.title, "status": t.status, "status_label": t.get_status_display()} for t in a.tracks.exclude(status="DRAFT").order_by("id")],
+            "also_sent_by": [{"member": o.member.display_name, "reference": o.reference, "mine": o.member_id == a.member_id} for o in others]}
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def work_album(request, pk):
+    """action=count with songs: the full number found on the release. action=audio: ask the member for the recordings."""
+    w = get_object_or_404(Work.objects.filter(_work_scope(request.user)).select_related("album"), pk=pk, album__isnull=False)
+    if request.method != "POST":
+        return bad("Send this as a POST.", 405)
+    try:
+        if request.data.get("action") == "count":
+            n = str(request.data.get("songs") or "")
+            if not n.isdigit():
+                return bad("Enter how many songs are on the release.")
+            svc.count_songs(w.album, request.user, int(n), request)
+        elif request.data.get("action") == "audio":
+            svc.ask_for_audio(w.album, request.user, request)
+        else:
+            return bad("Unknown action.", 404)
+    except svc.RepertoireError as e:
+        return bad(str(e), 409)
+    return Response(_release(w.album))
 
 
 @staff_only(REPERTOIRE, PUBLISHER)

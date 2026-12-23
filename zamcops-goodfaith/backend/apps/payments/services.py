@@ -12,7 +12,7 @@ from django.utils.module_loading import import_string
 
 from apps.zcore import audit
 from apps.memberships.models import Member
-from apps.memberships.tariffs import catalogue_fee, catalogue_service_fee, membership_price, membership_service_fee
+from apps.memberships.tariffs import block_price, catalogue_fee, catalogue_service_fee, membership_price, membership_service_fee
 
 from .models import Payment, Receipt, Refund, TechFeeEntry, Transaction
 
@@ -54,7 +54,7 @@ def _stale(p: Payment) -> bool:
     return p.charge_sent_at is not None and timezone.now() - p.charge_sent_at > timedelta(minutes=5)
 
 
-def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1) -> Decimal:
+def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1, blocks: int = 1) -> Decimal:
     if purpose == Payment.Purpose.MEMBERSHIP_FIRST:
         if member.existing_member:
             from apps.memberships.services import registration_fee
@@ -68,14 +68,14 @@ def amount_for(member: Member, purpose: str, song_count: int = 0, years: int = 1
 
         return Tariff.current(Tariff.Kind.ACTIVATION).amount
     if purpose in {Payment.Purpose.SONG, Payment.Purpose.ALBUM}:
-        return settings.SERVICE_FEE_SONG_BLOCK
+        return blocks * block_price()
     return catalogue_fee(song_count)
 
 
-def service_fee_for(member: Member, purpose: str, catalogue=None, years: int = 1) -> Decimal:
+def service_fee_for(member: Member, purpose: str, catalogue=None, years: int = 1, blocks: int = 1) -> Decimal:
     """The portal's part of a payment, fixed when the payment is created."""
     if purpose in {Payment.Purpose.SONG, Payment.Purpose.ALBUM}:
-        return settings.SERVICE_FEE_SONG_BLOCK
+        return blocks * settings.SERVICE_FEE_SONG_BLOCK
     if purpose == Payment.Purpose.CATALOGUE:  # only the blocks not covered by an earlier payment
         had = TechFeeEntry.objects.filter(payment__catalogue=catalogue, status=TechFeeEntry.Status.ACCRUED).aggregate(t=Sum("amount"))["t"] or Decimal("0.00")
         return max(catalogue_service_fee(catalogue.song_count) - had, Decimal("0.00"))
@@ -84,7 +84,7 @@ def service_fee_for(member: Member, purpose: str, catalogue=None, years: int = 1
     return membership_service_fee(member.category, purpose == Payment.Purpose.MEMBERSHIP_RENEWAL, years)
 
 
-def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = "", years: int = 1, work=None, album=None):
+def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal | None = None, return_url: str = "", years: int = 1, work=None, album=None, blocks: int = 1):
     """Create (or reuse the open) payment and ask the provider to initiate it.
 
     Reusing the open payment is the duplicate-payment guard: a double click or
@@ -92,7 +92,7 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
     if not payments_open(member):
         raise PaymentError("Online payment is not open yet. ZAMCOPS is connecting its payment provider. Your registration window is protected: nothing is charged and nothing is lost. We will tell you as soon as you can pay.")
     if amount is None:
-        amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0, years=years)
+        amount = amount_for(member, purpose, song_count=catalogue.song_count if catalogue else 0, years=years, blocks=blocks)
     if amount <= 0:
         raise PaymentError("Nothing to pay.")
     _settle_earlier(member, purpose, amount, catalogue=catalogue, work=work, album=album)
@@ -107,8 +107,8 @@ def start_payment(member: Member, purpose: str, catalogue=None, amount: Decimal 
                 existing.status = Payment.Status.CANCELLED
                 existing.failure_reason = "Superseded: amount changed"
                 existing.save(update_fields=["status", "failure_reason"])
-            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, work=work, album=album, amount=amount, years=years,
-                                             service_fee=min(service_fee_for(member, purpose, catalogue, years), amount))
+            payment = Payment.objects.create(member=member, purpose=purpose, catalogue=catalogue, work=work, album=album, amount=amount, years=years, blocks=blocks,
+                                             service_fee=min(service_fee_for(member, purpose, catalogue, years, blocks), amount))
         provider = get_provider()
         init = provider.initiate(payment, return_url)
         payment.provider = provider.name
@@ -253,7 +253,8 @@ def retry_payment(p: Payment) -> Payment:
         return last
     if v.state == "PAID":  # money arrived but did not match: a person must look, never charge again
         raise PaymentError(f"Your payment needs checking by ZAMCOPS. Do not pay again. Give them this number: {p.reference}.")
-    return start_payment(p.member, p.purpose, amount=p.amount, years=p.years, **about)[0]
+    fresh = p.purpose in {Payment.Purpose.SONG, Payment.Purpose.ALBUM}  # today's price, should it have changed since
+    return start_payment(p.member, p.purpose, amount=None if fresh else p.amount, years=p.years, blocks=p.blocks, **about)[0]
 
 
 def handle_webhook(body: bytes, headers) -> bool:

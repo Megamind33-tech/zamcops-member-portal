@@ -64,7 +64,7 @@ class AlbumLetterTests(TestCase):
         self.u = f"{API}/albums/{self.a.pk}"
         for side in ("front", "back"):
             self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.c.post(f"{self.u}/receipt/", {"file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        self.c.post(f"{self.u}/details/", {"release_url": "https://www.boomplay.com/albums/7"}, format="json")
         for t in ("First Song", "Second Song", "Third Song"):
             self.c.post(f"{self.u}/tracks/", {"title": t}, format="json")
         for w in self.a.tracks.all():

@@ -298,9 +298,9 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       <>
         <YouTube w={w} setW={setW} say={say} />
         <section className="card">
-          <h2>Covers and receipt</h2>
-          <p className="muted">On the album <b>{w.album.title}</b>.</p>
-          <Link className="btn" href={`/albums/${w.album.id}`}>Go to the album</Link>
+          <h2>Cover</h2>
+          <p className="muted">On <b>{w.album.title}</b>.</p>
+          <Link className="btn" href={`/albums/${w.album.id}`}>Open the release</Link>
         </section>
       </>
     );
@@ -308,8 +308,8 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   return (
     <>
       <section className="card gap">
-        <h2>Front and back cover {w.needs_receipt && <span className="badge copper">Required</span>}</h2>
-        <p className="muted small under">Your real release covers.</p>
+        <h2>Covers</h2>
+        <p className="muted small under">Your real release covers.{w.needs_cover ? " The front is needed, the back is optional." : ""}</p>
         <div className="grid g2">
           {(["front", "back"] as const).map((which) => {
             const has = which === "front" ? w.has_artwork : w.has_artwork_back;
@@ -327,8 +327,8 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       <YouTube w={w} setW={setW} say={say} />
       <Recordings w={w} setW={setW} say={say} />
       <section className="card gap">
-        <h2>Studio receipt {w.needs_receipt && <span className="badge copper">Required</span>}</h2>
-        <p className="muted small under">Photo of the studio receipt.</p>
+        <h2>Studio receipt</h2>
+        <p className="muted small under">Optional. It helps if anyone ever questions the song.</p>
         <label className={`upload-drop ${w.studio_receipt ? "ok" : ""}`}>
           <b>{w.studio_receipt ? "Studio receipt attached" : "Tap to add your studio receipt"}</b>
           <span className="small muted">{w.studio_receipt ? "Tap to add another page" : "PDF, JPG or PNG"}</span>
@@ -347,13 +347,12 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   );
 }
 
-function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean; receipt: boolean; people: boolean } }) {
+function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean } }) {
   const sum = total(w);
   const items: [boolean, string][] = [
     [w.contributions.length > 0, "At least one writer is listed"],
     [ok.shares, `Shares add up to 100% (now ${sum}%)`],
-    [!w.needs_receipt || w.studio_receipt, "Studio receipt attached"],
-    [!w.needs_receipt || (w.has_artwork && w.has_artwork_back), "Front and back cover added"],
+    ...(w.needs_cover ? [[w.has_artwork, "Front cover added"] as [boolean, string]] : []),
   ];
   return (
     <section className="card">
@@ -384,7 +383,7 @@ function Body({ id }: { id: string }) {
   const go = (n: number) => router.replace(`/works/${id}?step=${n}`, { scroll: true });
   const sum = total(w);
   const shares = Math.abs(sum - 100) < 0.005;
-  const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
+  const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_cover || w.has_artwork);
 
   const next = () => {
     if (step === 2 && !shares) {
@@ -459,7 +458,7 @@ function Body({ id }: { id: string }) {
     );
   }
 
-  const steps = ["The work", "Co-writers", "Cover & receipt", "Submit"];
+  const steps = ["The work", "Co-writers", "Cover", "Submit"];
   return (
     <div className="page">
       <section className="panel">
@@ -475,7 +474,7 @@ function Body({ id }: { id: string }) {
       <section className="panel">
         {step === 2 && <CoWriters w={w} setW={setW} say={say} />}
         {step === 3 && <Receipt w={w} setW={setW} say={say} />}
-        {step === 4 && <Review w={w} ok={{ shares, receipt: w.studio_receipt, people: w.contributions.length > 0 }} />}
+        {step === 4 && <Review w={w} ok={{ shares }} />}
         {step === 4 && !(w.album && !w.album.submitted) && <Declaration checked={declared} onChange={setDeclared} />}
 
         <div className="actionbar">

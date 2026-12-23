@@ -31,7 +31,7 @@ function List() {
           <div className="row"><h1>My works</h1></div>
           <div className="fig num">{total}</div>
           <div className="s">{total === 0 ? "Start with your first song." : total === 1 ? "work in your repertoire" : "works in your repertoire"}</div>
-          {ended ? <Link href="/membership" className="btn">Renew to register more</Link> : <Link href="/works/new" className="btn">Register a work</Link>}
+          {ended ? <Link href="/membership" className="btn">Renew to register more</Link> : <Link href="/works/new" className="btn">Register your music</Link>}
         </div>
         <div className="stats three">
           <div><span>Approved</span><b className="num">{n("APPROVED")}</b></div>
@@ -39,7 +39,7 @@ function List() {
           <div><span>Drafts</span><b className="num">{n("DRAFT")}</b></div>
           {n("REJECTED") > 0 && <div><span>Needs changes</span><b className="num bad">{n("REJECTED")}</b></div>}
         </div>
-        <div className="row">{!ended && <Link href="/albums" className="btn ghost">Albums</Link>}<Link href="/royalties" className="btn ghost">Royalties</Link></div>
+        <div className="row">{!ended && <Link href="/albums" className="btn ghost">Singles and albums</Link>}<Link href="/royalties" className="btn ghost">Royalties</Link></div>
       </section>
       <HeldWorks />
       <section className="panel">
@@ -49,7 +49,7 @@ function List() {
           {FILTERS.map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
         </div>
         {loading ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : data.length === 0 ? (
-          <Empty title={filtered ? "No works match" : "Nothing registered yet"} action={!filtered && !ended && <Link href="/works/new" className="btn">Register your first work</Link>}>{filtered ? "Try a different filter or search." : "Registered works appear here once you save them."}</Empty>
+          <Empty title={filtered ? "No works match" : "Nothing registered yet"} action={!filtered && !ended && <Link href="/works/new" className="btn">Register your music</Link>}>{filtered ? "Try a different filter or search." : "Registered works appear here once you save them."}</Empty>
         ) : data.map((w) => (
           <Link key={w.id} href={`/works/${w.id}`} className="entry">
             <span className="thumb"><Cover workId={w.id} title={w.title} has={w.has_artwork} /></span>

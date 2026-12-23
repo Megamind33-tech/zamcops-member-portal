@@ -79,7 +79,7 @@ export default function Home() {
       {first && (
         <section className="next" aria-label="Next step">
           <div><h2>{first.label}</h2>{first.missing && first.missing.length > 0 ? <p>Still needed: {first.missing.map(words).join(", ")}</p> : <p>This is your next step.</p>}</div>
-          <Link className="btn" href={ACTION_LINK[first.code] ?? "/home"}>{first.code === "register_work" || first.code === "first_work" ? "Register a work" : first.code === "renew" ? "Renew membership" : "Continue"}</Link>
+          <Link className="btn" href={ACTION_LINK[first.code] ?? "/home"}>{first.code === "register_work" || first.code === "first_work" ? "Register your music" : first.code === "renew" ? "Renew membership" : "Continue"}</Link>
         </section>
       )}
 

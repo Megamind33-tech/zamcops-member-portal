@@ -1,7 +1,6 @@
 """Works, contributions and the rights-ownership engine."""
 from decimal import Decimal
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -300,6 +299,8 @@ def submit_work(work: Work):
     check_can_submit(work)
     work.status, work.submitted_at = Work.Status.SUBMITTED, timezone.now()
     work.save(update_fields=["status", "submitted_at", "declared_at"])
+    # they ticked that it is all true, so their own credit is not waiting for anyone
+    work.contributions.filter(party__member=work.submitted_by, confirmation="PENDING").update(confirmation="CONFIRMED", confirmed_at=timezone.now())
 
 
 def declare(item, user, request=None):
@@ -312,7 +313,7 @@ def declare(item, user, request=None):
 def album_letter_songs(album, tracks=None) -> list:
     """The songs for the album's letter of clearance: the approved ones, once ZAMCOPS has decided on every song. Empty until then."""
     tracks = list(album.tracks.order_by("id")) if tracks is None else tracks
-    if not album.submitted_at or any(t.status not in {Work.Status.APPROVED, Work.Status.REJECTED} for t in tracks):
+    if not album.submitted_at or album.songs_missing or any(t.status not in {Work.Status.APPROVED, Work.Status.REJECTED} for t in tracks):
         return []
     return [t for t in tracks if t.status == Work.Status.APPROVED]
 
@@ -324,25 +325,20 @@ def _tell_album_letter(work: Work):
 
 
 def check_song_files(work: Work):
-    if work.work_type in ("SONG", "INSTRUMENTAL"):
-        if not work.has_receipt:
-            raise RepertoireError("Attach your studio receipt before submitting. It is the only document needed — no letters or IDs from your co-writers.")
-        if not (work.has_front and work.has_back):
-            raise RepertoireError("Add the front and back cover you will use to market this work. Generic or placeholder covers are not accepted.")
+    if work.work_type in ("SONG", "INSTRUMENTAL") and not work.has_front:
+        raise RepertoireError("Add the front cover you will use to market this work. Generic or placeholder covers are not accepted.")
 
 
 def album_missing(album) -> list[str]:
     missing = []
     if not album.artwork_thumb:
         missing.append("front cover")
-    if not album.artwork_back:
-        missing.append("back cover")
-    if not album.receipt:
-        missing.append("studio receipt")
     tracks = list(album.tracks.order_by("id"))
     if not tracks:
-        missing.append("at least one track")
-    for t in tracks:
+        missing.append("at least one song")
+    for t in (t for t in tracks if t.status == Work.Status.DRAFT):
+        if not (album.release_url or album.audio_url or t.recordings.exists()):
+            missing.append(f"the recording of “{t.title}”")
         if not t.contributions.exists():
             missing.append(f"writers for “{t.title}”")
         elif reconcile(t)["status"] != "complete":
@@ -352,38 +348,73 @@ def album_missing(album) -> list[str]:
 
 @transaction.atomic
 def submit_album(album):
-    if album.submitted_at:
+    """Send every song not sent yet. After an officer finds songs missing, that is only the ones added since."""
+    new = list(album.tracks.filter(status=Work.Status.DRAFT))
+    if album.submitted_at and not new:
         raise RepertoireError("Already submitted.")
     missing = album_missing(album)
     if missing:
         raise RepertoireError("Before submitting, add: " + ", ".join(missing) + ".")
-    album.submitted_at = timezone.now()
+    if registration_fee(album):
+        raise RepertoireError("You have added songs since. Pay for those too.")
+    album.submitted_at = album.submitted_at or timezone.now()
     album.save(update_fields=["submitted_at"])
-    for t in album.tracks.all():
+    for t in new:
         t.declared_at = album.declared_at
         submit_work(t)
-        notify_collaborators(t)
+    notify_collaborators(*new)
+
+
+def _has_paid(item):
+    return item.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"])
+
+
+def blocks_owed(item) -> int:
+    """Blocks of 10 songs still to pay for before this song or album can be sent. A song alone is one block. Songs in a
+    catalogue or album are covered by it, and songs already sent are never charged again."""
+    from django.db.models import Sum
+
+    from apps.memberships.tariffs import song_blocks
+
+    if isinstance(item, Work):
+        return 0 if item.submitted_at or item.catalogue_id or item.album_id or _has_paid(item).exists() else 1
+    songs = list(item.tracks.values_list("status", flat=True))
+    sent = sum(s != Work.Status.DRAFT for s in songs)
+    if item.submitted_at and sent == len(songs):
+        return 0
+    paid = _has_paid(item).aggregate(n=Sum("blocks"))["n"] or 0
+    return max(song_blocks(max(len(songs), 1)) - max(paid, song_blocks(sent)), 0)
 
 
 def registration_fee(item):
-    """What is still owed before this song or album can be submitted: one fee per song registered alone, one per
-    album (at most 10 songs). Songs in a catalogue or album are covered by its fee, and a corrected song is never
-    charged again. Nothing is owed until members can actually pay online."""
+    """What is still owed before this song or album can be sent. Nothing is owed until members can actually pay online."""
+    from apps.memberships.tariffs import block_price
     from apps.payments.services import payments_open
 
-    covered = item.submitted_at or getattr(item, "catalogue_id", None) or getattr(item, "album_id", None)
-    if covered or item.payments.filter(status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists() or not payments_open(item.member if isinstance(item, Album) else item.submitted_by):
-        return Decimal("0.00")
-    return settings.SERVICE_FEE_SONG_BLOCK
+    n = blocks_owed(item)
+    return n * block_price() if n and payments_open(item.member if isinstance(item, Album) else item.submitted_by) else Decimal("0.00")
 
 
 def start_registration_payment(member: Member, item):
+    """The invoice for a song or album: a payment waiting for the member, and an email with what it is for."""
     from apps.payments.models import Payment
     from apps.payments.services import start_payment
 
     if isinstance(item, Work):
-        return start_payment(member, Payment.Purpose.SONG, work=item)[0]
-    return start_payment(member, Payment.Purpose.ALBUM, album=item)[0]
+        p = start_payment(member, Payment.Purpose.SONG, work=item)[0]
+    else:
+        p = start_payment(member, Payment.Purpose.ALBUM, album=item, blocks=blocks_owed(item))[0]
+    _send_invoice(p)
+    return p
+
+
+def _send_invoice(p):
+    from django.core.cache import cache
+
+    from .tasks import email_invoice
+
+    if cache.add(f"invoice:{p.reference}", 1, 7 * 24 * 3600):  # pressing the button again does not send it again
+        transaction.on_commit(lambda: email_invoice.delay(p.pk))
 
 
 def on_registration_paid(payment):
@@ -431,6 +462,94 @@ def set_collaborator(work: Work, party: Party, role: str, percentage, actor=None
     c = add_contribution(work, party, role)
     add_claim(work, C.Kind.COPYRIGHT_OWNERSHIP, party, percentage, source=source, actor=actor)
     return c
+
+
+def equal_shares(n: int) -> list[Decimal]:
+    """n shares that add up to exactly 100."""
+    each = (HUNDRED / n).quantize(Decimal("0.01"), rounding="ROUND_DOWN")
+    return [HUNDRED - each * (n - 1)] + [each] * (n - 1)
+
+
+@transaction.atomic
+def set_writers(works, writers, actor=None):
+    """Put the same people on each of these songs, replacing who was there. `writers` is [(party, role, share)]."""
+    if not writers or len(writers) > 20:
+        raise RepertoireError("Add between 1 and 20 writers.")
+    if len({p.id for p, _, _ in writers}) != len(writers):
+        raise RepertoireError("The same person is listed twice.")
+    if sum(s for _, _, s in writers) != HUNDRED or any(s <= 0 for _, _, s in writers):
+        raise RepertoireError("The shares must add up to exactly 100%.")
+    for w in works:
+        if w.status != Work.Status.DRAFT:
+            raise RepertoireError(f"“{w.title}” has been submitted and can no longer be edited.")
+        w.contributions.all().delete()
+        w.claims.all().delete()
+        for party, role, share in writers:
+            set_collaborator(w, party, role, share, actor)
+
+
+def past_writers(member: Member, limit: int | None = 12) -> list[Party]:
+    """People this member has written with before, and a publisher's artists, the most used first."""
+    from django.db.models import Count, Q
+
+    me = party_for_member(member)
+    return list(Party.objects.filter(Q(contributions__work__submitted_by=member) | Q(rosters__publisher=member)).exclude(pk=me.pk)
+                .annotate(n=Count("contributions")).select_related("member").order_by("-n", "name")[:limit])
+
+
+@transaction.atomic
+def set_songs(album, titles: list[dict]):
+    """Make the album's unsent songs these, in this order: [{"id": existing or None, "title"}]. Songs already sent stay."""
+    rows = [(r.get("id"), " ".join(str(r.get("title") or "").split())[:250]) for r in titles if isinstance(r, dict)]
+    if any(not t for _, t in rows):
+        raise RepertoireError("Every song needs a title.")
+    drafts = {w.id: w for w in album.tracks.filter(status=Work.Status.DRAFT)}
+    sent = album.tracks.exclude(status=Work.Status.DRAFT).count()
+    if len(rows) + sent > Album.MAX_TRACKS:
+        raise RepertoireError(f"Send at most {Album.MAX_TRACKS} songs at a time.")
+    if album.submitted_at and len(rows) and len(rows) + sent > (album.songs_counted or 0):
+        raise RepertoireError(f"ZAMCOPS found {album.songs_counted or sent} songs on this release. Add only the missing ones.")
+    keep = {i for i, _ in rows if i in drafts}
+    for i, w in drafts.items():
+        if i not in keep:
+            w.delete()
+    for i, t in rows:
+        if i in keep:
+            if drafts[i].title != t:
+                drafts[i].title = t
+                drafts[i].save(update_fields=["title", "title_key"])
+        else:
+            create_work(album.member, t, album=album)
+
+
+@transaction.atomic
+def count_songs(album, officer, counted: int, request=None):
+    """An officer listened and found more songs than were sent. The album opens for the rest, and only the extra is charged."""
+    have = album.tracks.count()
+    if not album.submitted_at:
+        raise RepertoireError("This has not been submitted yet.")
+    if not have <= counted <= Album.MAX_TRACKS:
+        raise RepertoireError(f"Give the full number of songs, between {have} and {Album.MAX_TRACKS}.")
+    album.songs_counted = counted if counted > have else None
+    album.save(update_fields=["songs_counted"])
+    audit.log(officer, "album.count", album, f"{album.reference}: {counted} songs found, {have} sent", request)
+    if counted > have:
+        n = counted - have
+        _tell(album, "Songs are missing", f"ZAMCOPS found {counted} songs on {album.title}, and you sent {have}. Add the other {n}. If they take you past the songs you paid for, you pay only the difference.")
+
+
+def ask_for_audio(album, officer, request=None):
+    album.audio_asked_at = timezone.now()
+    album.save(update_fields=["audio_asked_at"])
+    audit.log(officer, "album.ask_audio", album, album.reference, request)
+    _tell(album, "ZAMCOPS needs your recordings", f"To check {album.title}, ZAMCOPS needs the recordings. Add a shared folder link, such as Google Drive, or upload the files.")
+
+
+def _tell(album, title: str, body: str):
+    from .tasks import email_about_album
+
+    Notification.objects.create(user=album.member.user, title=title, body=body, url=f"/albums/{album.pk}")
+    transaction.on_commit(lambda: email_about_album.delay(album.pk, title, body))
 
 
 @transaction.atomic
@@ -491,16 +610,17 @@ def respond_to_credit(member: Member, contribution: Contribution, action: str, n
     return contribution
 
 
-def notify_collaborators(work: Work):
-    """Tell each member named on a submitted work that they have a credit to confirm."""
-    from apps.zcore.models import Notification
-
-    for c in work.contributions.select_related("party__member__user"):
-        m = c.party.member
-        if m and m.id != work.submitted_by_id:
-            Notification.objects.create(user=m.user, title="You were listed on a work",
-                                        body=f"{work.submitted_by.display_name} listed you as {c.get_role_display().lower()} on “{work.title}”. Confirm or dispute it in My Rights.",
-                                        url="/rights")
+def notify_collaborators(*works: Work):
+    """Tell each member named on the submitted works that they have credits to confirm. One message each, however many songs."""
+    by = {}
+    for w in works:
+        for c in w.contributions.select_related("party__member__user"):
+            if c.party.member_id and c.party.member_id != w.submitted_by_id:
+                by.setdefault(c.party.member.user, []).append((w, c))
+    for user, rows in by.items():
+        w, c = rows[0]
+        what = f"as {c.get_role_display().lower()} on “{w.title}”. Confirm or dispute it" if len(rows) == 1 else f"as a writer on {len(rows)} songs of “{w.album.title}”. Confirm or dispute them"
+        Notification.objects.create(user=user, title="You were listed on a work", body=f"{w.submitted_by.display_name} listed you {what} in My Rights.", url="/rights")
 
 
 def make_thumbnail(work: Work, upload, side: str = "front"):

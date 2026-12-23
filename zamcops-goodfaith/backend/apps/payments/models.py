@@ -40,6 +40,7 @@ class Payment(models.Model):
     album = models.ForeignKey("repertoire.Album", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     years = models.PositiveSmallIntegerField(default=1, help_text="Membership years this pays for.")
+    blocks = models.PositiveSmallIntegerField(default=1, help_text="Songs and albums: how many blocks of 10 songs this pays for.")
     service_fee = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"), help_text="The part of the amount that is the portal service fee.")
     currency = models.CharField(max_length=3, default="ZMW")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)

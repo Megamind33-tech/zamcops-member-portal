@@ -394,7 +394,7 @@ def payment_pay(request, reference):
     if p.status != Payment.Status.PENDING:
         return Response({"payment": payment_dict(p), "redirect_url": ""})
     try:
-        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount, years=p.years, work=p.work, album=p.album)
+        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount, years=p.years, work=p.work, album=p.album, blocks=p.blocks)
     except pay.PaymentError as e:
         return bad(str(e), 409)
     return Response({"payment": payment_dict(p), "redirect_url": init.redirect_url, "instructions": init.instructions})
@@ -486,7 +486,7 @@ def work_dict(w: Work, detail=False) -> dict:
                                "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(), "dispute_note": c.dispute_note,
                                "share": str(sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))),
                                "invite": None if c.party.is_member else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
-            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_receipt": w.work_type in ("SONG", "INSTRUMENTAL") and not w.album_id,
+            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_cover": w.work_type in ("SONG", "INSTRUMENTAL"),
             "claims": [{"id": c.id, "holder": c.holder.name, "holder_id": c.holder_id, "holder_ipi": c.holder.ipi_number, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
                         "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
@@ -665,7 +665,7 @@ def declared(request) -> bool:
 def work_submit(request, pk):
     w = _own_work(request, pk)
     if w.album_id and not w.album.submitted_at:
-        return bad("This track belongs to an album. Submit the whole album from its page — its covers and receipt are added once there.", 409)
+        return bad("This track belongs to an album. Submit the whole album from its page.", 409)
     svc.check_song_files(w)
     svc.check_can_submit(w)
     if not declared(request):
