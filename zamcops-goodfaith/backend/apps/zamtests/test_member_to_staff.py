@@ -53,6 +53,7 @@ class MemberSharesReachStaffTests(TestCase):
         self.m = Member.objects.get(email="share@example.zm")
         self.c.patch(f"{API}/me/", {"date_of_birth": "1990-05-01", "national_id_type": "NRC", "national_id_number": "123456/10/1", "physical_address": "Lusaka"}, format="json")
         self.c.post(f"{API}/me/documents/", {"doc_type": "ID", "file": SimpleUploadedFile("nrc.pdf", PDF)}, format="multipart")
+        self.c.post(f"{API}/me/documents/", {"doc_type": "ID_BACK", "file": SimpleUploadedFile("nrc.pdf", PDF)}, format="multipart")
         self.assertEqual(self.c.post(f"{API}/me/photo/", {"file": SimpleUploadedFile("me.jpg", jpeg_bytes(), content_type="image/jpeg")}, format="multipart").status_code, 200)
         self.assertEqual(self.c.post(f"{API}/me/signature/", {"image": signature_data_url()}, format="json").status_code, 200)
         self.staff = cl(officer("MEMBERSHIP_OFFICER", "membership-officer@example.zm"))
@@ -68,7 +69,7 @@ class MemberSharesReachStaffTests(TestCase):
         detail = self.staff.get(f"{API}/staff/applications/{self.m.id}/").data
         self.assertTrue(detail["has_photo"])
         self.assertTrue(detail["has_signature"])
-        self.assertEqual([d["type"] for d in detail["documents"]], ["ID"])
+        self.assertEqual([d["type"] for d in detail["documents"]], ["ID", "ID_BACK"])
 
         doc = detail["documents"][0]["id"]
         self.assertEqual(self.staff.get(f"{API}/staff/files/member-document/{doc}/").status_code, 200)
@@ -92,6 +93,7 @@ class ContinueToPaymentTests(TestCase):
         self.m = Member.objects.get(email="pay@example.zm")
         self.c.patch(f"{API}/me/", {"date_of_birth": "1990-05-01", "national_id_type": "NRC", "national_id_number": "123456/10/1", "physical_address": "Lusaka"}, format="json")
         self.c.post(f"{API}/me/documents/", {"doc_type": "ID", "file": SimpleUploadedFile("nrc.pdf", PDF)}, format="multipart")
+        self.c.post(f"{API}/me/documents/", {"doc_type": "ID_BACK", "file": SimpleUploadedFile("nrc.pdf", PDF)}, format="multipart")
         self.c.post(f"{API}/me/signature/", {"image": signature_data_url()}, format="json")
 
     def test_without_a_payment_provider_the_click_says_so_and_stays_a_draft(self):

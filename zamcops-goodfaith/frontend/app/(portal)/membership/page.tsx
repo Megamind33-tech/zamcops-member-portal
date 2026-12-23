@@ -32,12 +32,14 @@ const fieldsFor = (c: string) => [...COMMON, ...(c === "PUBLISHER" ? PUBLISHER :
 
 const DOC_TYPES: Record<string, [string, string][]> = {
   PUBLISHER: [["BUSINESS_REG", "Business registration"], ["PUBLISHING_AGREEMENT", "Publishing agreement"], ["MANDATE", "Rights administration mandate"], ["OTHER", "Other"]],
-  PERSON: [["ID", "National ID / passport"], ["ADDRESS", "Proof of address"], ["OTHER", "Other"]],
+  PERSON: [["ID", "Passport or other ID"], ["ADDRESS", "Proof of address"], ["OTHER", "Other"]],
 };
+
+const NRC_TYPES: [string, string][] = [["ID", "NRC, front"], ["ID_BACK", "NRC, back"], ["ADDRESS", "Proof of address"], ["OTHER", "Other"]];
 
 const MISSING: Record<string, string> = {
   privacy_consent_at: "privacy consent", representatives: "at least one representative", business_registration_document: "business registration document",
-  id_document: "ID document", legal_name: "legal name", phone: "mobile number", physical_address: "physical address", date_of_birth: "date of birth",
+  id_document: "ID document", id_back_document: "the back of your NRC", legal_name: "legal name", phone: "mobile number", physical_address: "physical address", date_of_birth: "date of birth",
   national_id_type: "ID type", national_id_number: "ID number", nationality: "nationality", registration_number: "registration number", contact_person: "contact person",
   author_category: "what you write",
 };
@@ -92,7 +94,12 @@ export default function Membership() {
 
   if (!member) return <Loading />;
   if (member.legacy_import && member.status === "PENDING_PAYMENT") return <><PageHead title="My membership" /><ActivationCard /></>;
-  const editable = member.status === "DRAFT" || member.status === "PENDING_PAYMENT";
+  const editable = member.status === "DRAFT" || member.status === "PENDING_PAYMENT" || member.status === "REJECTED";
+  const sentBack = member.status === "REJECTED";
+  const nrc = member.category !== "PUBLISHER" && !["PASSPORT", "OTHER"].includes(form.national_id_type ?? "");
+  const has = (t: string) => (docs.data ?? []).some((x) => x.doc_type === t);
+  const lateBack = member.status === "ACTIVE" && nrc && !!docs.data && !has("ID_BACK");  // joined before the portal asked for both sides
+  const kind = lateBack ? "ID_BACK" : docType === "ID_BACK" && !nrc ? "ID" : docType;
   const fields = fieldsFor(member.category);
 
   async function save(e?: React.FormEvent) {
@@ -141,9 +148,9 @@ export default function Membership() {
     e.target.value = "";
     if (!file) return;
     const fd = new FormData();
-    fd.set("doc_type", docType);
+    fd.set("doc_type", kind);
     fd.set("file", file);
-    try { await upload("/me/documents/", fd); await docs.reload(); await refresh(); setMsg({ kind: "green", text: `${file.name} uploaded.` }); }
+    try { await upload("/me/documents/", fd); await docs.reload(); await refresh(); setMsg({ kind: "green", text: `${file.name} uploaded.` }); if (kind === "ID" && nrc && !has("ID_BACK")) setDocType("ID_BACK"); }
     catch (err) { setMsg({ kind: "red", text: err instanceof Error ? err.message : "Upload failed." }); }
   }
 
@@ -165,7 +172,7 @@ export default function Membership() {
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         {!member.has_signature && <Alert><b>Sign your application.</b> Draw your signature below. Your application form is only issued once it is signed, and it is signed onto your Deed of Assignment too.</Alert>}
-        {member.status === "REJECTED" && <Alert kind="red"><b>Application not approved.</b> {member.rejection_reason || "Contact ZAMCOPS for details."}</Alert>}
+        {member.status === "REJECTED" && <Alert kind="red"><b>ZAMCOPS needs you to correct something.</b> {member.rejection_reason || "Contact ZAMCOPS for details."} Then press Send again at the bottom of this page. You do not pay again.</Alert>}
         {issued && (
           <div className="tools above">
             {member.status === "ACTIVE" && <button className="btn" disabled={!member.has_photo} title={member.has_photo ? "" : "Add your photo first"} onClick={() => dl("/me/card.pdf", "ZAMCOPS-ID-card.pdf")}>Download ID card</button>}
@@ -230,14 +237,14 @@ export default function Membership() {
       <section className="panel">
       <section className="card">
         <h2>Supporting documents</h2>
-        <p className="muted small under">PDF or photo. Private.</p>
+        <p className="muted small under">PDF or photo. Private.{nrc ? " Add both sides of your NRC: the front, then the back." : ""}</p>
         {docs.loading ? <Loading /> : docs.error ? <LoadError message={docs.error} retry={docs.reload} /> : (docs.data ?? []).length === 0 ? <p className="muted">Nothing uploaded yet.</p> : (
           <ul className="feed">{docs.data!.map((d) => <li key={d.id}><span className="dot" /><div><b>{d.doc_type_label}</b><div className="small muted">{date(d.uploaded_at)}</div></div><Badge status={d.review} /></li>)}</ul>
         )}
-        {(editable || member.status === "SUBMITTED") && (
+        {(editable || member.status === "SUBMITTED" || lateBack) && (
           <div className="row above">
-            <select className="input w-auto" aria-label="Document type" value={docType} onChange={(e) => setDocType(e.target.value)}>
-              {DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            <select className="input w-auto" aria-label="Document type" value={kind} onChange={(e) => setDocType(e.target.value)}>
+              {(lateBack ? NRC_TYPES.filter(([v]) => v === "ID_BACK") : nrc ? NRC_TYPES : DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             <label className="btn ghost">Choose file<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={addDoc} /></label>
           </div>
@@ -250,12 +257,12 @@ export default function Membership() {
 
       {editable && (
         <section className="panel">
-          <h2 className="panel-title">Apply</h2>
-          <p className="muted">Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed.</p>
+          <h2 className="panel-title">{sentBack ? "Send it again" : "Apply"}</h2>
+          <p className="muted">{sentBack ? "Your fee is already paid. Correct what ZAMCOPS asked for, then send your application again." : "Submitting saves your details and takes you to pay the registration fee. Your application goes to ZAMCOPS once payment is confirmed."}</p>
           {applyErr && <Alert kind="red">{applyErr}</Alert>}
-          {member.category === "PUBLISHER" && !member.existing_member && <YearsPicker id="ay" value={years} onChange={setYears} />}
+          {member.category === "PUBLISHER" && !member.existing_member && !sentBack && <YearsPicker id="ay" value={years} onChange={setYears} />}
           <button className="btn" onClick={apply} disabled={busy || member.missing.length > 0}>
-            {member.status === "PENDING_PAYMENT" ? "Continue to payment" : "Submit and pay"}
+            {sentBack ? "Send again" : member.status === "PENDING_PAYMENT" ? "Continue to payment" : "Submit and pay"}
           </button>
           {member.missing.length > 0 && <p className="small muted">Complete the details above first.</p>}
         </section>

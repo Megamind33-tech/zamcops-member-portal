@@ -15,7 +15,7 @@ from apps.accounts import recovery, staff_invites
 from apps.accounts.models import Role
 from apps.zcore import audit
 from apps.zcore.access import PAGES, pages_for
-from apps.zcore.roles import ROLE_LABELS, ROLE_PERMISSIONS
+from apps.zcore.roles import ROLE_LABELS, ROLE_PERMISSIONS, sync_roles
 
 from .staff import _page, staff_only
 from .views import bad
@@ -37,12 +37,20 @@ def _roles(u):
     return [g for g in u.groups.values_list("name", flat=True) if g in OFFICER_ROLES]
 
 
+def _give_roles(u, roles):
+    """Exactly these officer roles. A role missing from the database is created, never silently skipped."""
+    if Group.objects.filter(name__in=roles).count() != len(set(roles)):
+        sync_roles()
+    u.groups.remove(*Group.objects.filter(name__in=OFFICER_ROLES))
+    u.groups.add(*Group.objects.filter(name__in=roles))
+
+
 def _row(u):
     m = getattr(u, "member", None) if hasattr(u, "member") else None
     return {
         "id": u.id, "email": u.email or u.username, "name": u.get_full_name() or (m.display_name if m else "") or u.username,
         "kind": _kind(u), "active": u.is_active, "two_factor": u.is_2fa_enabled, "invited": staff_invites.is_invited(u),
-        "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)], "closed_pages": u.closed_pages,
+        "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)], "kept_roles": [g.name for g in u.groups.all() if g.name in OFFICER_ROLES], "closed_pages": u.closed_pages,
         "helps_recovery": u.helps_recovery,
         "last_login": u.last_login, "joined": u.date_joined,
         "member": {"id": m.id, "number": m.member_number, "category": m.get_category_display(), "status": m.get_status_display()} if m else None,
@@ -124,7 +132,7 @@ def _create_staff(request):
         return bad(str(e))
     u.set_unusable_password()  # they choose their own from the emailed link
     u.save()
-    u.groups.set(Group.objects.filter(name__in=roles))
+    _give_roles(u, roles)
     audit.log(request.user, "user.created", u, f"Added staff account {email} ({', '.join(roles)}){_closed_note(closed, roles)}", request, roles=roles, closed_pages=closed)
     try:
         _invite(u, request.user)
@@ -165,8 +173,7 @@ def user_action(request, pk, action):
         if nothing and not u.is_superuser:
             return bad(NOTHING_OPEN)
         u.closed_pages = closed
-        u.groups.remove(*Group.objects.filter(name__in=OFFICER_ROLES))
-        u.groups.add(*Group.objects.filter(name__in=roles))
+        _give_roles(u, roles)
         summary = f"Set roles of {u.email} to {', '.join(roles) or 'none'}{_closed_note(closed, roles)}"
         extra["roles"], extra["closed_pages"] = roles, closed
     elif action == "set_name":
@@ -193,8 +200,18 @@ def user_action(request, pk, action):
     elif action == "revoke_super":
         if u.is_superuser and _active_supers() <= 1:
             return bad("This is the only active super administrator.", 409)
-        u.is_superuser = False
-        summary = f"Removed super administrator from {u.email}"
+        # They must keep a role, or every page of the console closes for them.
+        sent = request.data.get("roles")
+        roles = [r for r in (sent if isinstance(sent, list) else [g.name for g in u.groups.all()]) if r in OFFICER_ROLES]
+        if not roles:
+            return bad("Choose the role they will have instead. Without one, every page is closed to them.", 409)
+        closed, nothing = _closed(request.data, roles, u.closed_pages)
+        if nothing:
+            return bad(NOTHING_OPEN)
+        u.is_superuser, u.closed_pages = False, closed
+        _give_roles(u, roles)
+        summary = f"Removed super administrator from {u.email}. Roles now: {', '.join(roles)}{_closed_note(closed, roles)}"
+        extra["roles"], extra["closed_pages"] = roles, closed
     elif action == "suspend":
         if u.is_superuser and _active_supers() <= 1:
             return bad("This is the only active super administrator.", 409)

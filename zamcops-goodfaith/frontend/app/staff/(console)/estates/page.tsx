@@ -110,7 +110,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
   const [paying, setPaying] = useState<Heir | null>(null);
   const set = (x: Detail, text = "Saved.") => { setData(x); setMsg({ kind: "green", text }); setPaying(null); onChanged(); };
   const fail = (x: unknown) => setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." });
-  const view = (path: string) => openFile(path).catch(fail);
+  const view = (path: string, title: string) => openFile(path, title).catch(fail);
   const left = d ? Math.max(0, 100 - Number(d.heirs_total)) : 0;
   return (
     <SlideOver title={d ? d.member.name : "Estate"} eyebrow="Estate" onClose={onClose}>
@@ -124,8 +124,8 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
             <KV k="Royalties to pay">K{d.balance.available}</KV>
           </div>
           <div className="row">
-            <button className="btn small ghost" onClick={() => view(d.certificate)}>📎 Death certificate</button>
-            {d.letters && <button className="btn small ghost" onClick={() => view(d.letters!)}>📎 Letters of administration</button>}
+            <button className="btn small ghost" onClick={() => view(d.certificate, "Death certificate")}>📎 Death certificate</button>
+            {d.letters && <button className="btn small ghost" onClick={() => view(d.letters!, "Letters of administration")}>📎 Letters of administration</button>}
           </div>
           {d.notes && <p className="small muted">{d.notes}</p>}
 
@@ -136,7 +136,7 @@ function Panel({ id, onClose, onChanged }: { id: number; onClose: () => void; on
               <span><b>{h.name}</b><small className="muted">{h.relationship}{h.phone ? ` · ${h.phone}` : ""} · paid K{h.paid}</small></span>
               <span className="row tight">
                 <b className="num">{h.share}%</b>
-                {h.proof && <button className="btn small ghost" aria-label={`Proof for ${h.name}`} onClick={() => view(h.proof!)}>📎</button>}
+                {h.proof && <button className="btn small ghost" aria-label={`Proof for ${h.name}`} onClick={() => view(h.proof!, `Proof for ${h.name}`)}>📎</button>}
                 {finance && Number(d.balance.available) > 0 && <button className="btn small" onClick={() => setPaying(h)}>Pay</button>}
                 {manage && !d.rights_passed_at && <button className="btn small ghost danger" aria-label={`Remove ${h.name}`} onClick={() => window.confirm(`Remove ${h.name}?`) && post<Detail>(`/staff/estates/${id}/remove_heir/`, { heir_id: h.id }).then((x) => set(x)).catch(fail)}>✕</button>}
               </span>

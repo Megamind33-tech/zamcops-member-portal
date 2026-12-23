@@ -123,13 +123,16 @@ def register(request):
 
 
 # ------------------------------------------------------------------ me
+OPEN_APPLICATION = {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT, Member.Status.REJECTED}  # REJECTED: sent back to be corrected
+
+
 @api_view(["GET", "PATCH"])
 @permission_classes([IsMember])
 @parser_classes(MULTI)
 def me(request):
     m = _member(request)
     if request.method == "PATCH":
-        if m.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}:
+        if m.status not in OPEN_APPLICATION:
             return bad("Your details can no longer be edited online. Contact ZAMCOPS to change them.", 409)
         s = S.MemberSerializer(m, data=request.data, partial=True, context={"strict": True})
         s.is_valid(raise_exception=True)
@@ -139,7 +142,7 @@ def me(request):
             return bad("Those details match another member.", 409)
         m.refresh_from_db()
     # same gate as submit_application: a member who is waiting to pay must still have everything the submit checks
-    open_application = m.status in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT}
+    open_application = m.status in OPEN_APPLICATION
     return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if open_application else []})
 
 
@@ -149,7 +152,8 @@ def me(request):
 def my_documents(request):
     m = _member(request)
     if request.method == "POST":
-        if m.status not in {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT, Member.Status.SUBMITTED}:
+        adds_back = request.data.get("doc_type") == "ID_BACK" and m.status == Member.Status.ACTIVE and m.needs_id_back
+        if m.status not in OPEN_APPLICATION | {Member.Status.SUBMITTED} and not adds_back:
             return bad("Documents can no longer be added online.", 409)
         s = S.MemberDocumentSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -300,6 +304,8 @@ def dashboard(request):
     next_actions = []
     if m.status == "DRAFT":
         next_actions.append({"code": "complete_application", "label": "Complete your application", "missing": ms.missing_fields(m)})
+    if m.status == "REJECTED":
+        next_actions.append({"code": "fix_application", "label": "Correct your application and send it again"})
     if m.status == "PENDING_PAYMENT" and not m.fee_paid_at:
         next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
     if m.status in {"ACTIVE", "LAPSED"} and (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)):
@@ -316,6 +322,8 @@ def dashboard(request):
         n = sum(1 for c in svc.collaboration_requests(m) if c.confirmation == "PENDING")
         if n:
             next_actions.insert(0, {"code": "confirm_credits", "label": f"{n} work{'s' if n != 1 else ''} list{'s' if n == 1 else ''} you as a co-writer — confirm your credit"})
+    if m.is_member and not m.user.is_2fa_enabled:
+        next_actions.append({"code": "two_factor", "label": "Protect your account with an authenticator app (recommended)"})
     if counts.get("REJECTED"):
         next_actions.append({"code": "fix_rejected", "label": "Fix works that need changes"})
     return Response({

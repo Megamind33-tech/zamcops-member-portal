@@ -9,7 +9,7 @@ import { useStaff, type Page } from "@/lib/staff";
 type Role = { code: string; label: string };
 type StaffPage = Role & { group: string; roles: string[] };
 type Row = {
-  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; invited: boolean; roles: Role[]; closed_pages: string[]; helps_recovery: boolean;
+  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; invited: boolean; roles: Role[]; kept_roles: string[]; closed_pages: string[]; helps_recovery: boolean;
   last_login: string | null; joined: string; member: { id: number; number: string | null; category: string; status: string } | null;
 };
 type List = Page<Row> & { roles: Role[]; pages_list: StaffPage[]; recovery_helpers: number; counts: { staff: number; member: number; suspended: number } };
@@ -117,7 +117,7 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
   };
   const self = d?.email === meId;
   const isSuper = d?.roles.some((r) => r.code === "SUPER_ADMIN");
-  const current = picked ?? d?.roles.map((r) => r.code).filter((c) => c !== "SUPER_ADMIN") ?? [];
+  const current = picked ?? d?.kept_roles ?? [];
   const closed = shut ?? d?.closed_pages ?? [];
   return (
     <SlideOver title={d?.name ?? "User"} eyebrow={d ? (d.kind === "staff" ? "Staff" : d.kind === "member" ? "Member" : "Account") : "User"} onClose={onClose}>
@@ -133,6 +133,7 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
               </div>
             </Alert>
           )}
+          {d.kind === "staff" && d.roles.length === 0 && <Alert kind="red">This person has no role, so every page is closed to them. Tick a role below, then press Save access.</Alert>}
           <div className="kv-grid">
             <KV k="Email">{d.email}</KV>
             <KV k="Access">{d.invited ? "Invited" : d.active ? "Active" : "Suspended"}</KV>
@@ -157,13 +158,14 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
           {d.kind === "staff" && !self && (
             <>
               <h3>Roles</h3>
-              {isSuper ? <p className="muted">Super administrator: every area.</p> : <RolePicks all={roles} value={current} onChange={setPicked} />}
-              {!isSuper && (
+              {isSuper && <p className="muted">Super administrator: every page, the service fees and all users. To take this away, tick the role they will have instead.</p>}
+              <RolePicks all={roles} value={current} onChange={setPicked} />
+              {(!isSuper || current.length > 0) && (
                 <>
                   <h3>Pages they can open</h3>
                   <p className="muted small">Untick a page to close it for this person.</p>
                   <PagePicks pages={pages} roles={current} closed={closed} onChange={setShut} />
-                  {(picked || shut) && <button className="btn" onClick={() => act("set_roles", { roles: current, closed_pages: closed })}>Save access</button>}
+                  {isSuper ? <div><button className="btn danger" onClick={() => act("revoke_super", { roles: current, closed_pages: closed }, `Remove super administrator from ${d.email}? They keep only the pages ticked here.`)}>Remove super admin</button></div> : (picked || shut) && <button className="btn" onClick={() => act("set_roles", { roles: current, closed_pages: closed })}>Save access</button>}
                 </>
               )}
             </>
@@ -178,9 +180,7 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
                   : <button className="btn" onClick={() => act("restore")}>Restore</button>}
                 <button className="btn ghost" onClick={() => act("reset_password", undefined, `Make a new temporary password for ${d.email}?`)}>🔑 New password</button>
                 {d.two_factor && <button className="btn ghost" onClick={() => act("reset_2fa", undefined, `Reset two-factor for ${d.email}? They set it up again at next sign-in.`)}>📱 Reset two-factor</button>}
-                {d.kind === "staff" && (isSuper
-                  ? <button className="btn ghost danger" onClick={() => act("revoke_super", undefined, `Remove super administrator from ${d.email}?`)}>Remove super admin</button>
-                  : <button className="btn ghost" onClick={() => act("grant_super", undefined, `Make ${d.email} a super administrator? They get every area.`)}>★ Make super admin</button>)}
+                {d.kind === "staff" && !isSuper && <button className="btn ghost" onClick={() => act("grant_super", undefined, `Make ${d.email} a super administrator? They see every page, the service fees and all users.`)}>★ Make super admin</button>}
               </div>
             </>
           )}
@@ -231,7 +231,7 @@ export default function Users() {
                   <small>{u.email}{u.member?.number ? ` · ${u.member.number}` : ""}</small>
                   {u.roles.length > 0 && <small className="role-line">{u.roles.map((r) => r.label).join(" · ")}</small>}
                 </span>
-                {!u.active ? <Badge status="REJECTED" label="Suspended" /> : u.invited ? <Badge status="PENDING" label="Invited" /> : u.kind === "staff" && !u.two_factor ? <Badge status="PENDING" label="No 2FA" /> : <Badge status="VERIFIED" label="Active" />}
+                {!u.active ? <Badge status="REJECTED" label="Suspended" /> : u.kind === "staff" && u.roles.length === 0 ? <Badge status="REJECTED" label="No role" /> : u.invited ? <Badge status="PENDING" label="Invited" /> : u.kind === "staff" && !u.two_factor ? <Badge status="PENDING" label="No 2FA" /> : <Badge status="VERIFIED" label="Active" />}
               </button>
             ))}
             <Pager page={data.page} pages={data.pages} onPage={setPage} />

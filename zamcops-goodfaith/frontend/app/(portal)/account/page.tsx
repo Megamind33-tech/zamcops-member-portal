@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
+import { MemberTwoFactor } from "@/components/TwoFactor";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { post } from "@/lib/api";
 import { dateTime } from "@/lib/format";
@@ -11,7 +12,7 @@ import { useSession } from "@/lib/session";
 type N = { id: number; title: string; body: string; created_at: string; read: boolean };
 
 export default function Account() {
-  const { member, logout } = useSession();
+  const { member, logout, refresh } = useSession();
   const router = useRouter();
   const notes = useApi<N[]>("/me/notifications/");
   const docs = useApi<{ id: number; doc_type: string; doc_type_label: string; review: string }[]>("/me/documents/");
@@ -25,7 +26,7 @@ export default function Account() {
   }
   const idDoc = (docs.data ?? []).find((d) => d.doc_type === "ID");
   const kycLabel = !member.national_id_number ? "Not provided" : idDoc ? (idDoc.review === "VERIFIED" ? "Verified" : idDoc.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing";
-  const locked = member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT";
+  const locked = member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT" && member.status !== "REJECTED";
   return (
     <div className="page">
       <section className="panel">
@@ -58,6 +59,11 @@ export default function Account() {
             <button type="button" className="btn danger" onClick={async () => { await logout(); router.replace("/login"); }}>Sign out</button>
           </div>
         </form>
+      </section>
+
+      <section className="panel" id="two-factor">
+        <div className="panel-head"><h2>Two-factor sign-in</h2><Badge status={member.two_factor ? "VERIFIED" : "PENDING"} label={member.two_factor ? "On" : "Recommended"} /></div>
+        <MemberTwoFactor on={member.two_factor} refresh={refresh} />
       </section>
 
       <section className="panel">

@@ -16,10 +16,10 @@ import { startPayment } from "@/lib/pay";
 import { useSession } from "@/lib/session";
 import type { Artist, Dashboard, Royalties, Work } from "@/lib/types";
 
-const words = (k: string) => k.replace(/_/g, " ").replace(/\bnational id number\b/, "ID number").replace(/\bid document\b/, "ID document");
+const words = (k: string) => k.replace(/_/g, " ").replace(/\bnational id number\b/, "ID number").replace(/\bid document\b/, "ID document").replace(/\bid back document\b/, "back of your NRC");
 
 const ACTION_LINK: Record<string, string> = {
-  confirm_credits: "/rights",
+  confirm_credits: "/rights", fix_application: "/membership", two_factor: "/account#two-factor",
   complete_application: "/membership", sign_application: "/membership#signature", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
 };
 
@@ -55,6 +55,7 @@ export default function Home() {
     : m.status === "DRAFT" ? "Finish your profile and documents to apply."
     : m.status === "PENDING_PAYMENT" && m.fee_paid ? "Your fee is paid. ZAMCOPS will now activate your account and your works."
     : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee."
+    : m.status === "REJECTED" ? "ZAMCOPS needs you to correct something on your application. You do not pay again."
     : m.status_label;
   const hello = (
     <header className="hello">

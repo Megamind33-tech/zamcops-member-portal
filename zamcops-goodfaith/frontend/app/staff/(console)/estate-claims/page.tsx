@@ -47,7 +47,7 @@ function Detail({ c: first, canDecide, onDone }: { c: Row; canDecide: boolean; o
       <div className="stack tight">
         {DOCS.map(([k, l]) => (
           <div key={k} className="row spread"><span className="small">{l}</span>
-            {c.documents[k] ? <button className="btn small ghost" onClick={() => openFile(`/staff/estate-claims/${c.id}/file/${k}/`)}>Open</button> : <span className="small muted">Not sent</span>}</div>))}
+            {c.documents[k] ? <button className="btn small ghost" onClick={() => openFile(`/staff/estate-claims/${c.id}/file/${k}/`, l)}>Open</button> : <span className="small muted">Not sent</span>}</div>))}
       </div>
       {c.status === "PENDING" && canDecide && (
         <form onSubmit={setOwner} className="stack tight">

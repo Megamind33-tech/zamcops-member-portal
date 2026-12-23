@@ -40,6 +40,8 @@ def staff_only(*roles):
             u = request.user
             if not u.is_staff:
                 return bad("This area is for ZAMCOPS staff.", 403)
+            if not role_names(u):
+                return bad("Your account has no role yet, so no page is open to you. Ask a super administrator to choose your role under Users.", 403)
             if not has_staff_role(u, *roles):
                 return bad("Your role does not include this area.", 403)
             if not u.is_2fa_enabled:
@@ -185,6 +187,8 @@ def application_detail(request, pk):
          "representatives": [{"name": r.full_name, "position": r.position, "phone": r.phone} for r in m.representatives.all()],
          "payments": [{"reference": p.reference, "purpose": p.get_purpose_display(), "amount": str(p.amount), "status": p.status, "status_label": p.get_status_display()} for p in m.payments.all()],
          "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]],
+         "needs_id_back": m.needs_id_back, "fee_paid": bool(m.fee_paid_at),
+         "works_to_review": [{"id": w.id, "title": w.title, "reference": w.reference} for w in Work.objects.filter(_work_scope(request.user), submitted_by=m, status="SUBMITTED").order_by("submitted_at", "id")[:10]] if can_open(request.user, "works") else [],
          "works_count": m.submitted_works.count(), "wipo": _wipo_summary(m)}
     return Response(d)
 
@@ -195,6 +199,10 @@ def application_action(request, pk, action):
     try:
         if action == "reject":  # there is no approve: the first approved work gives the membership
             ms.reject(m, request.user, request.data.get("reason", ""), request)
+        elif action == "reopen":
+            ms.reopen(m, request.user, request)
+        elif action == "ask-id-back":
+            ms.ask_for_id_back(m, request.user, request)
         else:
             return bad("Unknown action.", 404)
     except ms.MembershipError as e:
@@ -281,6 +289,8 @@ def work_detail(request, pk):
     d["album_receipt"] = bool(w.album_id and w.album.receipt)
     d["submitted_by_name"] = w.submitted_by.display_name
     d["submitted_by_number"] = w.submitted_by.member_number
+    d["gives_membership"] = w.submitted_by.is_applicant
+    d["sent_back"] = w.submitted_by.status == "REJECTED"
     d["override_note"] = w.ownership_override_note
     d["claims"] = [{**c, "history": False} for c in d["claims"]]
     d["superseded"] = [{"holder": c.holder.name, "kind": c.get_kind_display(), "percentage": str(c.percentage), "verification": c.verification} for c in w.claims.filter(superseded_at__isnull=False)]
@@ -291,6 +301,7 @@ def work_detail(request, pk):
 @staff_only(REPERTOIRE, PUBLISHER)
 def work_action(request, pk, action):
     w = get_object_or_404(Work.objects.filter(_work_scope(request.user)), pk=pk)
+    was_applicant = w.submitted_by.is_applicant
     try:
         if action == "approve":
             svc.approve_work(w, request.user, request.data.get("note", ""), request)
@@ -301,7 +312,8 @@ def work_action(request, pk, action):
     except svc.RepertoireError as e:
         return bad(str(e), 409)
     w.refresh_from_db()
-    return Response(_work_row(w))
+    number = w.submitted_by.member_number if was_applicant and w.submitted_by.is_member else None
+    return Response({**_work_row(w), "membership_given": number})
 
 
 @staff_only(REPERTOIRE, PUBLISHER)

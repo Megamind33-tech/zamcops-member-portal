@@ -70,17 +70,19 @@ export async function download(path: string, fallbackName: string): Promise<stri
   return missing ? decodeURIComponent(missing) : "";
 }
 
-/** Open a private staff file in a new tab. Fetched with the sign-in cookie; nothing secret appears in a URL. */
-export async function openFile(path: string): Promise<void> {
-  const tab = window.open("", "_blank");
-  try {
-    const res = await fetch(`${API_URL}/api/zam${path}`, CREDS);
-    if (!res.ok) throw await toError(res);
-    const url = URL.createObjectURL(await res.blob());
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
-  } catch (e) {
-    tab?.close();
-    throw e;
-  }
+export type ViewFile = { path: string; title: string };
+let show: ((files: ViewFile[], at: number) => void) | null = null;
+/** Called by the FileViewer in the page frame, which is what shows the files. */
+export const setViewer = (fn: typeof show) => { show = fn; };
+
+/** Show a private file on the same page. Give the files it belongs with, to step through them without closing. */
+export async function openFile(path: string, title = "File", files: ViewFile[] = [{ path, title }]): Promise<void> {
+  show?.(files, Math.max(0, files.findIndex((f) => f.path === path)));
+}
+
+/** The file itself. Fetched with the sign-in cookie; nothing secret appears in a URL. */
+export async function fetchFile(path: string): Promise<Blob> {
+  const res = await fetch(`${API_URL}/api/zam${path}`, CREDS);
+  if (!res.ok) throw await toError(res);
+  return res.blob();
 }

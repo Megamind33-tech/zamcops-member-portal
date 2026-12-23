@@ -34,7 +34,7 @@ export function Tabs({ value, onChange, items }: { value: string; onChange: (v: 
 export const KV = ({ k, children }: { k: string; children: ReactNode }) => <div><div className="kv-k">{k}</div><div className="wrap-anywhere">{children || "—"}</div></div>;
 
 /** Detail that slides in from the right, so a reviewer keeps their place in the list. Esc or a click outside closes it. */
-export function SlideOver({ title, eyebrow, onClose, children, footer }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function SlideOver({ title, eyebrow, onClose, children, footer, wide }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -46,7 +46,7 @@ export function SlideOver({ title, eyebrow, onClose, children, footer }: { title
   return (
     <>
       <div className="so-back" onClick={onClose} />
-      <aside className="so" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+      <aside className={wide ? "so wide" : "so"} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <header>
           <div>{eyebrow && <div className="kv-k">{eyebrow}</div>}<h2>{title}</h2></div>
           <button className="btn small ghost" onClick={onClose} aria-label="Close panel">Close</button>

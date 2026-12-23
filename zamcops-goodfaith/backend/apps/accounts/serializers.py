@@ -74,7 +74,7 @@ class TwoFactorDisableSerializer(serializers.Serializer):
         user = self.context["request"].user
         if not check_password(attrs["password"], user.password):
             raise serializers.ValidationError({"password": "Incorrect password."})
-        if role_requires_2fa(user.role):
+        if user.is_staff or role_requires_2fa(user.role):  # members choose; officers never do
             raise serializers.ValidationError(
                 "Two-factor authentication cannot be disabled for your role."
             )

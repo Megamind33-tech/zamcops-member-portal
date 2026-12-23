@@ -52,6 +52,7 @@ def complete_application(m: Member):
         MemberDocument.objects.create(member=m, doc_type="BUSINESS_REG", file=SimpleUploadedFile("reg.pdf", PDF))
     else:
         MemberDocument.objects.create(member=m, doc_type="ID", file=SimpleUploadedFile("id.pdf", PDF))
+        MemberDocument.objects.create(member=m, doc_type="ID_BACK", file=SimpleUploadedFile("back.pdf", PDF))
 
 
 def settle(payment: Payment, ok=True) -> Payment:
