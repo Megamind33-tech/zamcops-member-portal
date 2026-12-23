@@ -109,7 +109,7 @@ def _dispute(d: Dispute, detail=False, base="/me/disputes/files/", user=None):
            "evidence": d.evidence_count if hasattr(d, "evidence_count") else d.entries.filter(kind="EVIDENCE").count()}
     if detail:
         out["entries"] = [_entry(e, base) for e in d.entries.all()]
-        out["claims"] = [{"id": c.id, "holder": c.holder.name, "holder_ipi": c.holder.ipi_number, "kind_label": c.get_kind_display(), "percentage": str(c.percentage),
+        out["claims"] = [{"id": c.id, "holder": c.holder.name, "holder_ipi": "" if c.holder.on_register and base.startswith("/me/") else c.holder.ipi_number, "kind_label": c.get_kind_display(), "percentage": str(c.percentage),
                           "rights_category": c.rights_category, "verification": c.verification, "current": c.is_current} for c in d.claims.select_related("holder")]
         out["contribution"] = {"name": d.contribution.party.name, "role": d.contribution.get_role_display()} if d.contribution_id else None
     return out

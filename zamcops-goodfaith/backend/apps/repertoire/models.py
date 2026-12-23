@@ -20,6 +20,7 @@ class Party(models.Model):
     name_key = models.CharField(max_length=200, db_index=True, editable=False)
     member = models.OneToOneField("memberships.Member", null=True, blank=True, on_delete=models.SET_NULL, related_name="party")
     ipi_number = models.CharField(max_length=11, blank=True)
+    wipo_party_id = models.BigIntegerField(null=True, blank=True, unique=True, help_text="Their record on the ZAMCOPS register, when they have no portal account yet.")
     is_publisher = models.BooleanField(default=False)
     email = models.EmailField(blank=True)
     notes = models.CharField(max_length=300, blank=True)
@@ -41,6 +42,11 @@ class Party(models.Model):
     @property
     def is_member(self):
         return self.member_id is not None
+
+    @property
+    def on_register(self):
+        """A ZAMCOPS rights owner who has not opened a portal account yet."""
+        return self.wipo_party_id is not None and self.member_id is None
 
 
 class RosterArtist(models.Model):

@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from apps.memberships.models import Member
 from apps.memberships.tariffs import block_price
-from apps.repertoire import releases
+from apps.repertoire import people, releases
 from apps.repertoire import services as svc
 from apps.repertoire.models import Album, Contribution, Party, RecordingReference, Work
 from apps.zcore import audit
@@ -35,7 +35,7 @@ def _writers(w: Work, me: Party) -> list[dict]:
     for c in w.claims.all():
         if c.kind == "COPYRIGHT_OWNERSHIP" and c.is_current:
             share[c.holder_id] = share.get(c.holder_id, Decimal("0")) + c.percentage
-    return [{"party_id": c.party_id, "name": c.party.name, "role": c.role, "share": str(share.get(c.party_id, Decimal("0"))), "is_member": c.party.is_member,
+    return [{"party_id": c.party_id, "name": c.party.name, "role": c.role, "share": str(share.get(c.party_id, Decimal("0"))), "is_member": c.party.is_member, "on_register": c.party.on_register,
              "me": c.party_id == me.id} for c in w.contributions.all()]
 
 
@@ -60,8 +60,10 @@ def _has_audio(a: Album) -> bool:
 
 
 def _party(request, row: dict) -> Party:
-    """The person a member picked: themselves, an active member, or someone they have already written with. A name is someone not yet a member."""
+    """The person a member picked: themselves, an active member, someone on the ZAMCOPS register, or someone they have already written with. A name is someone not yet a member."""
     m = _member(request)
+    if row.get("register_id"):
+        return people.register_party(row["register_id"])
     if pid := row.get("party_id"):
         me = svc.party_for_member(m)
         p = Party.objects.filter(pk=pid).select_related("member").first() if str(pid).isdigit() else None
@@ -192,7 +194,7 @@ def album_writers(request, pk):
 @api_view(["GET"])
 @permission_classes([IsActiveMember])
 def past_writers(request):
-    return Response([{"party_id": p.id, "name": p.name, "is_member": p.is_member} for p in svc.past_writers(_member(request))])
+    return Response([{"party_id": p.id, "name": p.name, "is_member": p.is_member, "on_register": p.on_register} for p in svc.past_writers(_member(request))])
 
 
 @api_view(["POST", "DELETE"])

@@ -46,7 +46,7 @@ function Person({ c, editable, onRemove, mine }: { c: Contribution; editable: bo
           <b>{c.name}{mine && " (you)"}</b>
           <div className="small muted">{c.role_label}</div>
           <div className="row gap-1.5">
-            {c.is_member ? <Badge status="VERIFIED" label="ZAMCOPS member" /> : <Badge status="PENDING" label="Not a member yet" />}
+            {c.is_member ? <Badge status="VERIFIED" label="ZAMCOPS member" /> : <Badge status="PENDING" label={c.on_register ? "On the ZAMCOPS register" : "Not a member yet"} />}
             {!mine && c.is_member && <Badge status={c.confirmation === "CONFIRMED" ? "VERIFIED" : c.confirmation === "DISPUTED" ? "REJECTED" : "PENDING"} label={c.confirmation_label} />}
           </div>
           <div className="bar"><i style={{ width: `${Math.min(share, 100)}%` }} /></div>
@@ -87,7 +87,7 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
     if (q.trim().length < 3) { timer.current = setTimeout(() => setHits(null), 0); return; }
     timer.current = setTimeout(async () => {
       try {
-        const r = await api<{ results: MemberHit[]; kind: string }>(`/members/search/?q=${encodeURIComponent(q.trim())}`);
+        const r = await api<{ results: MemberHit[]; kind: string }>(`/members/search/?register=1&q=${encodeURIComponent(q.trim())}`);
         setHits(r.results); setKind(r.kind);
       } catch (e) { say("red", e instanceof Error ? e.message : "Search failed."); }
     }, 350);
@@ -104,12 +104,12 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
   const saveMe = async () => { if (await save({ party_id: w.me_party_id, role: myRole, percentage: myPct }, "your share")) say("green", "Your share is saved."); };
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body = picked ? { party_id: picked.party_id, role, percentage: pct } : { name, role, percentage: pct };
+    const body = picked ? { ...(picked.register_id ? { register_id: picked.register_id } : { party_id: picked.party_id }), role, percentage: pct } : { name, role, percentage: pct };
     const who = picked?.name ?? name;
     const r = await save(body, who);
     if (r) {
       setAdvice(r.advice ? { invite: r.advice, name: who } : null);
-      say("green", picked ? `${who} added. They will be asked to confirm once you submit.` : `${who} added.`);
+      say("green", picked && !picked.register_id ? `${who} added. They will be asked to confirm once you submit.` : `${who} added.`);
       setPicked(null); setManual(false); setName(""); setPct(""); setQ(""); setHits(null);
     }
   };
@@ -147,14 +147,14 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
         <h2>Add a co-writer</h2>
         {!manual && !picked && (
           <>
-            <Field label="Search members by full name or NRC number" htmlFor="srch" hint="Type at least 3 letters, or an NRC like 123456/10/1">
+            <Field label="Search by stage name, full name or NRC number" htmlFor="srch" hint="Type at least 3 letters, or an NRC like 123456/10/1">
               <input id="srch" className="input" type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Mumba Chanda  or  445566/10/1" />
             </Field>
             {hits && hits.length > 0 && hits.map((h) => (
-              <button key={h.party_id} type="button" className="pick" onClick={() => { setPicked(h); setRole(h.category === "COMPOSER" ? "COMPOSER" : "AUTHOR"); }}>
+              <button key={h.register_id ?? h.party_id} type="button" className="pick" onClick={() => { setPicked(h); setRole(h.category === "COMPOSER" ? "COMPOSER" : "AUTHOR"); }}>
                 <div className="avatar">{initial(h.name)}</div>
-                <div><b>{h.name}</b>{h.stage_name && <span className="muted"> · {h.stage_name}</span>}<div className="small muted">{h.category_label} · {h.member_number}</div></div>
-                <span className="badge green">Member</span>
+                <div><b>{h.name}</b>{h.stage_name && <span className="muted"> · {h.stage_name}</span>}<div className="small muted">{[h.category_label, h.member_number].filter(Boolean).join(", ")}</div></div>
+                {!h.register_id && <span className="badge green">Member</span>}
               </button>
             ))}
             {hits && hits.length === 0 && (
@@ -166,7 +166,7 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
         {(picked || manual) && (
           <form onSubmit={add}>
             {picked ? (
-              <div className="pick chosen" aria-pressed="true"><div className="avatar">{initial(picked.name)}</div><div><b>{picked.name}</b><div className="small muted">{picked.category_label} · {picked.member_number}</div></div><button type="button" className="btn small ghost" onClick={() => setPicked(null)}>Change</button></div>
+              <div className="pick chosen" aria-pressed="true"><div className="avatar">{initial(picked.name)}</div><div><b>{picked.name}</b><div className="small muted">{[picked.category_label, picked.member_number].filter(Boolean).join(", ")}</div></div><button type="button" className="btn small ghost" onClick={() => setPicked(null)}>Change</button></div>
             ) : (
               <Field label="Full name" htmlFor="mn" hint="As it appears on their NRC"><input id="mn" className="input" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
             )}
@@ -361,7 +361,7 @@ function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean } }) {
       <div>
         {w.contributions.map((c) => <div key={c.id} className="row spread lined"><span><b>{c.name}</b> <span className="muted small">{c.role_label}</span></span><b className="num">{Number(c.share)}%</b></div>)}
       </div>
-      {w.contributions.some((c) => !c.is_member) && <Alert>Some co-writers are not members yet. You can submit now; they can join and claim their share later.</Alert>}
+      {w.contributions.some((c) => !c.is_member && !c.on_register) && <Alert>Some co-writers are not members yet. You can submit now; they can join and claim their share later.</Alert>}
     </section>
   );
 }

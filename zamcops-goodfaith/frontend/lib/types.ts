@@ -30,8 +30,8 @@ export type Dashboard = {
 export type Iswc = { state: string; state_label: string; iswc: string } | null;
 export type Work = { id: number; reference: string; title: string; work_type: string; status: string; status_label: string; language: string; created_at: string; rejection_reason: string; duplicate_flag: boolean; catalogue: number | null; has_artwork: boolean; has_artwork_back: boolean; album: { id: number; title: string; submitted: boolean } | null; iswc: Iswc };
 export type Invite = { message: string; whatsapp: string; register_url: string };
-export type Contribution = { id: number; party_id: number; name: string; is_member: boolean; ipi: string; role: string; role_label: string; confirmation: "PENDING" | "CONFIRMED" | "DISPUTED"; confirmation_label: string; dispute_note: string; share: string; invite: Invite | null };
-export type MemberHit = { party_id: number; name: string; stage_name: string; category: Category; category_label: string; member_number: string | null };
+export type Contribution = { id: number; party_id: number; name: string; is_member: boolean; on_register: boolean; ipi: string; role: string; role_label: string; confirmation: "PENDING" | "CONFIRMED" | "DISPUTED"; confirmation_label: string; dispute_note: string; share: string; invite: Invite | null };
+export type MemberHit = { party_id: number; register_id?: number; name: string; stage_name: string; category: Category; category_label: string; member_number: string | null };
 export type CreditRequest = { id: number; work_id: number; title: string; reference: string; has_artwork: boolean; listed_by: string; role: string; role_label: string; share: string; confirmation: string; confirmation_label: string; needs_match: boolean; listed_as: string; dispute_note: string; work_status: string };
 export type Claim = { id: number; holder: string; kind: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; effective_from: string | null; effective_to: string | null; dispute_note: string };
 export type Ownership = { status: "complete" | "incomplete" | "conflict" | "disputed"; issues: string[] };
@@ -45,7 +45,7 @@ export type MemberDoc = { id: number; doc_type: string; doc_type_label: string; 
 export type Tariffs = { currency: string; membership: Record<Category, { first: Money; renewal: Money; max_years: number } | null>; catalogue: { amount: Money; block_size: number } | null; iswc_billing_enabled: boolean };
 
 export type Album = { id: number; reference: string; title: string; artist: string; status: string; status_label: string; submitted: boolean; has_artwork: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean; fee: Money; songs_missing: number; audio_wanted: boolean; letter: boolean };
-export type ReleaseWriter = { party_id: number; name: string; role: string; share: string; is_member: boolean; me: boolean };
+export type ReleaseWriter = { party_id: number; name: string; role: string; share: string; is_member: boolean; on_register: boolean; me: boolean };
 export type AlbumDetail = Album & { release_url: string; audio_url: string; songs_listed: number | null; songs_counted: number | null; block_price: Money; me: { party_id: number; name: string; publisher: boolean };
   tracks: (Work & { writers: ReleaseWriter[]; has_audio: boolean })[] };
 

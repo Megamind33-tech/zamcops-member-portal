@@ -406,8 +406,11 @@ def work_problems(works) -> dict[int, list[str]]:
 # ------------------------------------------------------------------ IPI on the member
 def copy_ipi(member, party_id: int) -> None:
     """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""
+    from apps.repertoire.people import adopt
+
     from .models import WipoName
 
+    adopt(member, party_id)
     if member.ipi_number:
         return
     names = sorted(WipoName.objects.filter(party_id=party_id).exclude(ipi=""), key=lambda n: (n.name_type != "PA", n.name_id))

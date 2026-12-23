@@ -446,7 +446,7 @@ def nonmember_party(name: str) -> Party:
     from apps.memberships.normalize import normalize_name
 
     name = name.strip()
-    hit = Party.objects.filter(name_key=normalize_name(name), member__isnull=True).first()
+    hit = Party.objects.filter(name_key=normalize_name(name), member__isnull=True, wipo_party_id__isnull=True).first()
     return hit or Party.objects.create(name=name)
 
 
@@ -573,7 +573,7 @@ def collaboration_requests(member: Member):
         keys.add(normalize_name(member.stage_name))
     qs = Contribution.objects.select_related("work", "party", "work__submitted_by").exclude(work__submitted_by=member).exclude(work__status=Work.Status.DRAFT)
     direct = qs.filter(party=mine)
-    unclaimed = qs.filter(party__member__isnull=True, party__name_key__in=keys)
+    unclaimed = qs.filter(party__member__isnull=True, party__wipo_party_id__isnull=True, party__name_key__in=keys)
     return list(direct) + [c for c in unclaimed if c not in direct]
 
 
