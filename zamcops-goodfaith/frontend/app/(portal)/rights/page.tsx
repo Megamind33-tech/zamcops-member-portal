@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
 import { post } from "@/lib/api";
@@ -12,6 +13,7 @@ type R = { id: number; reference: string; title: string; status: string; status_
 
 function Credits() {
   const { data, reload } = useApi<CreditRequest[]>("/me/collaborations/");
+  const router = useRouter();
   const [err, setErr] = useState("");
   const [disputing, setDisputing] = useState<number | null>(null);
   const [note, setNote] = useState("");
@@ -21,7 +23,7 @@ function Credits() {
   const shown = (data ?? []).filter((c) => !hidden.includes(c.id));
   if (shown.length === 0) return null;
   const respond = async (id: number, action: "confirm" | "dispute") => {
-    try { await post(`/me/collaborations/${id}/respond/`, { action, note }); setDisputing(null); setNote(""); await reload(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
+    try { const r = await post<{ case: number | null }>(`/me/collaborations/${id}/respond/`, { action, note }); if (action === "dispute" && r.case) return router.push(`/disputes?case=${r.case}`); setDisputing(null); setNote(""); await reload(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
   };
   return (
     <section className="panel" aria-label="Credits to confirm">
@@ -41,7 +43,7 @@ function Credits() {
                 disputing === c.id ? (
                   <div>
                     <textarea className="input" aria-label="What is wrong" placeholder="What is wrong? e.g. I did not write this." value={note} onChange={(e) => setNote(e.target.value)} />
-                    <div className="row above"><button className="btn small danger" disabled={!note.trim()} onClick={() => respond(c.id, "dispute")}>Send dispute</button><button className="btn small ghost" onClick={() => setDisputing(null)}>Cancel</button></div>
+                    <p className="small muted">Next you can add proof, such as a split sheet or a recording.</p><div className="row above"><button className="btn small danger" disabled={!note.trim()} onClick={() => respond(c.id, "dispute")}>Send dispute</button><button className="btn small ghost" onClick={() => setDisputing(null)}>Cancel</button></div>
                   </div>
                 ) : (
                   <div className="row above"><button className="btn small copper" onClick={() => respond(c.id, "confirm")}>{c.needs_match ? "Yes, that is me" : "Confirm"}</button>{c.needs_match ? <button className="btn small ghost" onClick={() => hide(c.id)}>Not me</button> : <button className="btn small ghost" onClick={() => setDisputing(c.id)}>Dispute</button>}</div>

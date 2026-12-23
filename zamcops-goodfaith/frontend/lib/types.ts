@@ -65,12 +65,14 @@ export type Royalties = {
 };
 
 
-export type DisputeEntry = { id: number; kind: "STATEMENT" | "EVIDENCE" | "NOTE"; kind_label: string; text: string; author: string; at: string; file: string | null; file_name: string | null };
+export type DisputeEntry = { id: number; kind: "STATEMENT" | "EVIDENCE" | "NOTE"; kind_label: string; text: string; author: string; at: string; file: string | null; file_name: string | null; proof: string; proof_label: string; link: string };
 export type Dispute = {
   id: number; reference: string; work: { id: number; reference: string; title: string }; status: string; status_label: string; reason: string; deadline: string; overdue: boolean;
   days_left: number; outcome: string; outcome_label: string; decision: string; decided_at: string | null; created_at: string; raised_by_staff: boolean;
+  mine: boolean; ground: string; ground_label: string; evidence: number;
 };
 export type DisputeDetail = Dispute & {
+  can_decide?: boolean; can_open_work?: boolean;
   entries: DisputeEntry[]; contribution: { name: string; role: string } | null;
   claims: { id: number; holder: string; holder_ipi: string; kind_label: string; percentage: string; rights_category: string; verification: string; current: boolean }[];
 };

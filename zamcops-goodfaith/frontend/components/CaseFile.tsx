@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Alert, Badge } from "./ui";
+import { addProofs, ProofPicker, type ProofItem } from "./Proof";
 import { KV } from "./StaffUi";
 import { openFile, upload } from "@/lib/api";
 import type { DisputeDetail } from "@/lib/types";
@@ -15,23 +16,26 @@ export function Due({ d }: { d: { status: string; deadline: string; days_left: n
 }
 
 /** The case file both sides read: the claims in question, the timeline of statements and evidence, and the decision. */
-export function CaseFile({ d, postTo, onChange, addLabel = "Add to the case" }: { d: DisputeDetail; postTo: string; onChange: (d: DisputeDetail) => void; addLabel?: string }) {
+export function CaseFile({ d, postTo, onChange, addLabel = "Add to the case", readOnly }: { d: DisputeDetail; postTo: string; onChange: (d: DisputeDetail) => void; addLabel?: string; readOnly?: boolean }) {
   const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [proofs, setProofs] = useState<ProofItem[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const open = d.status === "OPEN" || d.status === "UNDER_REVIEW";
   const send = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
-    const fd = new FormData(); fd.set("text", text); if (file) fd.set("file", file);
-    try { onChange(await upload<DisputeDetail>(postTo, fd)); setText(""); setFile(null); } catch (x) { setErr(x instanceof Error ? x.message : "Could not send."); } finally { setBusy(false); }
+    const fd = new FormData(); fd.set("text", text); addProofs(fd, proofs);
+    try { onChange(await upload<DisputeDetail>(postTo, fd)); setText(""); setProofs([]); } catch (x) { setErr(x instanceof Error ? x.message : "Could not send."); } finally { setBusy(false); }
   };
+  const files = d.entries.filter((e) => e.file).map((e) => ({ path: e.file!, title: e.proof_label || e.file_name || "File" }));
   return (
     <div className="stack">
       <div className="kv-grid">
         <KV k="Song">{d.work.title} · {d.work.reference}</KV>
         <KV k="Status"><Badge status={caseBadge(d.status)} label={d.status_label} /></KV>
         <KV k="Decision due">{open ? <Due d={d} /> : day(d.deadline)}</KV>
+        {d.ground_label && <KV k="Problem">{d.ground_label}</KV>}
+        <KV k="Evidence">{d.evidence ? `${d.evidence} ${d.evidence === 1 ? "piece" : "pieces"}` : "None yet"}</KV>
         {d.contribution && <KV k="Credit">{d.contribution.name} · {d.contribution.role}</KV>}
       </div>
 
@@ -59,19 +63,21 @@ export function CaseFile({ d, postTo, onChange, addLabel = "Add to the case" }: 
       <ol className="timeline">
         {d.entries.map((e) => (
           <li key={e.id} className={`t-${e.kind.toLowerCase()}`}>
-            <div className="row spread"><b>{e.author}</b><small className="muted">{e.kind_label} · {new Date(e.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</small></div>
+            <div className="row spread"><b>{e.author}</b><small className="muted">{e.proof_label || e.kind_label} · {new Date(e.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</small></div>
             {e.text && <p>{e.text}</p>}
-            {e.file && <button type="button" className="btn small ghost" onClick={() => openFile(e.file!, e.file_name || "File").catch((x) => setErr(x.message))}>📎 {e.file_name}</button>}
+            {e.file && <button type="button" className="btn small ghost" onClick={() => openFile(e.file!, e.proof_label, files).catch((x) => setErr(x.message))}>Open file</button>}
+            {e.link && <a className="text-link wrap-anywhere" href={e.link} target="_blank" rel="noopener noreferrer nofollow">{e.link}</a>}
           </li>
         ))}
       </ol>
 
-      {open && (
+      {open && !readOnly && (
         <form onSubmit={send} className="stack card">
           {err && <Alert kind="red">{err}</Alert>}
           <label className="field"><span>{addLabel}</span><textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="What happened? Dates, names, where it was recorded." /></label>
-          <label className="field"><span>Evidence (PDF or photo)</span><input type="file" className="input" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-          <button className="btn" disabled={busy || (!text.trim() && !file)}>{busy ? "Sending…" : "Send"}</button>
+          <ProofPicker items={proofs} setItems={setProofs} />
+          <p className="small muted">Everyone in this case can see what you add. Do not send ID numbers or bank details.</p>
+          <button className="btn" disabled={busy || (!text.trim() && !proofs.length)}>{busy ? "Sending…" : "Send"}</button>
         </form>
       )}
     </div>

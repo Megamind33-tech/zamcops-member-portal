@@ -2,7 +2,7 @@
 from datetime import date
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -16,10 +16,11 @@ from apps.repertoire import cases
 from apps.repertoire import services as svc
 from apps.repertoire.models import Dispute, DisputeEntry, Party, PublisherTransfer, Recording, Work
 from apps.zcore import audit
+from apps.zcore.access import can_open
 from apps.zcore.identifiers import clean_ipi
 
 from .permissions import IsActiveMember, has_staff_role
-from .staff import FINANCE, MEMBERSHIP, PUBLISHER, REPERTOIRE, _page, staff_only
+from .staff import FINANCE, GM, MEMBERSHIP, PUBLISHER, REPERTOIRE, _can, _page, staff_only
 from .views import _member, _own_work, bad, work_dict
 
 
@@ -77,17 +78,35 @@ def work_isrc_remove(request, pk, rid):
 
 
 # ------------------------------------------------------------------ disputes (member)
+def _proofs(request):
+    """The evidence in a form: files under "evidence" with their kinds in "evidence_kind", links under "link" with "link_kind"."""
+    d = request.data
+    many = d.getlist if hasattr(d, "getlist") else (lambda k: d.get(k) or [])
+    files, kinds = request.FILES.getlist("evidence"), many("evidence_kind")
+    links, link_kinds = [x for x in many("link") if str(x).strip()], many("link_kind")
+    out = [cases.proof(kinds[i] if i < len(kinds) else "", file=f) for i, f in enumerate(files)]
+    out += [cases.proof(link_kinds[i] if i < len(link_kinds) else "", link=x) for i, x in enumerate(links)]
+    if f := request.FILES.get("file"):
+        out.append(cases.proof(file=f))
+    return out
+
+
 def _entry(e: DisputeEntry, base: str):
-    return {"id": e.id, "kind": e.kind, "kind_label": e.get_kind_display(), "text": e.text, "author": e.author_label, "at": e.created_at,
+    return {"proof": e.proof, "proof_label": e.get_proof_display() if e.proof else "", "link": e.link,
+            "id": e.id, "kind": e.kind, "kind_label": e.get_kind_display(), "text": e.text, "author": e.author_label, "at": e.created_at,
             "file": f"{base}{e.id}/" if e.file else None, "file_name": e.file.name.rsplit("/", 1)[-1] if e.file else None}
 
 
-def _dispute(d: Dispute, detail=False, base="/me/disputes/files/"):
+EVIDENCE = Count("entries", filter=Q(entries__kind="EVIDENCE"), distinct=True)
+
+
+def _dispute(d: Dispute, detail=False, base="/me/disputes/files/", user=None):
     today = timezone.localdate()
     out = {"id": d.id, "reference": d.reference, "work": {"id": d.work_id, "reference": d.work.reference, "title": d.work.title}, "status": d.status, "status_label": d.get_status_display(),
            "reason": d.reason, "deadline": d.deadline, "overdue": d.is_open and d.deadline < today, "days_left": (d.deadline - today).days, "outcome": d.outcome,
            "outcome_label": d.get_outcome_display() if d.outcome else "", "decision": d.decision, "decided_at": d.decided_at, "created_at": d.created_at,
-           "raised_by_staff": d.raised_by_staff}
+           "raised_by_staff": d.raised_by_staff, "mine": bool(user) and d.raised_by_id == user.id, "ground": d.ground, "ground_label": d.get_ground_display() if d.ground else "",
+           "evidence": d.evidence_count if hasattr(d, "evidence_count") else d.entries.filter(kind="EVIDENCE").count()}
     if detail:
         out["entries"] = [_entry(e, base) for e in d.entries.all()]
         out["claims"] = [{"id": c.id, "holder": c.holder.name, "holder_ipi": c.holder.ipi_number, "kind_label": c.get_kind_display(), "percentage": str(c.percentage),
@@ -101,7 +120,7 @@ def _dispute(d: Dispute, detail=False, base="/me/disputes/files/"):
 def my_disputes(request):
     m = _member(request)
     if request.method == "GET":
-        return Response([_dispute(d) for d in cases.member_disputes(m).order_by("-created_at")])
+        return Response([_dispute(d, user=request.user) for d in cases.member_disputes(m).order_by("-created_at")])
     d = request.data
     ref = str(d.get("work_reference") or "").strip().upper()
     if ref:
@@ -113,15 +132,20 @@ def my_disputes(request):
         party = svc.party_for_member(m)
         if w.submitted_by_id != m.id and not (w.claims.filter(holder=party).exists() or w.contributions.filter(party=party).exists()):
             return bad("Give the song's reference to dispute a song you are not on.", 403)
+        if w.status == Work.Status.DRAFT:
+            return bad("This song has not been sent to ZAMCOPS yet. Correct it on the song's page.", 409)
+    already = cases.open_cases_on([w.pk]).filter(raised_by=request.user).first()
+    if already:
+        return bad(f"You already have an open case on this song: {already.reference}. Add to that case.", 409)
     if w.submitted_by_id == m.id and not d.get("claim_ids"):
         return bad("Pick the claims you disagree with.", 400)
     current = w.claims.filter(superseded_at__isnull=True).exclude(verification="REJECTED")
     ids = [int(i) for i in (d.getlist("claim_ids") if hasattr(d, "getlist") else d.get("claim_ids") or [])]
     claims = list(current.filter(pk__in=ids)) if ids else list(current.exclude(kind="ADMIN_MANDATE"))
-    r = _guard(lambda: cases.open_dispute(w, request.user, d.get("reason", ""), claims=claims, file=request.FILES.get("file")))()
+    r = _guard(lambda: cases.open_dispute(w, request.user, d.get("reason", ""), claims=claims, proofs=_proofs(request), ground=str(d.get("ground") or "")))()
     if isinstance(r, Response):
         return r
-    return Response(_dispute(r, True), status=201)
+    return Response(_dispute(r, True, user=request.user), status=201)
 
 
 def _my_case(request, pk) -> Dispute:
@@ -136,10 +160,10 @@ def _my_case(request, pk) -> Dispute:
 def my_dispute(request, pk):
     d = _my_case(request, pk)
     if request.method == "POST":
-        r = _guard(lambda: cases.add_entry(d, request.user, DisputeEntry.Kind.STATEMENT, request.data.get("text", ""), request.FILES.get("file")))()
+        r = _guard(lambda: cases.add_entry(d, request.user, DisputeEntry.Kind.STATEMENT, request.data.get("text", ""), _proofs(request)))()
         if isinstance(r, Response):
             return r
-    return Response(_dispute(d, True))
+    return Response(_dispute(d, True, user=request.user))
 
 
 @api_view(["POST"])
@@ -150,7 +174,7 @@ def my_dispute_withdraw(request, pk):
     if isinstance(r, Response):
         return r
     d.refresh_from_db()
-    return Response(_dispute(d, True))
+    return Response(_dispute(d, True, user=request.user))
 
 
 @api_view(["GET"])
@@ -229,14 +253,32 @@ def my_transfer_action(request, pk, action):
 STAFF_FILES = "/staff/disputes/files/"
 
 
-@staff_only(REPERTOIRE, PUBLISHER)
+LIVE_CASE = [Dispute.Status.OPEN, Dispute.Status.UNDER_REVIEW]
+
+
+def _staff_case(request, d):
+    """The general manager reads every case; deciding one stays with the repertoire and publisher officers."""
+    return Response({**_dispute(d, True, STAFF_FILES), "can_decide": _can(request.user, REPERTOIRE, PUBLISHER), "can_open_work": can_open(request.user, "works")})
+
+
+@staff_only(REPERTOIRE, PUBLISHER, GM)
+def staff_disputes_summary(request):
+    today = timezone.localdate()
+    live = Dispute.objects.filter(status__in=LIVE_CASE)
+    return Response({"open": live.count(), "late": live.filter(deadline__lt=today).count(), "no_evidence": live.exclude(entries__kind="EVIDENCE").count(),
+                     "decided": Dispute.objects.filter(status=Dispute.Status.RESOLVED, decided_at__year=today.year).count()})
+
+
+@staff_only(REPERTOIRE, PUBLISHER, GM)
 def staff_disputes(request):
-    qs = Dispute.objects.select_related("work")
+    qs = Dispute.objects.select_related("work").annotate(evidence_count=EVIDENCE)
     st = request.query_params.get("status", "OPEN")
     if st == "OPEN":
         qs = qs.filter(status__in=[Dispute.Status.OPEN, Dispute.Status.UNDER_REVIEW]).order_by("deadline", "id")
     elif st == "OVERDUE":
         qs = qs.filter(status__in=[Dispute.Status.OPEN, Dispute.Status.UNDER_REVIEW], deadline__lt=timezone.localdate()).order_by("deadline")
+    elif st == "NO_EVIDENCE":
+        qs = qs.filter(status__in=LIVE_CASE, evidence_count=0).order_by("deadline", "id")
     elif st != "ALL":
         qs = qs.filter(status=st)
     if q := request.query_params.get("q", "").strip():
@@ -244,14 +286,16 @@ def staff_disputes(request):
     return _page(request, qs, lambda d: _dispute(d, base=STAFF_FILES))
 
 
-@staff_only(REPERTOIRE, PUBLISHER)
+@staff_only(REPERTOIRE, PUBLISHER, GM)
 def staff_dispute(request, pk):
     d = get_object_or_404(Dispute.objects.select_related("work", "contribution__party"), pk=pk)
     if request.method == "POST":
-        r = _guard(lambda: cases.add_entry(d, request.user, DisputeEntry.Kind.NOTE, request.data.get("text", ""), request.FILES.get("file")))()
+        if not _can(request.user, REPERTOIRE, PUBLISHER):
+            return bad("You can read this case. A repertoire or publisher officer writes in it and decides it.", 403)
+        r = _guard(lambda: cases.add_entry(d, request.user, DisputeEntry.Kind.NOTE, request.data.get("text", ""), _proofs(request)))()
         if isinstance(r, Response):
             return r
-    return Response(_dispute(d, True, STAFF_FILES))
+    return _staff_case(request, d)
 
 
 @staff_only(REPERTOIRE, PUBLISHER)
@@ -268,10 +312,10 @@ def staff_dispute_action(request, pk, action):
     if isinstance(r, Response):
         return r
     d.refresh_from_db()
-    return Response(_dispute(d, True, STAFF_FILES))
+    return _staff_case(request, d)
 
 
-@staff_only(REPERTOIRE, PUBLISHER)
+@staff_only(REPERTOIRE, PUBLISHER, GM)
 def staff_dispute_file(request, entry_id):
     e = get_object_or_404(DisputeEntry.objects.select_related("dispute"), pk=entry_id)
     return _send(request, e.file, e.dispute)
