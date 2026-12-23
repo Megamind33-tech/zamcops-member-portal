@@ -119,20 +119,18 @@ class Invitations(TestCase):
         MailingRecipient.objects.update(taken_at=old)
         g, inv = self.groups()
         self.assertEqual((g["remind"], inv["enough"], inv["invited"]), (0, 1, 1))
-        d = self.c.get(f"{M}invited/").data
-        self.assertEqual((d["total"], d["results"][0]["times"], d["results"][0]["state"]), (1, 3, "waiting"))
+        d = self.c.get(f"{M}people/?show=sent").data
+        self.assertEqual((d["total"], d["results"][0]["times"], d["results"][0]["state"]), (1, 3, "enough"))
         self.open_account()
-        self.assertEqual(self.c.get(f"{M}invited/?state=opened").data["total"], 1)
-        self.assertEqual(self.c.get(f"{M}invited/?state=waiting").data["total"], 0)
-        self.assertEqual(self.c.get(f"{M}invited/?q=nobody").data["total"], 0)
-        self.assertEqual(cl(officer("FINANCE_OFFICER")).get(f"{M}invited/").status_code, 403)
+        self.assertEqual(self.c.get(f"{M}people/?show=opened").data["total"], 1)
+        self.assertEqual(self.c.get(f"{M}people/?show=sent").data["total"], 0)
 
     def test_a_corrected_address_is_invited_again(self):
         self.send(1)
         MailingRecipient.objects.update(status="FAILED")
         g, inv = self.groups()
         self.assertEqual((g["invite"], inv["failed"]), (0, 1))
-        self.assertEqual(self.c.get(f"{M}invited/?state=failed").data["total"], 1)
+        self.assertEqual(self.c.get(f"{M}people/?show=cannot&q=chanda").data["results"][0]["state"], "failed")
         WipoParty.objects.filter(pk=self.p.pk).update(contacts=[{"type": "HEMAIL", "value": "right@example.zm"}])
         self.assertEqual(self.groups()[0]["invite"], 1)
 
@@ -289,3 +287,60 @@ class SignInCodes(TestCase):
         self.assertIn("token", c.post(f"{f}finish/", new, format="json").data)
         self.assertEqual(self.login(old).status_code, 400)  # the old password is gone
         self.assertEqual(c.post(f"{f}finish/", new, format="json").status_code, 400)  # the code works once
+
+
+@override_settings(EMAIL_DAILY_LIMIT=0)
+class FindingAndPicking(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.c = cl(officer("MEMBERSHIP_OFFICER"))
+        self.p = [WipoParty.objects.create(party_id=7000 + i, party_type="N", main_id=f"133-{7000 + i}-R", sort_name=n, contacts=[{"type": "HEMAIL", "value": e}] if e else [])
+                  for i, (n, e) in enumerate([("BANDA JOHN", "john@example.zm"), ("PHIRI MARY", "mary@example.zm"), ("ZULU PETER", "")])]
+
+    def find(self, **q):
+        r = self.c.get(f"{M}people/", q)
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.data
+
+    def draft(self, **kw):
+        return self.c.post(M, {**BODY, **kw}, format="json")
+
+    def send(self, pk, count):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.c.post(f"{M}{pk}/send/", {"count": count}, format="json")
+
+    def test_everyone_is_listed_with_where_they_stand(self):
+        d = self.find()
+        self.assertEqual([(r["name"], r["email"], r["state"]) for r in d["results"]], [("Banda John", "john@example.zm", "invite"), ("Phiri Mary", "mary@example.zm", "invite"), ("Zulu Peter", "", "no_email")])
+        self.assertEqual((d["counts"]["invite"], d["counts"]["cannot"], d["counts"]["all"]), (2, 1, 3))
+        for q in ("john banda", "MARY@", "7001"):
+            self.assertEqual(self.find(q=q)["total"], 1, q)
+        self.assertEqual([r["label"] for r in self.find(show="cannot")["results"]], ["No email address"])
+        self.assertEqual(self.find(q="nobody")["total"], 0)
+        self.assertEqual(cl(officer("FINANCE_OFFICER")).get(f"{M}people/").status_code, 403)
+
+    def test_only_the_people_picked_are_invited(self):
+        john, mary, peter = self.p
+        r = self.draft(chosen=[mary.pk])
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual([x["name"] for x in self.c.get(M).data["results"][0]["chosen"]], ["Phiri Mary"])  # kept with the draft
+        self.assertEqual(self.send(r.data["id"], 2).status_code, 409)
+        self.assertEqual(self.send(r.data["id"], 1).status_code, 200)
+        self.assertEqual([m.to for m in mail.outbox], [["mary@example.zm"]])
+        self.assertIn(f"/open-account?code={mary.main_id}", mail.outbox[0].body)
+        self.assertEqual([r["name"] for r in self.find(show="sent")["results"]], ["Phiri Mary"])
+        self.assertEqual([(x["name"], x["state"]) for x in self.find(mailing=r.data["id"])["results"]], [("Phiri Mary", "SENT")])
+        # picking someone again, or someone who cannot be emailed, sends nothing
+        for who in (mary, peter):
+            self.assertEqual(self.send(self.draft(chosen=[who.pk]).data["id"], 1).status_code, 409)
+        self.assertEqual((len(mail.outbox), self.find(show="invite")["total"]), (1, 1))
+
+    def test_members_are_picked_the_same_way(self):
+        a, b = make_member(legal_name="Chanda One"), make_member(legal_name="Copper Two")
+        self.assertEqual([r["id"] for r in self.find(audience="all", q="copper")["results"]], [b.user_id])
+        r = self.draft(audience="all", chosen=[b.user_id])
+        self.assertEqual(self.send(r.data["id"], 1).status_code, 200)
+        self.assertEqual([m.to for m in mail.outbox], [[b.email]])
+        self.assertEqual(self.c.get(f"{M}people/", {"audience": "nonsense"}).status_code, 400)
+        for bad in ("x", ["1"], [True], {"a": 1}):
+            self.assertEqual(self.draft(chosen=bad).status_code, 400, bad)

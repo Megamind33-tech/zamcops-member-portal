@@ -63,6 +63,7 @@ class Mailing(models.Model):
     subject = models.CharField(max_length=150)
     body = models.TextField()
     audience = models.CharField(max_length=20)
+    chosen = models.JSONField(default=list, blank=True, help_text="Ids of the people picked from the group: users, or rights owners for an invitation. Empty: the whole group.")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
     problem = models.CharField(max_length=300, blank=True, help_text="Why sending paused.")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
