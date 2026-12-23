@@ -229,7 +229,7 @@ def application_detail(request, pk):
          "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]],
          "needs_id_back": m.needs_id_back, "fee_paid": bool(m.fee_paid_at),
          "works_to_review": [{"id": w.id, "title": w.title, "reference": w.reference} for w in Work.objects.filter(_work_scope(request.user), submitted_by=m, status="SUBMITTED").order_by("submitted_at", "id")[:10]] if can_open(request.user, "works") else [],
-         "works_count": m.submitted_works.count(), "wipo": _wipo_summary(m)}
+         "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m)}
     return Response(d)
 
 

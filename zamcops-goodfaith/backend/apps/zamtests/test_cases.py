@@ -49,18 +49,10 @@ class Base(TestCase):
 
 
 class IdentifierTests(Base):
-    def test_ipi_check_digit_and_staff_edit(self):
+    def test_ipi_check_digit(self):
         self.assertEqual(clean_ipi("0123456 24"), IPI_A)
         with self.assertRaises(ValidationError):
             clean_ipi("00012345625")
-        c = cl(self.ro)
-        r = c.post(f"{S}/parties/{self.cp.id}/ipi/", {"ipi_number": "000-123-456-24"}, format="json")
-        self.assertEqual((r.status_code, r.data["ipi_number"]), (200, IPI_A))
-        self.composer.refresh_from_db()
-        self.assertEqual(self.composer.ipi_number, IPI_A)  # the member record follows
-        r = c.post(f"{S}/parties/{self.op.id}/ipi/", {"ipi_number": IPI_A}, format="json")
-        self.assertEqual(r.status_code, 409)  # one IPI = one person
-        self.assertEqual(c.post(f"{S}/parties/{self.op.id}/ipi/", {"ipi_number": "12345"}, format="json").status_code, 400)
 
     def test_isrc_format_and_recordings(self):
         self.assertEqual(clean_isrc("zm-a01-25-00001"), "ZMA012500001")
@@ -320,6 +312,14 @@ class IpiIssueTests(Base):
         self.assertEqual(self.composer.ipi_number, "")  # a member cannot set their own
         self.assertEqual(cl(self.other.user).post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_A}, format="json").status_code, 403)
         mo = cl(officer("MEMBERSHIP_OFFICER"))
+        w = self.song()
+        r = mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_A}, format="json")
+        self.assertEqual((r.status_code, "no approved" in str(r.data)), (409, True))  # a song that is only sent is not enough
+        self.assertFalse(mo.get(f"{S}/applications/{self.composer.id}/").data["can_issue_ipi"])
+        Work.objects.filter(pk=w.pk).update(status="APPROVED")
+        self.assertTrue(mo.get(f"{S}/applications/{self.composer.id}/").data["can_issue_ipi"])
+        self.assertFalse(svc.has_approved_work(self.other))
+        svc.add_contribution(w, svc.party_for_member(self.other), "AUTHOR")  # a credited co-writer counts too
         self.assertEqual(mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": "00012345625"}, format="json").status_code, 400)  # bad check digit
         r = mo.post(f"{S}/members/{self.composer.id}/ipi/", {"ipi_number": IPI_A}, format="json")
         self.assertEqual((r.status_code, r.data["ipi_number"]), (200, IPI_A))

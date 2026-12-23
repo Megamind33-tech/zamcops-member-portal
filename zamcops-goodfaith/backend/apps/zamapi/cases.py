@@ -351,29 +351,6 @@ def staff_transfer_agreement(request, pk):
     return _send(request, t.agreement, t)
 
 
-# ------------------------------------------------------------------ staff: IPI on any party
-@staff_only(REPERTOIRE, PUBLISHER, MEMBERSHIP)
-def staff_party_ipi(request, pk):
-    p = get_object_or_404(Party, pk=pk)
-    if request.method == "GET":
-        return Response({"id": p.id, "name": p.name, "ipi_number": p.ipi_number, "is_publisher": p.is_publisher})
-    try:
-        ipi = clean_ipi(str(request.data.get("ipi_number") or ""))
-    except DjangoValidationError as e:
-        return bad("; ".join(e.messages), 400)
-    if ipi and Party.objects.filter(ipi_number=ipi).exclude(pk=p.pk).exists():
-        other = Party.objects.filter(ipi_number=ipi).exclude(pk=p.pk).first()
-        return bad(f"That IPI number already belongs to {other.name}. One IPI number is one person or company.", 409)
-    old = p.ipi_number
-    p.ipi_number = ipi
-    p.save(update_fields=["ipi_number"])
-    if p.member_id:
-        p.member.ipi_number, p.member.ipi_issued_at, p.member.ipi_issued_by = ipi, timezone.now() if ipi else None, request.user if ipi else None
-        p.member.save(update_fields=["ipi_number", "ipi_issued_at", "ipi_issued_by"])
-    audit.log(request.user, "party.ipi", p, f"{p.name}: {old or '—'} → {ipi or '—'}", request)
-    return Response({"id": p.id, "name": p.name, "ipi_number": p.ipi_number})
-
-
 # ------------------------------------------------------------------ staff: estates
 def _money(v):
     return f"{v:.2f}"
@@ -467,11 +444,10 @@ def staff_estate_file(request, pk, which):
     return _send(request, f, e.member)
 
 
-
 # ------------------------------------------------------------------ staff: issue a member's IPI number
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE)
 def staff_member_ipi(request, pk):
-    """ZAMCOPS issues IPI numbers. Any officer (or a super admin) records the number for a member;
+    """ZAMCOPS issues IPI numbers. Any officer (or a super admin) records the number for a member who has an approved song;
     replacing one that was already issued needs a written reason."""
     from apps.zcore.models import Notification
 
@@ -484,6 +460,8 @@ def staff_member_ipi(request, pk):
         return bad("; ".join(e.messages), 400)
     if not ipi:
         return bad("Enter the IPI number to issue.", 400)
+    if not m.ipi_number and not svc.has_approved_work(m):
+        return bad("This member has no approved single or album yet. Approve one first, then issue the IPI number.", 409)
     reason = str(request.data.get("reason") or "").strip()
     if m.ipi_number and m.ipi_number != ipi and not reason:
         return bad("This member already has an IPI number. Say why it is being replaced.", 409)

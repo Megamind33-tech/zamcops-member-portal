@@ -32,6 +32,14 @@ def party_for_member(member: Member) -> Party:
     return p
 
 
+def has_approved_work(member: Member) -> bool:
+    """A song they sent, or one they are credited on, has been approved. Only then can ZAMCOPS issue them an IPI number."""
+    from django.db.models import Q
+
+    credited = Q(contributions__in=Contribution.objects.filter(party__member=member).exclude(confirmation=Contribution.Confirmation.DISPUTED))
+    return Work.objects.filter(Q(submitted_by=member) | credited, status=Work.Status.APPROVED).exists()
+
+
 def find_or_create_party(name: str, ipi: str = "") -> Party:
     """Re-use a party with the same name key (and IPI if given); never silently merge two different IPIs."""
     from apps.memberships.normalize import normalize_name
