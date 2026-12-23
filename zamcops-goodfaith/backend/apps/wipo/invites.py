@@ -76,20 +76,14 @@ def already_sent(mailing, emails) -> set[str]:
     return set(qs.values_list("email", flat=True))
 
 
-def people_sent() -> list[dict]:
-    """Everyone an invitation went to, newest first, with whether they have opened their account."""
-    history = sent_to()
-    parties = dict(WipoParty.objects.filter(pk__in=[h.party_id for h in history if h.party_id]).values_list("pk", "party_id"))
-    done = opened()
-    rows = []
-    for h in history:
-        state = "opened" if parties.get(h.party_id) in done else "waiting" if h.times else "queued" if h.waiting else "failed"
-        rows.append({"id": h.party_id or h.email, "name": h.name, "email": h.email, "times": h.times, "last": h.last, "state": state})
-    return [r for r in rows if not r["last"]] + sorted((r for r in rows if r["last"]), key=lambda r: r["last"], reverse=True)
+STATES = {"invite": "Can be invited", "remind": "Can be reminded", "sent": "Invited, not opened yet", "queued": "Waiting to go", "opened": "Account opened",
+          "enough": "Had an invitation and 2 reminders", "no_email": "No email address", "shared": "Shares an email address with another member",
+          "taken": "This email address already has an account", "failed": "The email address did not work", "stopped": "Asked for no more emails",
+          "no_number": "No IPI number or WIPO Connect ID"}
 
 
-def survey() -> dict:
-    """Everyone sorted into who can be invited, who can be reminded, and how many cannot be emailed and why."""
+def directory() -> list[tuple[Invitee, str, Sent | None]]:
+    """Every living rights owner, with where they stand (a key of STATES) and what they have been sent. The one place the rules are written."""
     from apps.accounts.models import User
 
     parties = list(WipoParty.objects.only("id", "party_id", "main_id", "contacts", "death_date", "sort_name"))
@@ -102,29 +96,41 @@ def survey() -> dict:
     history = sent_to()
     by_party = {h.party_id: h for h in history if h.party_id}
     by_email = {h.email: h for h in history}  # someone copied from WIPO Connect again gets a new row here, but keeps their address
-    out = {"invite": [], "remind": [], "opened": len(done), "invited": sum(h.times > 0 for h in history), "no_email": 0, "shared": 0, "taken": 0, "failed": 0, "enough": 0}
-    for p, email in alive:
+
+    def state(p, n, email, h) -> str:
         if p.party_id in done:
-            continue
-        n = names.get(p.party_id)
+            return "opened"
         if not email:
-            out["no_email"] += 1
-        elif email in shared:
-            out["shared"] += 1
-        elif email in taken:
-            out["taken"] += 1
-        elif email in stopped or not (p.main_id or (n and n.ipi)):
-            continue
-        elif (h := by_party.get(p.pk) or by_email.get(email)) and (h.times or h.waiting):
+            return "no_email"
+        if email in shared:
+            return "shared"
+        if email in taken:
+            return "taken"
+        if email in stopped:
+            return "stopped"
+        if not (p.main_id or (n and n.ipi)):
+            return "no_number"
+        if h and (h.times or h.waiting):
             if h.times >= MOST_EMAILS:
-                out["enough"] += 1
-            elif not h.waiting and h.last < timezone.now() - REMIND_AFTER:
-                out["remind"].append(_invitee(p, n, email))
-        elif (h := by_email.get(email)) and h.failed:  # a corrected address is a new one, and is invited
-            out["failed"] += 1
-        else:
-            out["invite"].append(_invitee(p, n, email))
+                return "enough"
+            return "queued" if h.waiting else "remind" if h.last < timezone.now() - REMIND_AFTER else "sent"
+        # a corrected address is a new one, and is invited
+        return "failed" if (f := by_email.get(email)) and f.failed else "invite"
+
+    out = []
+    for p, email in alive:
+        n = names.get(p.party_id)
+        h = by_party.get(p.pk) or by_email.get(email)
+        out.append((_invitee(p, n, email), state(p, n, email, h), h))
     return out
+
+
+def survey() -> dict:
+    """Who can be invited, who can be reminded, and how many cannot be emailed and why."""
+    people = directory()
+    n = Counter(s for _, s, _ in people)
+    return {"invite": [i for i, s, _ in people if s == "invite"], "remind": [i for i, s, _ in people if s == "remind"], "opened": len(opened()),
+            "invited": sum(h.times > 0 for h in sent_to()), **{k: n[k] for k in ("no_email", "shared", "taken", "failed", "enough", "stopped", "no_number")}}
 
 
 def numbers(party) -> Invitee:

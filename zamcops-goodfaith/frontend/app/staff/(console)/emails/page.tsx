@@ -6,15 +6,16 @@ import { api, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Page } from "@/lib/staff";
 
+type Person = { id: number; name: string; email: string; number: string; state?: string; label?: string; times?: number; last?: string | null };
+type People = Page<Person> & { counts?: Record<string, number> };
 type Mailing = {
   id: number; subject: string; body: string; audience: string; audience_label: string; status: string; status_label: string; problem: string;
   created_at: string; started_at: string | null; by: string; total: number; stalled: boolean;
   counts: { waiting: number; taken: number; sent: number; failed: number; skipped: number };
   failed?: { id: number; name: string; email: string; error: string }[];
+  picked: boolean; chosen: Person[];
 };
-type Invites = { opened: number; invited: number; no_email: number; shared: number; taken: number; failed: number; enough: number };
-type Invited = Page<{ id: number | string; name: string; email: string; times: number; last: string | null; state: "waiting" | "opened" | "failed" | "queued" }> & { counts: Record<string, number> };
-type List = Page<Mailing> & { invites: Invites; ready: boolean; daily_limit: number | null; left_today: number | null; opted_out: number; test_to: string; audiences: { key: string; label: string; count: number }[] };
+type List = Page<Mailing> & { ready: boolean; daily_limit: number | null; left_today: number | null; opted_out: number; test_to: string; audiences: { key: string; label: string; count: number }[] };
 
 const TONE: Record<string, string> = { DRAFT: "DRAFT", SENDING: "PENDING", PAUSED: "REJECTED", STOPPED: "REJECTED", DONE: "VERIFIED" };
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -32,23 +33,64 @@ const CLAIM = {
 const READY: Record<string, { subject: string; body: string }> = { invite: INVITE, remind: { ...INVITE, subject: "Reminder: your ZAMCOPS account is ready to open" }, unclaimed: CLAIM };
 const BLANK = "Dear {name},\n\n";
 
-function Compose({ first, list, onChange, onSent }: { first: Mailing | null; list: List; onChange: () => void; onSent: () => void }) {
+/** Badge colour for where someone stands. Anything not here is a reason they cannot be emailed. */
+const STANDS: Record<string, string> = { invite: "DRAFT", remind: "PENDING", sent: "PENDING", queued: "PENDING", opened: "VERIFIED", WAITING: "PENDING", TAKEN: "PENDING", SENT: "VERIFIED", FAILED: "REJECTED", SKIPPED: "DRAFT" };
+
+/** The people themselves, with a search. `query` says which: a group, one sending, or rights owners by where they stand. `pick` adds tick boxes. */
+function PeopleList({ query, picked, onPick, onCounts, empty = "Nobody is in this group." }: { query: Record<string, string>; picked?: Person[]; onPick?: (p: Person[]) => void; onCounts?: (c: Record<string, number>) => void; empty?: string }) {
+  const [typed, setTyped] = useState(""); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
+  const { data, error, loading, reload } = useApi<People>(`/staff/mailings/people/?${new URLSearchParams({ ...query, page: String(page), ...(q && { q }) })}`);
+  useEffect(() => { const t = setTimeout(() => { setQ(typed.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [typed]);
+  useEffect(() => { if (data?.counts) onCounts?.(data.counts); }, [data, onCounts]);
+  const has = (p: Person) => !!picked?.some((x) => x.id === p.id);
+  const body = (p: Person) => (
+    <>
+      <span className="min-w-0"><b>{p.name}</b>{p.email && <small>{p.email}</small>}{(p.number || !!p.times) && <small>{[p.number, p.times ? `${p.times} ${p.times === 1 ? "email" : "emails"}, last on ${when(p.last!)}` : ""].filter(Boolean).join(". ")}</small>}</span>
+      {p.label && !onPick && <Badge status={STANDS[p.state!] ?? "REJECTED"} label={p.label} />}
+    </>
+  );
+  return (
+    <div className="stack tight">
+      <input className="search" type="search" placeholder="Search name, email or number" aria-label="Search people" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      {error ? <LoadError message={error} retry={reload} /> : loading || !data ? <Loading /> : (
+        <>
+          <p className="small muted" role="status">{q ? `${people(data.total)} found` : people(data.total)}</p>
+          {data.total === 0 ? <Empty title="Nobody here">{q ? "Check the spelling, or search by email." : empty}</Empty> : (
+            <div className="people">
+              {data.results.map((p) => onPick
+                ? <label key={p.id} className={has(p) ? "on" : ""}><input type="checkbox" checked={has(p)} onChange={() => onPick(has(p) ? picked!.filter((x) => x.id !== p.id) : [...picked!, p])} />{body(p)}</label>
+                : <div key={p.id}>{body(p)}</div>)}
+            </div>
+          )}
+          <Pager page={data.page} pages={data.pages} onPage={setPage} />
+        </>
+      )}
+    </div>
+  );
+}
+
+type Start = { audience: string; people: Person[] };
+
+function Compose({ first, start, list, onChange, onSent }: { first: Mailing | null; start?: Start; list: List; onChange: () => void; onSent: () => void }) {
   const [id, setId] = useState(first?.id ?? null);
-  const [f, setF] = useState({ subject: first?.subject ?? "", body: first?.body ?? BLANK, audience: first?.audience ?? "all" });
+  const [f, setF] = useState({ subject: first?.subject ?? READY[start?.audience ?? ""]?.subject ?? "", body: first?.body ?? READY[start?.audience ?? ""]?.body ?? BLANK, audience: first?.audience ?? start?.audience ?? "all" });
+  const [picking, setPicking] = useState(first?.picked ?? !!start?.people.length); const [picked, setPicked] = useState<Person[]>(first?.chosen ?? start?.people ?? []);
   const invite = f.audience === "invite" || f.audience === "remind";
   /** Choosing an invitation fills in its wording, unless the officer has written their own. */
   const choose = (audience: string) => {
+    setPicked([]);
     const own = f.body !== BLANK && !Object.values(READY).some((r) => r.body === f.body);
     setF(own ? { ...f, audience } : { audience, subject: READY[audience]?.subject ?? "", body: READY[audience]?.body ?? BLANK });
   };
   const [err, setErr] = useState(""); const [ok, setOk] = useState(""); const [busy, setBusy] = useState(false);
   const [some, setSome] = useState("50");
   const group = list.audiences.find((a) => a.key === f.audience);
-  const now = invite ? Math.min(Number(some) || 0, group?.count ?? 0) : group?.count ?? 0;
-  const filled = !!f.subject.trim() && !!f.body.trim();
+  const now = picking ? picked.length : invite ? Math.min(Number(some) || 0, group?.count ?? 0) : group?.count ?? 0;
+  const filled = !!f.subject.trim() && !!f.body.trim() && (!picking || picked.length > 0);
   const save = async () => {
-    const m = await post<Mailing>(id ? `/staff/mailings/${id}/` : "/staff/mailings/", f);
+    const m = await post<Mailing>(id ? `/staff/mailings/${id}/` : "/staff/mailings/", { ...f, chosen: picking ? picked.map((p) => p.id) : [] });
     setId(m.id); onChange();
+    if (picking) setPicked(m.chosen); // leaves out anyone who can no longer get it
     return m.id;
   };
   const run = async (fn: () => Promise<void>) => {
@@ -57,7 +99,7 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
   };
   const send = () => {
     if (!group || !window.confirm(`Send “${f.subject.trim()}” to ${people(now)}? It cannot be taken back.`)) return;
-    void run(async () => { const n = await save(); await post(`/staff/mailings/${n}/send/`, { count: group.count, ...(invite && { limit: now }) }); onSent(); });
+    void run(async () => { const n = await save(); await post(`/staff/mailings/${n}/send/`, { count: picking ? now : group.count, ...(invite && !picking && { limit: now }) }); onSent(); });
   };
   const late = group && list.daily_limit !== null && now > (list.left_today ?? 0);
   return (
@@ -65,11 +107,18 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
       {err && <Alert kind="red">{err}</Alert>}
       {ok && <Alert kind="green">{ok}</Alert>}
       <Field label="Who gets it" htmlFor="ma" hint={group ? `${people(group.count)}. Anyone who stopped these emails is left out.` : undefined}>
-        <select id="ma" className="input" value={f.audience} onChange={(e) => choose(e.target.value)}>{list.audiences.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}</select>
+        <select id="ma" className="input" value={f.audience} onChange={(e) => choose(e.target.value)}>{list.audiences.map((a) => <option key={a.key} value={a.key}>{a.label} ({a.count.toLocaleString("en-GB")})</option>)}</select>
       </Field>
+      <div className="filters" role="group" aria-label="Everyone or some people">
+        <button type="button" aria-pressed={!picking} onClick={() => setPicking(false)}>Everyone in this group</button>
+        <button type="button" aria-pressed={picking} onClick={() => setPicking(true)}>Only people I pick</button>
+      </div>
+      {picking && picked.length > 0 && <div className="stack tight"><p className="small"><b>{people(picked.length)} picked</b></p><div className="picked">{picked.map((p) => <button key={p.id} type="button" className="btn small ghost" aria-label={`Remove ${p.name}`} onClick={() => setPicked(picked.filter((x) => x.id !== p.id))}>{p.name} <span aria-hidden>×</span></button>)}</div></div>}
+      {picking ? <PeopleList key={f.audience} query={{ audience: f.audience }} picked={picked} onPick={setPicked} />
+        : <details><summary>See who is in this group</summary><PeopleList key={f.audience} query={{ audience: f.audience }} /></details>}
       <Field label="Subject" htmlFor="ms"><input id="ms" className="input" maxLength={150} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
       <Field label="Message" htmlFor="mb" hint="{name} becomes each person's own name. Web addresses become links."><textarea id="mb" className="input" rows={12} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
-      {invite && <Field label="How many to send now" htmlFor="mn" hint="The next time you send, it carries on with people who have not had one yet. Nobody gets the same invitation twice."><input id="mn" className="input" inputMode="numeric" maxLength={5} value={some} onChange={(e) => setSome(e.target.value.replace(/\D/g, ""))} /></Field>}
+      {invite && !picking && <Field label="How many to send now" htmlFor="mn" hint="The next time you send, it carries on with people who have not had one yet. Nobody gets the same invitation twice."><input id="mn" className="input" inputMode="numeric" maxLength={5} value={some} onChange={(e) => setSome(e.target.value.replace(/\D/g, ""))} /></Field>}
       {invite && <p className="small muted">Under your message, each person gets their own IPI number and WIPO Connect ID, a button that opens the portal with the number filled in, and the 2 steps. A test shows made-up numbers.</p>}
       {late && <p className="small muted">The email plan allows {list.left_today} more in the next 24 hours. The rest go out by themselves as the limit frees up.</p>}
       <div className="row">
@@ -82,28 +131,23 @@ function Compose({ first, list, onChange, onSent }: { first: Mailing | null; lis
   );
 }
 
-const STATE = { waiting: ["PENDING", "Not opened yet"], opened: ["VERIFIED", "Account opened"], failed: ["REJECTED", "Not delivered"], queued: ["DRAFT", "Waiting to go"] } as const;
+const SHOW: [string, string][] = [["invite", "Can be invited"], ["remind", "Can be reminded"], ["sent", "Invited"], ["opened", "Account opened"], ["cannot", "Cannot be invited"], ["all", "All"]];
+const NOBODY: Record<string, string> = { invite: "Everyone who can be invited has been. Look under “Cannot be invited” for the rest.", remind: "People appear here 7 days after their invitation.", sent: "People appear here once you send an invitation." };
 
-function InvitedList() {
-  const [state, setState] = useState(""); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useApi<Invited>(`/staff/mailings/invited/?${new URLSearchParams({ page: String(page), ...(state && { state }), ...(q && { q }) })}`);
-  if (loading && !data) return <Loading />;
-  if (error || !data) return <LoadError message={error} retry={reload} />;
+function Invitations({ onInvite }: { onInvite: (s: Start) => void }) {
+  const [show, setShow] = useState("invite"); const [picked, setPicked] = useState<Person[]>([]); const [counts, setCounts] = useState<Record<string, number>>({});
+  const can = show === "invite" || show === "remind"; const word = show === "remind" ? "Remind" : "Invite";
   return (
-    <div className="stack">
-      <p className="small muted">Each person gets one invitation and at most 2 reminders, at least 7 days apart. The system leaves them out after that.</p>
-      <input className="search" type="search" placeholder="Search name or email" aria-label="Search people invited" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
-      <div className="filters" role="group" aria-label="Filter people invited">
-        {(["", "waiting", "opened", "failed", "queued"] as const).map((k) => <button key={k} aria-pressed={state === k} onClick={() => { setState(k); setPage(1); }}>{k ? `${STATE[k][1]} (${data.counts[k]})` : "All"}</button>)}
+    <section className="panel">
+      <div className="panel-head"><h2>Invitations to open an account</h2>
+        {can && <button className="btn" disabled={!picked.length && !counts[show]} onClick={() => onInvite({ audience: show, people: picked })}>{picked.length ? `${word} ${people(picked.length)}` : `${word} everyone, in groups`}</button>}</div>
+      <p className="small muted">Tick the people you want, or invite them in groups. Each person gets one invitation and at most 2 reminders, at least 7 days apart.</p>
+      <div className="filters" role="group" aria-label="Filter rights owners">
+        {SHOW.map(([k, l]) => <button key={k} aria-pressed={show === k} onClick={() => { setShow(k); setPicked([]); }}>{l}{counts[k] !== undefined && ` (${counts[k].toLocaleString("en-GB")})`}</button>)}
       </div>
-      {data.results.length === 0 ? <Empty title="Nobody here">{q || state ? "Try a different filter or search." : "People appear here once you send an invitation."}</Empty> : data.results.map((r) => (
-        <div key={r.id} className="row spread">
-          <span className="min-w-0"><b>{r.name}</b><small className="muted block wrap-anywhere">{r.email}</small><small className="muted block">{r.last ? `${r.times} ${r.times === 1 ? "email" : "emails"}, last on ${when(r.last)}` : "Nothing sent yet"}</small></span>
-          <Badge status={STATE[r.state][0]} label={STATE[r.state][1]} />
-        </div>
-      ))}
-      <Pager page={data.page} pages={data.pages} onPage={setPage} />
-    </div>
+      {show === "cannot" && <p className="small muted">Someone whose email is corrected under Rights owners can be invited.</p>}
+      <PeopleList key={show} query={{ show }} onCounts={setCounts} empty={NOBODY[show]} {...(can && { picked, onPick: setPicked })} />
+    </section>
   );
 }
 
@@ -141,20 +185,18 @@ function Report({ id, onChange }: { id: number; onChange: () => void }) {
         <KV k="Sent by">{m.by}{m.started_at ? `, ${when(m.started_at)}` : ""}</KV>
         <KV k="Message"><span className="whitespace-pre-wrap">{m.body}</span></KV>
       </div>
+      <div className="stack tight"><h3>Who it went to</h3><PeopleList key={m.status} query={{ mailing: String(id) }} /></div>
       {!!m.failed?.length && <div className="stack tight"><h3>Not delivered</h3>{m.failed.map((r) => <div key={r.id}><b>{r.name}</b> <span className="small muted wrap-anywhere">{r.email}. {r.error}</span></div>)}</div>}
     </div>
   );
 }
 
 export default function Emails() {
-  const [page, setPage] = useState(1); const [open, setOpen] = useState<Mailing | "new" | null>(null); const [showInvited, setShowInvited] = useState(false);
+  const [page, setPage] = useState(1); const [open, setOpen] = useState<Mailing | "new" | null>(null); const [start, setStart] = useState<Start>(); const [members, setMembers] = useState(false); const [sentAt, setSentAt] = useState(0);
   const { data, error, loading, reload } = useApi<List>(`/staff/mailings/?page=${page}`);
   if (loading && !data) return <Loading />;
   if (error || !data) return <LoadError message={error} retry={reload} />;
-  const close = () => { setOpen(null); void reload(); };
-  const count = (k: string) => data.audiences.find((a) => a.key === k)?.count ?? 0;
-  const i = data.invites;
-  const cannot = ([[i.no_email, "with no email address"], [i.shared, "who share an email address with another member"], [i.taken, "whose email address already has an account"], [i.failed, "whose email address did not work"], [i.enough, "who already had an invitation and 2 reminders"]] as const).filter(([n]) => n > 0).map(([n, why]) => `${n.toLocaleString("en-GB")} ${why}`);
+  const close = () => { setOpen(null); setStart(undefined); setSentAt((n) => n + 1); void reload(); };
   const draft = open === "new" || open?.status === "DRAFT";
   return (
     <div className="page">
@@ -163,20 +205,11 @@ export default function Emails() {
           <div className="fig num">{data.audiences[0].count}</div>
           <div className="s">people can be emailed{data.opted_out > 0 ? `, ${data.opted_out} stopped these emails` : ""}.</div></div>
         {!data.ready && <Alert>Email is not connected on the server yet. You can write drafts now and send them once it is.</Alert>}
-        <div className="row"><button className="btn" onClick={() => setOpen("new")}>Write an email</button></div>
+        <div className="row"><button className="btn" onClick={() => setOpen("new")}>Write an email</button><button className="btn ghost" onClick={() => setMembers(true)}>See their emails</button></div>
       </section>
+      <Invitations key={sentAt} onInvite={(s) => { setStart(s); setOpen("new"); }} />
       <section className="panel">
-        <div className="panel-head"><h2>Invitations to open an account</h2></div>
-        <div className="stats">
-          <div><span>Can be invited now</span><b className="num">{count("invite")}</b></div>
-          <div><span>Invited</span><b className="num">{data.invites.invited}</b></div>
-          <div><span>Accounts opened</span><b className="num">{data.invites.opened}</b></div>
-          <div><span>Can be reminded</span><b className="num">{count("remind")}</b></div>
-        </div>
-        {cannot.length > 0 && <p className="small muted">Left out: {cannot.join("; ")}. Someone whose email is corrected under Rights owners joins the list.</p>}
-        <div className="row"><button className="btn ghost" onClick={() => setShowInvited(true)}>See who was invited</button></div>
-      </section>
-      <section className="panel">
+        <h2>Emails written and sent</h2>
         {data.results.length === 0 ? <Empty title="No emails yet">Emails you write to members appear here, with how many were delivered.</Empty> : (
           <>
             {data.results.map((m) => (
@@ -190,9 +223,9 @@ export default function Emails() {
           </>
         )}
       </section>
-      {showInvited && <SlideOver title="People invited" onClose={() => setShowInvited(false)}><InvitedList /></SlideOver>}
+      {members && <SlideOver title="Members who can be emailed" onClose={() => setMembers(false)}><PeopleList query={{ audience: "all" }} /></SlideOver>}
       {open && <SlideOver key={open === "new" ? "new" : open.id} title={open === "new" ? "Write an email" : open.subject} onClose={close}>
-        {draft ? <Compose first={open === "new" ? null : open} list={data} onChange={() => void reload()} onSent={close} /> : <Report id={(open as Mailing).id} onChange={() => void reload()} />}</SlideOver>}
+        {draft ? <Compose first={open === "new" ? null : open} start={start} list={data} onChange={() => void reload()} onSent={close} /> : <Report id={(open as Mailing).id} onChange={() => void reload()} />}</SlideOver>}
     </div>
   );
 }

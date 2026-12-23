@@ -200,7 +200,7 @@ urlpatterns = [
     path("staff/wipo/claims/", wp.staff_wipo_claims),
     path("staff/wipo/claims/<int:pk>/<str:action>/", wp.staff_wipo_claim_action),
     path("staff/mailings/", mlg.mailings),
-    path("staff/mailings/invited/", mlg.invited),
+    path("staff/mailings/people/", mlg.people),
     path("staff/mailings/<int:pk>/", mlg.mailing),
     path("staff/mailings/<int:pk>/<str:action>/", mlg.mailing_action),
     path("unsubscribe/", mlg.unsubscribe),

@@ -85,12 +85,21 @@ def sizes() -> dict:
     return {"audiences": n, "invites": {k: v for k, v in s.items() if k not in INVITES}}
 
 
-def _recipients(m: Mailing) -> list[MailingRecipient]:
-    if m.audience in INVITES:
+def group(key: str) -> list[tuple[int, str, str, str]]:
+    """Everyone a group would reach now, by name: (id, name, email, number). The id is a rights owner's for an invitation, else a user's."""
+    if key in INVITES:
         from apps.wipo.invites import survey
 
-        return [MailingRecipient(mailing=m, party_id=p.party_id, email=p.email, name=p.name) for p in survey()[m.audience]]
-    return [MailingRecipient(mailing=m, user_id=u, email=e, name=n) for u, e, n in audience(m.audience).values_list("user_id", "email", "legal_name")]
+        people = [(p.party_id, p.name, p.email, p.ipi or p.wipo_id) for p in survey()[key]]
+    else:
+        people = [(u, n, e, no or "") for u, e, n, no in audience(key).values_list("user_id", "email", "legal_name", "member_number")]
+    return sorted(people, key=lambda p: p[1].casefold())
+
+
+def _recipients(m: Mailing) -> list[MailingRecipient]:
+    which = "party_id" if m.audience in INVITES else "user_id"
+    picked = set(m.chosen)
+    return [MailingRecipient(mailing=m, email=e, name=n, **{which: i}) for i, n, e, _ in group(m.audience) if not picked or i in picked]
 
 
 # ------------------------------------------------------------------ the message
@@ -166,8 +175,11 @@ def save_draft(m: Mailing | None, user, data, request=None) -> Mailing:
     key = str(data.get("audience") or "")
     if key not in INVITES:
         audience(key)
+    chosen = data.get("chosen") or []
+    if not isinstance(chosen, list) or len(chosen) > 5000 or not all(type(i) is int for i in chosen):
+        raise MailingError("Pick the people again.")
     m = m or Mailing(created_by=user)
-    m.subject, m.body, m.audience = subject, body, key
+    m.subject, m.body, m.audience, m.chosen = subject, body, key, sorted(set(chosen))
     m.save()
     return m
 
@@ -193,9 +205,9 @@ def start(m: Mailing, user, count, request=None, limit=None) -> Mailing:
             raise MailingError("This email has already been sent.")
         people = _recipients(m)
         if not people:
-            raise MailingError("Nobody is in that group.")
+            raise MailingError("The people you picked can no longer get this email." if m.chosen else "Nobody is in that group.")
         if str(count) != str(len(people)):
-            raise MailingError(f"The group changed: it is now {len(people)} people. Check and send again.")
+            raise MailingError(f"The list changed: it is now {len(people)} people. Check and send again.")
         if limit not in (None, ""):
             if not str(limit).isdigit() or int(limit) < 1:
                 raise MailingError("Write how many people to send to now.")
