@@ -1,5 +1,6 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import (
@@ -13,7 +14,7 @@ from rest_framework.response import Response
 
 from apps.zcore import audit
 
-from . import email_codes, recovery
+from . import email_codes, recovery, staff_invites
 from .authentication import clear_session_cookie, issue_token, set_session_cookie
 from .models import Role, User
 from .serializers import (
@@ -203,6 +204,30 @@ def reset_password(request):
         Token.objects.filter(user=user).delete()
         return Response({"signed_in": False})
     return email_codes.trust_device(_issue_token(user), user)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
+@transaction.atomic
+def staff_invite(request):
+    """A new officer's emailed invitation: who it is for, or, with a password, their first sign-in. The console stays shut until two-factor is on."""
+    user = staff_invites.find(request.data.get("invite"))
+    user = user and User.objects.select_for_update().get(pk=user.pk)
+    if user is None or not staff_invites.is_invited(user):  # the second look stops two people using one link at once
+        return Response({"detail": "It was used already, replaced by a newer one, or is too old. If you have chosen a password, sign in with it. If not, ask a super administrator to send the invitation again."}, status=400)
+    if "password" not in request.data:
+        return Response({"name": user.shown_name, "email": user.email or user.username})
+    password = str(request.data.get("password") or "")
+    try:
+        validate_password(password, user)
+    except ValidationError as e:
+        return Response({"detail": " ".join(e.messages)}, status=400)
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    audit.log(user, "account.invite_accepted", user, "Accepted the invitation and chose a password", request)
+    return _issue_token(user)
 
 
 @api_view(["POST"])

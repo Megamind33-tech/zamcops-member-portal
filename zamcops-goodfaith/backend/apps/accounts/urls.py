@@ -8,6 +8,7 @@ urlpatterns = [
     path("forgot/", views.forgot_password, name="auth-forgot"),
     path("forgot/ask/", views.ask_senior, name="auth-forgot-ask"),
     path("forgot/finish/", views.reset_password, name="auth-forgot-finish"),
+    path("staff-invite/", views.staff_invite, name="auth-staff-invite"),
     path("2fa/verify/", views.verify_2fa, name="auth-2fa-verify"),
     path("2fa/setup/", views.setup_2fa, name="auth-2fa-setup"),
     path("2fa/confirm/", views.confirm_2fa, name="auth-2fa-confirm"),

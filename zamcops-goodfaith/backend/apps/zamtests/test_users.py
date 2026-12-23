@@ -39,14 +39,12 @@ class UserManagementTests(TestCase):
         self.assertEqual(self.c.get(U + "?q=finance").data["total"], 1)
         self.assertEqual(len(r["roles"]), 6)
 
-    def test_add_staff_then_sign_in(self):
+    def test_add_staff(self):
         r = self.c.post(U, {"email": "Jane@ZAMCOPS.org", "name": "Jane Banda", "roles": ["MEMBERSHIP_OFFICER", "NOPE"]}, format="json")
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.data["user"]["roles"][0]["code"], "MEMBERSHIP_OFFICER")
         self.assertEqual(len(r.data["user"]["roles"]), 1)
-        login = APIClient().post("/api/auth/login/", {"username": "jane@zamcops.org", "password": r.data["temporary_password"]}, format="json",
-                                 HTTP_X_REQUESTED_WITH="zamcops")
-        self.assertEqual(login.status_code, 200)
+        self.assertEqual(APIClient().post("/api/auth/login/", {"username": "jane@zamcops.org", "password": ""}, format="json").status_code, 400)  # nothing until they choose a password
         self.assertTrue(AuditLog.objects.filter(action="user.created").exists())
         self.assertEqual(self.c.post(U, {"email": "jane@zamcops.org", "name": "J", "roles": ["FINANCE_OFFICER"]}, format="json").status_code, 409)
         self.assertEqual(self.c.post(U, {"email": "x@y.zm", "name": "X", "roles": []}, format="json").status_code, 400)
