@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { MoneyGrowth } from "@/components/MoneyGrowth";
 import { NO_SIGN, SignFields, signed } from "@/components/SignFields";
 import { Alert, Badge, Field, Loading, LoadError, Empty } from "@/components/ui";
 import { Pager, Tabs } from "@/components/StaffUi";
@@ -108,11 +109,15 @@ function Inner() {
           {held?.available && <><div className="fig num">{kwacha(held.available)}</div><div className="s">in the payment account now.</div></>}
         </div>
         <Tabs value={side} onChange={(v) => { setSide(v); setPage(1); }} items={[["in", "Money in"], ["out", "Money out"]]} />
+      </section>
+      <MoneyGrowth key={`${side}${sent}`} side={side} />
+      {side === "out" && held?.bank && <ToBank bank={held.bank} done={() => { setSent(sent + 1); void reload(); }} />}
+      <section className="panel">
+        <div className="panel-head"><h2>{side === "in" ? "Every payment in" : "Every payment out"}</h2></div>
         <div className="search"><input className="input" type="search" placeholder="Reference, member or number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         {side === "in" && <select className="input max-w-75" aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All payments</option><option value="PENDING">Pending</option><option value="SUCCEEDED">Paid</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option></select>}
+        {side === "in" ? <MoneyIn status={status} q={q} page={page} setPage={setPage} /> : <MoneyOut key={sent} q={q} page={page} setPage={setPage} />}
       </section>
-      {side === "out" && held?.bank && <ToBank bank={held.bank} done={() => { setSent(sent + 1); void reload(); }} />}
-      <section className="panel">{side === "in" ? <MoneyIn status={status} q={q} page={page} setPage={setPage} /> : <MoneyOut key={sent} q={q} page={page} setPage={setPage} />}</section>
     </div>
   );
 }

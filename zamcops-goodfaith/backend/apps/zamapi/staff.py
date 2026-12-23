@@ -136,10 +136,47 @@ def overview(request):
     if _can(u, FINANCE):
         out["payments_pending"] = Payment.objects.filter(status="PENDING").count()
         out["payments_failed"] = Payment.objects.filter(status="FAILED").count()
-    if _can(u, DISTRIBUTION):
+    if _can(u, DISTRIBUTION, FINANCE):
         from apps.royalties.models import PayoutRequest
         out["payouts_waiting"] = PayoutRequest.objects.filter(status="REQUESTED").count()
     return Response({k: n for k, n in out.items() if can_open(u, FIGURES[k])})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION)
+def overview_pulse(request):
+    """The rest of the overview: how things are growing, how long the oldest item has waited, and for a super administrator the latest activity."""
+    from django.db.models import Min
+
+    from apps.payments import growth
+    from apps.repertoire.models import PublisherTransfer
+    from apps.royalties.models import PayoutRequest
+
+    u = request.user
+    out, oldest = {}, {}
+
+    def first(key, qs, field):
+        oldest[key] = qs.aggregate(t=Min(field))["t"]
+
+    if can_open(u, "payments"):
+        out["money"] = growth.money("in", 6)
+        first("payments_pending", Payment.objects.filter(status="PENDING"), "created_at")
+    if can_open(u, "pay_members"):
+        first("payouts_waiting", PayoutRequest.objects.filter(status="REQUESTED"), "requested_at")
+    if can_open(u, "applications"):
+        mine = Member.objects.filter(_member_scope(u))
+        out["members"] = growth.counted(mine, "confirmed_at", 6)
+        first("applications_waiting", mine.filter(status="SUBMITTED"), "submitted_at")
+    if can_open(u, "works"):
+        works = Work.objects.filter(_work_scope(u))
+        out["works"] = growth.counted(works, "submitted_at", 6)
+        first("works_waiting", works.filter(status="SUBMITTED"), "submitted_at")
+    if can_open(u, "iswc"):
+        first("iswc_requests", ISWCRecord.objects.filter(_work_scope(u, "work__"), state="PENDING"), "requested_at")
+    if can_open(u, "transfers"):
+        first("transfers_waiting", PublisherTransfer.objects.filter(status="AWAITING_STAFF"), "created_at")
+    if u.is_superuser:
+        out["activity"] = [{"id": a.id, "at": a.created_at, "actor": a.actor_label or "The portal", "summary": a.summary or a.action} for a in AuditLog.objects.all()[:6]]
+    return Response({**out, "oldest": {k: t for k, t in oldest.items() if t}})
 
 
 # ------------------------------------------------------------------ applications

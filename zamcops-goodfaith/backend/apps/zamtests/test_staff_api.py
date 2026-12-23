@@ -382,7 +382,7 @@ class IswcAndPaymentTests(TestCase):
         self.assertEqual(fo.post(f"{S}/payments/{p.reference}/mark-paid/").status_code, 404)
 
     def test_overview_counts_are_scoped(self):
-        self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed"})
+        self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed", "payouts_waiting"})
         d = self.ro.get(f"{S}/overview/").data
         self.assertEqual(set(d), {"works_waiting", "works_disputed", "disputes_open", "disputes_overdue", "iswc_requests"})
 

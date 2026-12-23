@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { kwacha } from "@/lib/format";
 import type { Royalties } from "@/lib/types";
 
-const short = (n: number) => `${n < 0 ? "-" : ""}K${Math.abs(n) >= 1000 ? `${Math.round(Math.abs(n) / 100) / 10}k` : Math.round(Math.abs(n))}`;
+export const short = (n: number) => `${n < 0 ? "-" : ""}K${Math.abs(n) >= 1000 ? `${Math.round(Math.abs(n) / 100) / 10}k` : Math.round(Math.abs(n))}`;
 
 /** What each quarter earned, one bar a quarter with its amount on it. Drawn at the real width of its card, so the figures are readable on a phone. */
 export function RoyaltyChart({ quarters }: { quarters: Royalties["quarters"] }) {
