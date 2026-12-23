@@ -19,13 +19,16 @@ def frame(inner: str, foot: str) -> str:
 </table></td></tr></table></body></html>"""
 
 
-def send_notice(to: str, subject: str, heading: str, before: str, after: str = "", code: str = "", foot: str = "") -> int:
-    """A short branded email to one person, with an optional one-time code set large on its own line."""
+def send_notice(to: str, subject: str, heading: str, before: str, after: str = "", code: str = "", foot: str = "", link: tuple[str, str] | None = None) -> int:
+    """A short branded email to one person, with an optional one-time code set large on its own line, or a button (its words, its address)."""
     foot = foot or "You get this because this address was used on the ZAMCOPS member portal."
     big = (f'<p style="margin:0 0 20px;padding:18px 8px;background:#e3f3ea;color:#0a4a32;text-align:center;font-size:34px;line-height:1.2;'
            f'font-weight:bold;letter-spacing:8px">{escape(code)}</p>') if code else ""
+    if link:
+        big += (f'<p style="margin:0 0 24px"><a href="{escape(link[1])}" style="display:inline-block;padding:16px 28px;background:#0a4a32;color:#ffffff;'
+                f'font-size:18px;font-weight:bold;text-decoration:none">{escape(link[0])}</a></p>')
     html = (f'<h1 style="margin:0 0 16px;font-size:24px;line-height:1.25">{escape(heading)}</h1><p style="margin:0 0 20px">{escape(before)}</p>'
             f'{big}<p style="margin:0">{escape(after)}</p>')
-    text = "\n\n".join(x for x in (heading, before, code, after, f"--\n{SOCIETY}\n{foot}") if x)
+    text = "\n\n".join(x for x in (heading, before, code, f"{link[0]}: {link[1]}" if link else "", after, f"--\n{SOCIETY}\n{foot}") if x)
     return EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [to], reply_to=[settings.EMAIL_REPLY_TO],
                                   alternatives=[(frame(html, escape(foot)), "text/html")]).send()

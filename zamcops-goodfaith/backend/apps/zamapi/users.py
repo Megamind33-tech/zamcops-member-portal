@@ -1,5 +1,6 @@
-"""User management for the super administrator: see every account, add staff, set roles,
+"""User management for the super administrator: see every account, add staff (invited by email), set roles,
 suspend or restore access, and reset a password or two-factor. Every change is audited."""
+import logging
 import secrets
 
 from django.contrib.auth import get_user_model
@@ -10,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
-from apps.accounts import recovery
+from apps.accounts import recovery, staff_invites
 from apps.accounts.models import Role
 from apps.zcore import audit
 from apps.zcore.access import PAGES, pages_for
@@ -19,6 +20,7 @@ from apps.zcore.roles import ROLE_LABELS, ROLE_PERMISSIONS
 from .staff import _page, staff_only
 from .views import bad
 
+log = logging.getLogger(__name__)
 User = get_user_model()
 OFFICER_ROLES = list(ROLE_PERMISSIONS)
 
@@ -39,7 +41,7 @@ def _row(u):
     m = getattr(u, "member", None) if hasattr(u, "member") else None
     return {
         "id": u.id, "email": u.email or u.username, "name": u.get_full_name() or (m.display_name if m else "") or u.username,
-        "kind": _kind(u), "active": u.is_active, "two_factor": u.is_2fa_enabled,
+        "kind": _kind(u), "active": u.is_active, "two_factor": u.is_2fa_enabled, "invited": staff_invites.is_invited(u),
         "roles": [{"code": r, "label": ROLE_LABELS.get(r, r)} for r in _roles(u)], "closed_pages": u.closed_pages,
         "helps_recovery": u.helps_recovery,
         "last_login": u.last_login, "joined": u.date_joined,
@@ -64,6 +66,10 @@ NOTHING_OPEN = "Leave at least one page open, or suspend the account instead."
 
 def _active_supers():
     return User.objects.filter(is_superuser=True, is_active=True).count()
+
+
+def _invite(u, by) -> None:
+    staff_invites.send(u, by, [ROLE_LABELS.get(r, r) for r in _roles(u)])
 
 
 def _temp_password():
@@ -111,17 +117,22 @@ def _create_staff(request):
         return bad(NOTHING_OPEN)
     if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
         return bad("An account with this email already exists.", 409)
-    pw = _temp_password()
     u = User(username=email, email=email, role=Role.STAFF, is_staff=True, closed_pages=closed)
     try:
         u.set_name(name)
     except ValueError as e:
         return bad(str(e))
-    u.set_password(pw)
+    u.set_unusable_password()  # they choose their own from the emailed link
     u.save()
     u.groups.set(Group.objects.filter(name__in=roles))
     audit.log(request.user, "user.created", u, f"Added staff account {email} ({', '.join(roles)}){_closed_note(closed, roles)}", request, roles=roles, closed_pages=closed)
-    return Response({"user": _row(u), "temporary_password": pw}, status=201)
+    try:
+        _invite(u, request.user)
+        sent = True
+    except OSError:
+        log.exception("Invitation to officer %s", u.pk)
+        sent = False
+    return Response({"user": _row(u), "sent": sent}, status=201)
 
 
 @staff_only()
@@ -141,7 +152,7 @@ def user_action(request, pk, action):
         return bad("Use POST.", 405)
     u = get_object_or_404(User.objects.select_for_update(), pk=pk)
     me = request.user
-    if u.pk == me.pk and action in {"suspend", "set_roles", "revoke_super", "reset_2fa"}:
+    if u.pk == me.pk and action in {"suspend", "set_roles", "revoke_super", "reset_2fa", "invite"}:
         return bad("You cannot change your own access here. Ask another super administrator.", 409)
     extra = {}
     if action == "set_roles":
@@ -193,6 +204,17 @@ def user_action(request, pk, action):
     elif action == "restore":
         u.is_active = True
         summary = f"Restored {u.email}"
+    elif action == "invite":
+        if not u.is_staff or not u.is_active or u.is_2fa_enabled:
+            return bad("Only an officer who has not finished setting up can be invited.", 409)
+        try:
+            _invite(u, me)
+        except OSError:
+            log.exception("Invitation to officer %s", u.pk)
+            transaction.set_rollback(True)
+            return bad("The email could not be sent just now, so nothing changed. Try again in a few minutes.", 503)
+        Token.objects.filter(user=u).delete()
+        summary = f"Sent {u.email} an invitation to set up their account"
     elif action == "reset_password":
         pw = _temp_password()
         u.set_password(pw)

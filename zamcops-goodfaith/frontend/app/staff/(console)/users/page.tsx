@@ -9,7 +9,7 @@ import { useStaff, type Page } from "@/lib/staff";
 type Role = { code: string; label: string };
 type StaffPage = Role & { group: string; roles: string[] };
 type Row = {
-  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; roles: Role[]; closed_pages: string[]; helps_recovery: boolean;
+  id: number; email: string; name: string; kind: "staff" | "member" | "other"; active: boolean; two_factor: boolean; invited: boolean; roles: Role[]; closed_pages: string[]; helps_recovery: boolean;
   last_login: string | null; joined: string; member: { id: number; number: string | null; category: string; status: string } | null;
 };
 type List = Page<Row> & { roles: Role[]; pages_list: StaffPage[]; recovery_helpers: number; counts: { staff: number; member: number; suspended: number } };
@@ -63,14 +63,14 @@ function PagePicks({ pages, roles, closed, onChange }: { pages: StaffPage[]; rol
   );
 }
 
-function AddStaff({ roles, pages, onAdded, onClose }: { roles: Role[]; pages: StaffPage[]; onAdded: (email: string, pw: string) => void; onClose: () => void }) {
+function AddStaff({ roles, pages, onAdded, onClose }: { roles: Role[]; pages: StaffPage[]; onAdded: (email: string, sent: boolean) => void; onClose: () => void }) {
   const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [picked, setPicked] = useState<string[]>([]); const [closed, setClosed] = useState<string[]>([]);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
     try {
-      const r = await post<{ user: Row; temporary_password: string }>("/staff/users/", { email, name, roles: picked, closed_pages: closed });
-      onAdded(r.user.email, r.temporary_password);
+      const r = await post<{ user: Row; sent: boolean }>("/staff/users/", { email, name, roles: picked, closed_pages: closed });
+      onAdded(r.user.email, r.sent);
     } catch (x) { setErr(x instanceof Error ? x.message : "Could not add."); } finally { setBusy(false); }
   }
   return (
@@ -81,7 +81,8 @@ function AddStaff({ roles, pages, onAdded, onClose }: { roles: Role[]; pages: St
         <label className="field"><span>Work email</span><input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <div className="field"><span>Roles</span><RolePicks all={roles} value={picked} onChange={setPicked} /></div>
         <div className="field"><span>Pages they can open</span><PagePicks pages={pages} roles={picked} closed={closed} onChange={setClosed} /></div>
-        <button className="btn" disabled={busy || picked.length === 0}>{busy ? "Adding…" : "Add staff"}</button>
+        <button className="btn" disabled={busy || picked.length === 0}>{busy ? "Sending…" : "Add and send invitation"}</button>
+        <p className="muted small">They get an email with a link to choose their own password.</p>
       </form>
     </SlideOver>
   );
@@ -111,7 +112,7 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
       const r = await post<{ user: Row; temporary_password?: string }>(`/staff/users/${id}/${action}/`, body);
       if (r.temporary_password) setPw(r.temporary_password);
       if (d) setData({ ...d, ...r.user });
-      setMsg({ kind: "green", text: "Saved." }); setPicked(null); setShut(null); reload(); onChanged();
+      setMsg({ kind: "green", text: action === "invite" ? `Invitation sent to ${r.user.email}.` : "Saved." }); setPicked(null); setShut(null); reload(); onChanged();
     } catch (x) { setMsg({ kind: "red", text: x instanceof Error ? x.message : "Could not save." }); }
   };
   const self = d?.email === meId;
@@ -124,9 +125,17 @@ function Panel({ id, roles, pages, meId, onClose, onChanged }: { id: number; rol
         <div className="stack">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
           {pw && <Secret email={d.email} pw={pw} onDone={() => setPw(null)} />}
+          {d.kind === "staff" && d.active && !d.two_factor && !self && (
+            <Alert>
+              <div className="stack">
+                <span>{d.invited ? "They have not used their invitation yet." : "They have not turned on two-factor yet, so the console is closed to them."} Sending an invitation ends any earlier link or password.</span>
+                <div className="row"><button className="btn small" onClick={() => act("invite")}>{d.invited ? "Send the invitation again" : "Send an invitation"}</button></div>
+              </div>
+            </Alert>
+          )}
           <div className="kv-grid">
             <KV k="Email">{d.email}</KV>
-            <KV k="Access">{d.active ? "Active" : "Suspended"}</KV>
+            <KV k="Access">{d.invited ? "Invited" : d.active ? "Active" : "Suspended"}</KV>
             <KV k="Two-factor">{d.two_factor ? "On" : "Off"}</KV>
             <KV k="Last sign-in">{when(d.last_login)}</KV>
             {d.member && <KV k="Member">{d.member.number ?? "No number yet"} · {d.member.category} · {d.member.status}</KV>}
@@ -193,7 +202,7 @@ export default function Users() {
   const { me } = useStaff();
   const [kind, setKind] = useState("staff"); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null); const [adding, setAdding] = useState(false);
-  const [secret, setSecret] = useState<{ email: string; pw: string } | null>(null);
+  const [added, setAdded] = useState<{ email: string; sent: boolean } | null>(null);
   const { data, error, loading, reload } = useApi<List>(`/staff/users/?page=${page}&kind=${kind === "suspended" ? "" : kind}${kind === "suspended" ? "&active=0" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   return (
     <div className="page">
@@ -205,7 +214,7 @@ export default function Users() {
           <button className="btn" onClick={() => setAdding(true)}>Add staff</button>
         </div>
         {data && data.recovery_helpers < 2 && <Alert>Only {data.recovery_helpers} officer can confirm someone who loses their password. Open a senior officer below and tick “Gets these codes”, so there are at least 2.</Alert>}
-        {secret && <Secret email={secret.email} pw={secret.pw} onDone={() => setSecret(null)} />}
+        {added && (added.sent ? <Alert kind="green">Invitation sent to <b>{added.email}</b>. The link works for 3 days.</Alert> : <Alert kind="red"><b>{added.email}</b> was added, but the email could not be sent. Open them below and send the invitation again.</Alert>)}
         <Tabs value={kind} onChange={(v) => { setKind(v); setPage(1); }} items={[["staff", "Staff"], ["member", "Members"], ["", "Everyone"], ["suspended", "Suspended"]]} />
         <div className="search"><input className="input" type="search" placeholder="Search name, email or member number" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
       </section>
@@ -222,14 +231,14 @@ export default function Users() {
                   <small>{u.email}{u.member?.number ? ` · ${u.member.number}` : ""}</small>
                   {u.roles.length > 0 && <small className="role-line">{u.roles.map((r) => r.label).join(" · ")}</small>}
                 </span>
-                {!u.active ? <Badge status="REJECTED" label="Suspended" /> : u.kind === "staff" && !u.two_factor ? <Badge status="PENDING" label="No 2FA" /> : <Badge status="VERIFIED" label="Active" />}
+                {!u.active ? <Badge status="REJECTED" label="Suspended" /> : u.invited ? <Badge status="PENDING" label="Invited" /> : u.kind === "staff" && !u.two_factor ? <Badge status="PENDING" label="No 2FA" /> : <Badge status="VERIFIED" label="Active" />}
               </button>
             ))}
             <Pager page={data.page} pages={data.pages} onPage={setPage} />
           </>
         )}
       </section>
-      {adding && data && <AddStaff roles={data.roles} pages={data.pages_list} onClose={() => setAdding(false)} onAdded={(email, pw) => { setAdding(false); setSecret({ email, pw }); setKind("staff"); reload(); }} />}
+      {adding && data && <AddStaff roles={data.roles} pages={data.pages_list} onClose={() => setAdding(false)} onAdded={(email, sent) => { setAdding(false); setAdded({ email, sent }); setKind("staff"); reload(); }} />}
       {open !== null && data && <Panel id={open} roles={data.roles} pages={data.pages_list} meId={me?.email ?? ""} onClose={() => setOpen(null)} onChanged={reload} />}
     </div>
   );
