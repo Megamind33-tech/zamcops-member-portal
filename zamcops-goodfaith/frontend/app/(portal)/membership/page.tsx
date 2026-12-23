@@ -194,7 +194,7 @@ export default function Membership() {
       <section className="card ipi-card">
         <div className="kv-k">IPI number</div>
         {member.ipi_number ? <><b className="num">{member.ipi_number}</b><small className="muted">Issued by ZAMCOPS{member.ipi_issued_at ? ` · ${date(member.ipi_issued_at)}` : ""}</small></>
-          : <small className="muted">ZAMCOPS issues your IPI number. It will show here.</small>}
+          : <small className="muted">ZAMCOPS gives you your IPI number after your first song is approved. It will show here.</small>}
       </section>
       <section className="card" id="photo">
         <h2>Your ID card</h2>

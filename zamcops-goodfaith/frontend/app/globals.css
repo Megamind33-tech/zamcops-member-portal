@@ -312,6 +312,9 @@ summary { font-weight: 600; padding: 4px 0; }
 .people b { font-weight: 650; overflow-wrap: anywhere; } .people small { display: block; margin-top: 2px; font-size: var(--t-2); color: var(--ink-2); overflow-wrap: anywhere; }
 .picked { display: flex; flex-wrap: wrap; gap: 8px; max-height: 160px; overflow-y: auto; }
 @media (max-width: 640px) { .people .badge { grid-column: 1; justify-self: start; white-space: normal; } .people > label .badge { grid-column: 2; } }
+.writers > div { display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 8px 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); } .writers > div:first-child { padding-top: 0; } .writers b { overflow-wrap: anywhere; } .writers small { display: block; font-size: var(--t-2); color: var(--ink-2); } .writers .btn { justify-self: end; }
+.writers .share { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-weight: 650; } .writers .share input { width: 88px; text-align: right; }
+.song-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .song-row > .input { flex: 1 1 150px; min-width: 0; }
 .proof-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .decision { padding: 16px; border: 1px solid var(--line); border-radius: 12px; } .decision.on { border-color: var(--green); background: var(--green-bg); } .decision p { margin: 4px 0; white-space: pre-wrap; }
 .checklist { list-style: none; padding: 0; display: grid; gap: 12px; } .checklist li { display: flex; gap: 12px; } .tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gold-bg); color: var(--gold); font-size: var(--t-1); font-weight: 700; } .tick.ok { background: var(--green); color: var(--on-green); } .tick svg { width: 14px; height: 14px; }

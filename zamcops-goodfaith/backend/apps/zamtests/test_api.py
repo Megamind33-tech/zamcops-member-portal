@@ -151,7 +151,7 @@ class WorkAPITests(TestCase):
         r = self.c.post(f"{u}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "60"}, format="json").data
         self.assertEqual(r["ownership"]["status"], "complete")
         self.assertFalse([c for c in r["contributions"] if c["name"] == "Mutale Lyric"][0]["is_member"])
-        self.assertEqual(submit_and_pay(self.c, u).status_code, 409)  # studio receipt is required
+        self.assertEqual(submit_and_pay(self.c, u).status_code, 409)  # the front cover is required
         self.c.post(f"{u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
         for side in ("front", "back"):
             self.c.post(f"{u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
@@ -500,14 +500,11 @@ class CoverAndBehalfTests(TestCase):
     def up(self, side):
         return self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
 
-    def test_front_and_back_cover_are_both_required_to_submit(self):
-        self.assertEqual(submit_and_pay(self.c, self.u).status_code, 409)
-        self.up("front")
+    def test_only_the_front_cover_is_required_to_submit(self):
         r = submit_and_pay(self.c, self.u)
-        self.assertEqual((r.status_code, "front and back" in r.data["detail"]), (409, True))
-        d = self.up("back").data
-        self.assertEqual((d["has_artwork"], d["has_artwork_back"]), (True, True))
-        r = submit_and_pay(self.c, self.u)  # covers and receipt are in, but no shares declared yet
+        self.assertEqual((r.status_code, "front cover" in r.data["detail"]), (409, True))
+        self.up("front")
+        r = submit_and_pay(self.c, self.u)  # the cover is in, but no shares declared yet
         self.assertEqual((r.status_code, "100%" in r.data["detail"]), (409, True))
         self.c.post(f"{self.u}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "60"}, format="json")
         self.assertEqual(submit_and_pay(self.c, self.u).status_code, 409)  # 60% is still not enough
@@ -542,7 +539,7 @@ class OnBehalfOfTests(TestCase):
 
 
 class AlbumTests(TestCase):
-    """Covers and the studio receipt are uploaded once per album, never per track."""
+    """The cover and the link are given once per album, never per track."""
 
     def setUp(self):
         self.m = activate(make_member("COMPOSER", Member.Status.DRAFT))
@@ -554,17 +551,10 @@ class AlbumTests(TestCase):
         return self.c.post(f"{self.u}/tracks/", {"title": title}, format="json")
 
     def provide(self):
-        for side in ("front", "back"):
-            self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        return self.c.post(f"{self.u}/receipt/", {"file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        self.c.post(f"{self.u}/details/", {"release_url": "https://www.boomplay.com/albums/1"}, format="json")
+        return self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png())}, format="multipart")
 
-    def test_at_most_ten_tracks(self):
-        for i in range(10):
-            self.assertEqual(self.track(f"Track {i}").status_code, 201)
-        r = self.track("One too many")
-        self.assertEqual((r.status_code, "10" in r.data["detail"]), (409, True))
-
-    def test_submit_needs_covers_receipt_and_tracks_once_for_the_whole_album(self):
+    def test_submit_needs_a_cover_a_link_and_songs_once_for_the_whole_album(self):
         r = submit_and_pay(self.c, self.u)
         self.assertEqual(r.status_code, 409)
         self.assertIn("front cover", r.data["detail"])
@@ -573,10 +563,10 @@ class AlbumTests(TestCase):
         self.assertEqual(self.c.post(f"{API}/works/{t['id']}/submit/", {"declared": True}, format="json").status_code, 409)
         self.assertEqual(self.c.post(f"{API}/works/{t['id']}/artwork/", {"file": SimpleUploadedFile("c.png", png())}, format="multipart").status_code, 409)
         d = self.provide().data
-        self.assertEqual((d["has_artwork"], d["has_artwork_back"], d["has_receipt"], d["can_submit"]), (True, True, True, False))  # shares still missing
-        # the track now shows the album's covers and receipt without any upload of its own
+        self.assertEqual((d["has_artwork"], d["can_submit"]), (True, False))  # shares still missing
+        # the track now shows the album's cover without any upload of its own
         w = self.c.get(f"{API}/works/{t['id']}/").data
-        self.assertEqual((w["has_artwork"], w["has_artwork_back"], w["studio_receipt"], w["needs_receipt"]), (True, True, True, False))
+        self.assertTrue(w["has_artwork"])
         self.assertEqual(self.c.get(f"{API}/works/{t['id']}/artwork/").status_code, 200)
         d = self.track("Closer").data
         r = submit_and_pay(self.c, self.u)

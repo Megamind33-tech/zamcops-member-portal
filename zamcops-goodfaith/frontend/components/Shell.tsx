@@ -14,7 +14,7 @@ type Item = { href: string; label: string; icon: () => ReactNode; group: string;
 export const NAV: Item[] = [
   { href: "/home", label: "Home", icon: IconHome, group: "" },
   { href: "/works", label: "My Works", icon: IconNote, group: "Music" },
-  { href: "/works/new", label: "Register a Work", icon: IconPlus, group: "Music" },
+  { href: "/works/new", label: "Register Your Music", icon: IconPlus, group: "Music" },
   { href: "/artists", label: "My Artists", icon: IconMic, group: "Music", publisherOnly: true },
   { href: "/catalogues", label: "My Catalogues", icon: IconBooks, group: "Music", publisherOnly: true },
   { href: "/rights", label: "My Rights", icon: IconPie, group: "Music" },
@@ -47,7 +47,7 @@ export const canRegister = (m: { status: string; fee_paid_at?: string | null }) 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 function isCurrent(path: string, href: string) {
-  if (href === "/works") return path === "/works" || (path.startsWith("/works/") && !path.startsWith("/works/new"));
+  if (href === "/works") return path === "/works" || path.startsWith("/albums") || (path.startsWith("/works/") && !path.startsWith("/works/new"));
   return path === href || path.startsWith(href + "/");
 }
 
@@ -88,13 +88,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const here = items.filter((i) => isCurrent(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
   const rest = items.filter((i) => !tabs.includes(i));
-  const title = here ? here.label : path.startsWith("/albums") ? "Albums" : "ZAMCOPS";
+  const title = here ? here.label : path.startsWith("/albums") ? "Singles and albums" : "ZAMCOPS";
 
   return (
     <div className="shell">
       <aside className="side" aria-label="Main">
         <BrandMark href="/home" note="Member portal" />
-        {pick("/works/new") && <Link href="/works/new" className="btn side-cta"><IconPlus />Register a work</Link>}
+        {pick("/works/new") && <Link href="/works/new" className="btn side-cta"><IconPlus />Register your music</Link>}
         <NavGroups items={items.filter((i) => i.href !== "/works/new")} isCurrent={(h) => isCurrent(path, h)} />
         <div className="side-foot">
           <div className="side-who"><b>{member.stage_name || member.legal_name}</b>{member.category_label}{member.member_number ? `, ${member.member_number}` : ""}</div>

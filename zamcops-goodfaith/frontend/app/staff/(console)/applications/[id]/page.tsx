@@ -12,7 +12,7 @@ import { useStaff } from "@/lib/staff";
 type D = {
   needs_id_back: boolean; fee_paid: boolean; works_to_review: { id: number; title: string; reference: string }[];
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
-  postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; biography: string; author_category: string;
+  postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; can_issue_ipi: boolean; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
   has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
@@ -124,7 +124,8 @@ export default function Application() {
 
       <section className="panel">
         <div className="panel-head"><h2>IPI number</h2></div>
-        <IssueIpi id={Number(id)} current={d.ipi_number} onDone={(t) => run(async () => {}, t)} onError={(t) => setMsg({ kind: "red", text: t })} />
+        {d.can_issue_ipi ? <IssueIpi key={d.ipi_number} id={Number(id)} current={d.ipi_number} onDone={(t) => run(async () => {}, t)} onError={(t) => setMsg({ kind: "red", text: t })} />
+          : <p className="muted">Not issued yet. You can issue it once this member has an approved single or album.</p>}
       </section>
 
       {d.wipo && (

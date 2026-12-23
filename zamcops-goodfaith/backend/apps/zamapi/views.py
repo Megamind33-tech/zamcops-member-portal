@@ -28,6 +28,7 @@ from apps.memberships.models import Category, Member, MemberDocument, Tariff
 from apps.payments import services as pay
 from apps.payments.models import MockCharge, Payment
 from apps.payments.providers.mock import MockProvider
+from apps.repertoire import people
 from apps.repertoire import catalogue as cat
 from apps.repertoire import iswc as iswc_mod
 from apps.repertoire import services as svc
@@ -394,7 +395,7 @@ def payment_pay(request, reference):
     if p.status != Payment.Status.PENDING:
         return Response({"payment": payment_dict(p), "redirect_url": ""})
     try:
-        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount, years=p.years, work=p.work, album=p.album)
+        p, init = pay.start_payment(p.member, p.purpose, p.catalogue, amount=p.amount, years=p.years, work=p.work, album=p.album, blocks=p.blocks)
     except pay.PaymentError as e:
         return bad(str(e), 409)
     return Response({"payment": payment_dict(p), "redirect_url": init.redirect_url, "instructions": init.instructions})
@@ -482,12 +483,12 @@ def work_dict(w: Work, detail=False) -> dict:
             "lyrics": w.lyrics, "youtube_url": w.youtube_url, "existing_cwr_reference": w.existing_cwr_reference, "editable": w.status in {"DRAFT", "REJECTED"}, "fee": str(svc.registration_fee(w)),
             "alt_titles": [a.title for a in w.alt_titles.all()],
             "on_behalf_of": w.on_behalf_of.name if w.on_behalf_of_id else None,
-            "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "ipi": c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
+            "contributions": [{"id": c.id, "party_id": c.party_id, "name": c.party.name, "is_member": c.party.is_member, "on_register": c.party.on_register, "ipi": "" if c.party.on_register else c.party.ipi_number, "role": c.role, "role_label": c.get_role_display(),
                                "confirmation": c.confirmation, "confirmation_label": c.get_confirmation_display(), "dispute_note": c.dispute_note,
                                "share": str(sum((k.percentage for k in w.claims.all() if k.holder_id == c.party_id and k.kind == "COPYRIGHT_OWNERSHIP" and k.is_current), Decimal("0"))),
-                               "invite": None if c.party.is_member else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
-            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_receipt": w.work_type in ("SONG", "INSTRUMENTAL") and not w.album_id,
-            "claims": [{"id": c.id, "holder": c.holder.name, "holder_id": c.holder_id, "holder_ipi": c.holder.ipi_number, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
+                               "invite": None if c.party.is_member or c.party.on_register else invite_text(c.party.name)} for c in w.contributions.select_related("party")],
+            "me_party_id": svc.party_for_member(w.submitted_by).id, "studio_receipt": w.has_receipt, "needs_cover": w.work_type in ("SONG", "INSTRUMENTAL"),
+            "claims": [{"id": c.id, "holder": c.holder.name, "holder_id": c.holder_id, "holder_ipi": "" if c.holder.on_register else c.holder.ipi_number, "kind": c.kind, "kind_label": c.get_kind_display(), "rights_category": c.rights_category,
                         "territory": c.territory, "percentage": str(c.percentage), "verification": c.verification, "conflict": c.conflict,
                         "current": c.is_current, "effective_from": c.effective_from, "effective_to": c.effective_to, "dispute_note": c.dispute_note}
                        for c in w.claims.select_related("holder")],
@@ -665,7 +666,7 @@ def declared(request) -> bool:
 def work_submit(request, pk):
     w = _own_work(request, pk)
     if w.album_id and not w.album.submitted_at:
-        return bad("This track belongs to an album. Submit the whole album from its page — its covers and receipt are added once there.", 409)
+        return bad("This track belongs to an album. Submit the whole album from its page.", 409)
     svc.check_song_files(w)
     svc.check_can_submit(w)
     if not declared(request):
@@ -875,10 +876,8 @@ def _member_hit(m: Member) -> dict:
 @api_view(["GET"])
 @permission_classes([IsActiveMember])
 def member_search(request):
-    """Find ZAMCOPS members to credit. By name (partial, 3+ letters) or by exact NRC number.
-    Active members only; reveals name, category and member number — never the NRC or any contact detail."""
-    from django.db.models import Q
-
+    """Find people to credit, by legal or stage name (partial, 3+ letters) or by exact NRC number.
+    Active members; with ?register=1 also everyone on the ZAMCOPS register. Reveals names, category and member number — never the NRC, IPI or any contact detail."""
     from apps.memberships.normalize import identity_hash, normalize_name
 
     from apps.zcore.ratelimit import hit
@@ -897,12 +896,11 @@ def member_search(request):
         audit.log(request.user, "member.nrc_lookup", me, "hit" if found else "miss", request)
         return Response({"kind": "nrc", "results": [_member_hit(found)] if found else []})
     key = normalize_name(q)
-    words = [w for w in q.split() if len(w) >= 2]
-    cond = Q()
-    for w in words:
-        cond &= Q(legal_name__icontains=w) | Q(stage_name__icontains=w)
-    hits = base.filter(cond)[:8] if words else base.none()
-    return Response({"kind": "name", "results": [_member_hit(m) for m in hits], "exact_key": key})
+    members, register = people.find(q, me)
+    rows = [_member_hit(m) for m in members]
+    if request.query_params.get("register"):
+        rows += [{**r, "party_id": None, "category": "", "category_label": "On the ZAMCOPS register", "member_number": None} for r in register]
+    return Response({"kind": "name", "results": rows, "exact_key": key})
 
 
 @api_view(["POST"])
@@ -923,8 +921,9 @@ def work_collaborator(request, pk):
     if not Decimal("0") < pct <= Decimal("100"):
         return bad("A share must be between 0 and 100.")
     pid = request.data.get("party_id")
-    if pid:
-
+    if request.data.get("register_id"):
+        party = people.register_party(request.data["register_id"])
+    elif pid:
         party = Party.objects.filter(pk=pid).select_related("member").first()
         if not party or (party.id != me.id and not (party.member_id and party.member.status == Member.Status.ACTIVE)):
             return bad("That person is not an active ZAMCOPS member.")
@@ -935,7 +934,7 @@ def work_collaborator(request, pk):
         party = svc.nonmember_party(name)
     c = svc.set_collaborator(w, party, role, pct, request.user)
     out = work_dict(w, True)
-    adv = None if party.is_member else invite_text(party.name)
+    adv = None if party.is_member or party.on_register else invite_text(party.name)
     audit.log(request.user, "work.collaborator", w, f"{party.name} {role} {pct}%", request)
     return Response({**out, "advice": adv, "added": c.id}, status=201)
 

@@ -1,4 +1,4 @@
-"""One fee for a song registered alone or an album of up to 10. Never twice, and never while online payment is closed."""
+"""One price for every 10 songs: a song alone, or an album, pays for each 10 it holds. Never twice, and never while online payment is closed."""
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
@@ -9,7 +9,7 @@ from apps.repertoire import services as svc
 from apps.repertoire.models import Work
 
 from .helpers import activate, make_member, make_super, settle, submit_and_pay
-from .test_api import API, PDF, client_for, png
+from .test_api import API, client_for, png
 
 
 class SongFeeTests(TestCase):
@@ -21,7 +21,8 @@ class SongFeeTests(TestCase):
     def files(self, u, album=False):
         for side in ("front", "back"):
             self.c.post(f"{u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
-        self.c.post(f"{u}/receipt/" if album else f"{u}/documents/", {"doc_type": "STUDIO_RECEIPT", "file": SimpleUploadedFile("r.pdf", PDF)}, format="multipart")
+        if album:
+            self.c.post(f"{u}/details/", {"release_url": "https://www.boomplay.com/albums/9"}, format="json")
 
     def share(self, work_id):
         self.c.post(f"{API}/works/{work_id}/claims/", {"holder": self.m.legal_name, "kind": "COPYRIGHT_OWNERSHIP", "percentage": "100"}, format="json")
@@ -34,9 +35,9 @@ class SongFeeTests(TestCase):
 
     def test_song_alone_is_paid_for_then_submitted(self):
         w, u = self.song()
-        self.assertEqual(self.c.get(f"{u}/").data["fee"], "4.00")
+        self.assertEqual(self.c.get(f"{u}/").data["fee"], "254.00")
         p = self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]
-        self.assertEqual((p["amount"], p["about"], p["purpose_label"]), ("4.00", "Alone", "Song registration"))
+        self.assertEqual((p["amount"], p["about"], p["purpose_label"]), ("254.00", "Alone", "Song registration"))
         self.assertEqual(self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]["reference"], p["reference"])  # a double tap is one payment
         w.refresh_from_db()
         self.assertEqual(w.status, "DRAFT")
@@ -65,7 +66,7 @@ class SongFeeTests(TestCase):
     def test_song_changed_while_paying_keeps_the_payment(self):
         w, u = self.song()
         p = Payment.objects.get(reference=self.c.post(f"{u}/submit/", {"declared": True}, format="json").data["payment"]["reference"])
-        self.c.delete(f"{u}/artwork/?side=back")
+        self.c.delete(f"{u}/artwork/?side=front")
         self.assertEqual(settle(p).status, "SUCCEEDED")
         w.refresh_from_db()
         self.assertEqual(w.status, "DRAFT")

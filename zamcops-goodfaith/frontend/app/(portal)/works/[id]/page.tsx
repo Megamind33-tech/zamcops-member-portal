@@ -46,7 +46,7 @@ function Person({ c, editable, onRemove, mine }: { c: Contribution; editable: bo
           <b>{c.name}{mine && " (you)"}</b>
           <div className="small muted">{c.role_label}</div>
           <div className="row gap-1.5">
-            {c.is_member ? <Badge status="VERIFIED" label="ZAMCOPS member" /> : <Badge status="PENDING" label="Not a member yet" />}
+            {c.is_member ? <Badge status="VERIFIED" label="ZAMCOPS member" /> : <Badge status="PENDING" label={c.on_register ? "On the ZAMCOPS register" : "Not a member yet"} />}
             {!mine && c.is_member && <Badge status={c.confirmation === "CONFIRMED" ? "VERIFIED" : c.confirmation === "DISPUTED" ? "REJECTED" : "PENDING"} label={c.confirmation_label} />}
           </div>
           <div className="bar"><i style={{ width: `${Math.min(share, 100)}%` }} /></div>
@@ -87,7 +87,7 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
     if (q.trim().length < 3) { timer.current = setTimeout(() => setHits(null), 0); return; }
     timer.current = setTimeout(async () => {
       try {
-        const r = await api<{ results: MemberHit[]; kind: string }>(`/members/search/?q=${encodeURIComponent(q.trim())}`);
+        const r = await api<{ results: MemberHit[]; kind: string }>(`/members/search/?register=1&q=${encodeURIComponent(q.trim())}`);
         setHits(r.results); setKind(r.kind);
       } catch (e) { say("red", e instanceof Error ? e.message : "Search failed."); }
     }, 350);
@@ -104,12 +104,12 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
   const saveMe = async () => { if (await save({ party_id: w.me_party_id, role: myRole, percentage: myPct }, "your share")) say("green", "Your share is saved."); };
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body = picked ? { party_id: picked.party_id, role, percentage: pct } : { name, role, percentage: pct };
+    const body = picked ? { ...(picked.register_id ? { register_id: picked.register_id } : { party_id: picked.party_id }), role, percentage: pct } : { name, role, percentage: pct };
     const who = picked?.name ?? name;
     const r = await save(body, who);
     if (r) {
       setAdvice(r.advice ? { invite: r.advice, name: who } : null);
-      say("green", picked ? `${who} added. They will be asked to confirm once you submit.` : `${who} added.`);
+      say("green", picked && !picked.register_id ? `${who} added. They will be asked to confirm once you submit.` : `${who} added.`);
       setPicked(null); setManual(false); setName(""); setPct(""); setQ(""); setHits(null);
     }
   };
@@ -147,14 +147,14 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
         <h2>Add a co-writer</h2>
         {!manual && !picked && (
           <>
-            <Field label="Search members by full name or NRC number" htmlFor="srch" hint="Type at least 3 letters, or an NRC like 123456/10/1">
+            <Field label="Search by stage name, full name or NRC number" htmlFor="srch" hint="Type at least 3 letters, or an NRC like 123456/10/1">
               <input id="srch" className="input" type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Mumba Chanda  or  445566/10/1" />
             </Field>
             {hits && hits.length > 0 && hits.map((h) => (
-              <button key={h.party_id} type="button" className="pick" onClick={() => { setPicked(h); setRole(h.category === "COMPOSER" ? "COMPOSER" : "AUTHOR"); }}>
+              <button key={h.register_id ?? h.party_id} type="button" className="pick" onClick={() => { setPicked(h); setRole(h.category === "COMPOSER" ? "COMPOSER" : "AUTHOR"); }}>
                 <div className="avatar">{initial(h.name)}</div>
-                <div><b>{h.name}</b>{h.stage_name && <span className="muted"> · {h.stage_name}</span>}<div className="small muted">{h.category_label} · {h.member_number}</div></div>
-                <span className="badge green">Member</span>
+                <div><b>{h.name}</b>{h.stage_name && <span className="muted"> · {h.stage_name}</span>}<div className="small muted">{[h.category_label, h.member_number].filter(Boolean).join(", ")}</div></div>
+                {!h.register_id && <span className="badge green">Member</span>}
               </button>
             ))}
             {hits && hits.length === 0 && (
@@ -166,7 +166,7 @@ function CoWriters({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => v
         {(picked || manual) && (
           <form onSubmit={add}>
             {picked ? (
-              <div className="pick chosen" aria-pressed="true"><div className="avatar">{initial(picked.name)}</div><div><b>{picked.name}</b><div className="small muted">{picked.category_label} · {picked.member_number}</div></div><button type="button" className="btn small ghost" onClick={() => setPicked(null)}>Change</button></div>
+              <div className="pick chosen" aria-pressed="true"><div className="avatar">{initial(picked.name)}</div><div><b>{picked.name}</b><div className="small muted">{[picked.category_label, picked.member_number].filter(Boolean).join(", ")}</div></div><button type="button" className="btn small ghost" onClick={() => setPicked(null)}>Change</button></div>
             ) : (
               <Field label="Full name" htmlFor="mn" hint="As it appears on their NRC"><input id="mn" className="input" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
             )}
@@ -298,9 +298,9 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       <>
         <YouTube w={w} setW={setW} say={say} />
         <section className="card">
-          <h2>Covers and receipt</h2>
-          <p className="muted">On the album <b>{w.album.title}</b>.</p>
-          <Link className="btn" href={`/albums/${w.album.id}`}>Go to the album</Link>
+          <h2>Cover</h2>
+          <p className="muted">On <b>{w.album.title}</b>.</p>
+          <Link className="btn" href={`/albums/${w.album.id}`}>Open the release</Link>
         </section>
       </>
     );
@@ -308,8 +308,8 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   return (
     <>
       <section className="card gap">
-        <h2>Front and back cover {w.needs_receipt && <span className="badge copper">Required</span>}</h2>
-        <p className="muted small under">Your real release covers.</p>
+        <h2>Covers</h2>
+        <p className="muted small under">Your real release covers.{w.needs_cover ? " The front is needed, the back is optional." : ""}</p>
         <div className="grid g2">
           {(["front", "back"] as const).map((which) => {
             const has = which === "front" ? w.has_artwork : w.has_artwork_back;
@@ -327,8 +327,8 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
       <YouTube w={w} setW={setW} say={say} />
       <Recordings w={w} setW={setW} say={say} />
       <section className="card gap">
-        <h2>Studio receipt {w.needs_receipt && <span className="badge copper">Required</span>}</h2>
-        <p className="muted small under">Photo of the studio receipt.</p>
+        <h2>Studio receipt</h2>
+        <p className="muted small under">Optional. It helps if anyone ever questions the song.</p>
         <label className={`upload-drop ${w.studio_receipt ? "ok" : ""}`}>
           <b>{w.studio_receipt ? "Studio receipt attached" : "Tap to add your studio receipt"}</b>
           <span className="small muted">{w.studio_receipt ? "Tap to add another page" : "PDF, JPG or PNG"}</span>
@@ -347,13 +347,12 @@ function Receipt({ w, setW, say }: { w: WorkDetail; setW: (w: WorkDetail) => voi
   );
 }
 
-function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean; receipt: boolean; people: boolean } }) {
+function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean } }) {
   const sum = total(w);
   const items: [boolean, string][] = [
     [w.contributions.length > 0, "At least one writer is listed"],
     [ok.shares, `Shares add up to 100% (now ${sum}%)`],
-    [!w.needs_receipt || w.studio_receipt, "Studio receipt attached"],
-    [!w.needs_receipt || (w.has_artwork && w.has_artwork_back), "Front and back cover added"],
+    ...(w.needs_cover ? [[w.has_artwork, "Front cover added"] as [boolean, string]] : []),
   ];
   return (
     <section className="card">
@@ -362,7 +361,7 @@ function Review({ w, ok }: { w: WorkDetail; ok: { shares: boolean; receipt: bool
       <div>
         {w.contributions.map((c) => <div key={c.id} className="row spread lined"><span><b>{c.name}</b> <span className="muted small">{c.role_label}</span></span><b className="num">{Number(c.share)}%</b></div>)}
       </div>
-      {w.contributions.some((c) => !c.is_member) && <Alert>Some co-writers are not members yet. You can submit now; they can join and claim their share later.</Alert>}
+      {w.contributions.some((c) => !c.is_member && !c.on_register) && <Alert>Some co-writers are not members yet. You can submit now; they can join and claim their share later.</Alert>}
     </section>
   );
 }
@@ -384,7 +383,7 @@ function Body({ id }: { id: string }) {
   const go = (n: number) => router.replace(`/works/${id}?step=${n}`, { scroll: true });
   const sum = total(w);
   const shares = Math.abs(sum - 100) < 0.005;
-  const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_receipt || (w.studio_receipt && w.has_artwork && w.has_artwork_back));
+  const canSubmit = w.contributions.length > 0 && shares && (!!w.album ? !!w.album.submitted : true) && (!w.needs_cover || w.has_artwork);
 
   const next = () => {
     if (step === 2 && !shares) {
@@ -459,7 +458,7 @@ function Body({ id }: { id: string }) {
     );
   }
 
-  const steps = ["The work", "Co-writers", "Cover & receipt", "Submit"];
+  const steps = ["The work", "Co-writers", "Cover", "Submit"];
   return (
     <div className="page">
       <section className="panel">
@@ -475,7 +474,7 @@ function Body({ id }: { id: string }) {
       <section className="panel">
         {step === 2 && <CoWriters w={w} setW={setW} say={say} />}
         {step === 3 && <Receipt w={w} setW={setW} say={say} />}
-        {step === 4 && <Review w={w} ok={{ shares, receipt: w.studio_receipt, people: w.contributions.length > 0 }} />}
+        {step === 4 && <Review w={w} ok={{ shares }} />}
         {step === 4 && !(w.album && !w.album.submitted) && <Declaration checked={declared} onChange={setDeclared} />}
 
         <div className="actionbar">
