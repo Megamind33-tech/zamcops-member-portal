@@ -16,7 +16,7 @@ from apps.repertoire.models import Album, Work
 from apps.zamapi import papers
 from apps.zcore.models import AuditLog, Notification
 
-from .helpers import activate, make_member, make_super, submit_and_pay
+from .helpers import ANSWERS, activate, make_member, make_super, submit_and_pay
 from .test_api import API, PDF, client_for, png
 
 
@@ -78,6 +78,7 @@ class AlbumLetterTests(TestCase):
         return " ".join(" ".join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages).split())
 
     def test_nothing_is_submitted_or_charged_without_the_tick(self):
+        self.c.post(f"{self.u}/credits/", ANSWERS, format="json")
         for data in ({}, {"declared": False}, {"declared": "yes"}):
             self.assertEqual(self.submit(**data).status_code, 400)
         self.a.refresh_from_db()

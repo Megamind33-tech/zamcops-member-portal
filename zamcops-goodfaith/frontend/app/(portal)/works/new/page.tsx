@@ -79,6 +79,7 @@ function Start() {
           <div className="s">A single or a whole album. It takes about 10 minutes.</div>
         </div>
         <Stepper at={1} />
+        <p className="small muted">Many songs online already? <Link className="text-link" href="/works/new/profile">Register your whole profile at once</Link></p>
         {err && <Alert kind="red">{err}</Alert>}
       </section>
       <section className="panel">

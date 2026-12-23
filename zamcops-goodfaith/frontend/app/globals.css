@@ -307,7 +307,7 @@ summary { font-weight: 600; padding: 4px 0; }
 .timeline { display: grid; gap: 20px; padding-left: 20px; border-left: 2px solid var(--line); } .timeline li { position: relative; } .timeline li::before { content: ""; position: absolute; left: -26px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); box-shadow: 0 0 0 4px var(--surface); } .timeline li.t-evidence::before { background: var(--orange); } .timeline li.t-note::before { background: var(--green); } .timeline p { margin: 4px 0; white-space: pre-wrap; }
 .proofs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; padding-top: 12px; } .proofs b, .proofs small { display: block; }
 .role-picks.one { grid-template-columns: 1fr; }
-.people > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; min-height: 60px; padding: 10px 0; border-bottom: 1px solid var(--line); } .people > :last-child { border-bottom: 0; }
+.people .span-all { grid-column: 1 / -1; } .people > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; min-height: 60px; padding: 10px 0; border-bottom: 1px solid var(--line); } .people > :last-child { border-bottom: 0; }
 .people > label { grid-template-columns: 22px minmax(0, 1fr) auto; cursor: pointer; } .people > label:hover { background: var(--hover); } .people > label.on { background: var(--green-bg); } .people input { width: 20px; height: 20px; }
 .people b { font-weight: 650; overflow-wrap: anywhere; } .people small { display: block; margin-top: 2px; font-size: var(--t-2); color: var(--ink-2); overflow-wrap: anywhere; }
 .picked { display: flex; flex-wrap: wrap; gap: 8px; max-height: 160px; overflow-y: auto; }

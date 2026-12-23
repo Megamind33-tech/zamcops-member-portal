@@ -74,6 +74,9 @@ def clean_youtube(url: str) -> str:
 def create_work(member: Member, title: str, imported: bool = False, **fields) -> Work:
     if member.status != Member.Status.ACTIVE and not member.is_applicant and not imported:
         raise RepertoireError("Works can be registered once the registration fee is paid.")
+    from .releases import featured
+
+    fields.setdefault("performers", featured(title))
     w = Work.objects.create(reference=f"ZW-{Sequence.next('work'):07d}", title=title.strip(), submitted_by=member, **fields)
     flag_duplicates(w)
     return w
@@ -256,6 +259,12 @@ def approve_work(work: Work, officer, override_note: str = "", request=None):
         raise RepertoireError(f"Dispute {open_case.reference} is still open. Decide it before approving.")
     if r["status"] in {"conflict", "disputed"}:
         raise RepertoireError("Resolve first: " + "; ".join(r["issues"]))
+    from .credits import waiting_message
+
+    if (wait := waiting_message(work)) and not override_note.strip():
+        raise RepertoireError(wait)
+    if wait:
+        work.ownership_override_note = override_note
     if r["status"] == "incomplete":
         if not override_note.strip():
             raise RepertoireError("Ownership is incomplete: " + "; ".join(r["issues"]) + ". Add a note to approve anyway.")
@@ -337,20 +346,31 @@ def check_song_files(work: Work):
         raise RepertoireError("Add the front cover you will use to market this work. Generic or placeholder covers are not accepted.")
 
 
+def _simple_whole(t: Work) -> bool:
+    """The usual case, from rows already read: one right, worldwide, nothing in question, exactly 100%. Anything else gets the full check."""
+    now = [c for c in t.claims.all() if c.is_current]
+    return (len({(c.rights_category, c.territory) for c in now}) == 1 and all(c.counts_as_ownership and not c.conflict and c.verification != C.Verification.DISPUTED for c in now)
+            and sum(c.percentage for c in now) == HUNDRED)
+
+
 def album_missing(album) -> list[str]:
+    from .credits import missing as credits_missing
+
     missing = []
     if not album.artwork_thumb:
         missing.append("front cover")
-    tracks = list(album.tracks.order_by("id"))
+    tracks = list(album.tracks.order_by("id").prefetch_related("contributions__party__member", "claims", "recordings"))
     if not tracks:
         missing.append("at least one song")
     for t in (t for t in tracks if t.status == Work.Status.DRAFT):
-        if not (album.release_url or album.audio_url or t.recordings.exists()):
+        if not (album.release_url or album.audio_url or t.listen_url or t.recordings.all()):
             missing.append(f"the recording of “{t.title}”")
-        if not t.contributions.exists():
+        if not t.contributions.all():
             missing.append(f"writers for “{t.title}”")
-        elif reconcile(t)["status"] != "complete":
+        elif not _simple_whole(t) and reconcile(t)["status"] != "complete":
             missing.append(f"shares totalling 100% for “{t.title}”")
+    if tracks and not missing:
+        missing += credits_missing(album, tracks)
     return missing
 
 
@@ -396,11 +416,12 @@ def blocks_owed(item) -> int:
 
 def registration_fee(item):
     """What is still owed before this song or album can be sent. Nothing is owed until members can actually pay online."""
-    from apps.memberships.tariffs import block_price
+    from apps.memberships.tariffs import block_price, song_discount
     from apps.payments.services import payments_open
 
     n = blocks_owed(item)
-    return n * block_price() if n and payments_open(item.member if isinstance(item, Album) else item.submitted_by) else Decimal("0.00")
+    off = song_discount(item.tracks.filter(status=Work.Status.DRAFT).count(), n) if n and isinstance(item, Album) and item.is_profile else Decimal("0.00")
+    return n * block_price() - off if n and payments_open(item.member if isinstance(item, Album) else item.submitted_by) else Decimal("0.00")
 
 
 def start_registration_payment(member: Member, item):
@@ -411,7 +432,7 @@ def start_registration_payment(member: Member, item):
     if isinstance(item, Work):
         p = start_payment(member, Payment.Purpose.SONG, work=item)[0]
     else:
-        p = start_payment(member, Payment.Purpose.ALBUM, album=item, blocks=blocks_owed(item))[0]
+        p = start_payment(member, Payment.Purpose.ALBUM, album=item, blocks=blocks_owed(item), amount=registration_fee(item) if item.is_profile else None)[0]
     _send_invoice(p)
     return p
 
@@ -508,13 +529,15 @@ def past_writers(member: Member, limit: int | None = 12) -> list[Party]:
 @transaction.atomic
 def set_songs(album, titles: list[dict]):
     """Make the album's unsent songs these, in this order: [{"id": existing or None, "title"}]. Songs already sent stay."""
+    from .releases import featured
+
     rows = [(r.get("id"), " ".join(str(r.get("title") or "").split())[:250]) for r in titles if isinstance(r, dict)]
     if any(not t for _, t in rows):
         raise RepertoireError("Every song needs a title.")
     drafts = {w.id: w for w in album.tracks.filter(status=Work.Status.DRAFT)}
     sent = album.tracks.exclude(status=Work.Status.DRAFT).count()
-    if len(rows) + sent > Album.MAX_TRACKS:
-        raise RepertoireError(f"Send at most {Album.MAX_TRACKS} songs at a time.")
+    if len(rows) + sent > album.most_songs:
+        raise RepertoireError(f"Send at most {album.most_songs} songs at a time.")
     if album.submitted_at and len(rows) and len(rows) + sent > (album.songs_counted or 0):
         raise RepertoireError(f"ZAMCOPS found {album.songs_counted or sent} songs on this release. Add only the missing ones.")
     keep = {i for i, _ in rows if i in drafts}
@@ -524,10 +547,14 @@ def set_songs(album, titles: list[dict]):
     for i, t in rows:
         if i in keep:
             if drafts[i].title != t:
-                drafts[i].title = t
-                drafts[i].save(update_fields=["title", "title_key"])
+                w = drafts[i]
+                w.title, w.performers = t, list(dict.fromkeys([*w.performers, *featured(t)]))
+                w.save(update_fields=["title", "title_key", "performers"])
         else:
             create_work(album.member, t, album=album)
+            if album.credits.get("nobody_left"):  # said about the songs before this one: asked again
+                album.credits = {**album.credits, "nobody_left": False}
+                album.save(update_fields=["credits"])
 
 
 @transaction.atomic
@@ -536,8 +563,8 @@ def count_songs(album, officer, counted: int, request=None):
     have = album.tracks.count()
     if not album.submitted_at:
         raise RepertoireError("This has not been submitted yet.")
-    if not have <= counted <= Album.MAX_TRACKS:
-        raise RepertoireError(f"Give the full number of songs, between {have} and {Album.MAX_TRACKS}.")
+    if not have <= counted <= album.most_songs:
+        raise RepertoireError(f"Give the full number of songs, between {have} and {album.most_songs}.")
     album.songs_counted = counted if counted > have else None
     album.save(update_fields=["songs_counted"])
     audit.log(officer, "album.count", album, f"{album.reference}: {counted} songs found, {have} sent", request)
@@ -619,16 +646,15 @@ def respond_to_credit(member: Member, contribution: Contribution, action: str, n
 
 
 def notify_collaborators(*works: Work):
-    """Tell each member named on the submitted works that they have credits to confirm. One message each, however many songs."""
-    by = {}
-    for w in works:
-        for c in w.contributions.select_related("party__member__user"):
-            if c.party.member_id and c.party.member_id != w.submitted_by_id:
-                by.setdefault(c.party.member.user, []).append((w, c))
-    for user, rows in by.items():
-        w, c = rows[0]
-        what = f"as {c.get_role_display().lower()} on “{w.title}”. Confirm or dispute it" if len(rows) == 1 else f"as a writer on {len(rows)} songs of “{w.album.title}”. Confirm or dispute them"
-        Notification.objects.create(user=user, title="You were listed on a work", body=f"{w.submitted_by.display_name} listed you {what} in My Rights.", url="/rights")
+    """Tell each member named on the submitted works what was said about them. One message each, however many songs."""
+    from .credits import tell
+
+    tell(*works)
+    if keys := [w.pk for w in works if w.shop_key]:
+        from .tasks import fetch_song_details
+
+        for i in range(0, len(keys), 25):
+            transaction.on_commit(lambda part=keys[i:i + 25]: fetch_song_details.delay(part))
 
 
 def make_thumbnail(work: Work, upload, side: str = "front"):

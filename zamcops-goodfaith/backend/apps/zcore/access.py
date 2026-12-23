@@ -52,7 +52,7 @@ ADDRESSES = [(re.compile(p), pages) for p, pages in [
     (r"mailings/", ("emails",)),
     (r"(catalogues|imports|iswc|transfers|disputes|payments|royalties)/", "same"),
     (r"pay-members/", ("pay_members",)),
-    (r"(audit|users|official-signatures|service-fees)[/.]", SUPER_ONLY),
+    (r"(audit|users|official-signatures|service-fees|song-discounts)[/.]", SUPER_ONLY),
 ]]
 
 

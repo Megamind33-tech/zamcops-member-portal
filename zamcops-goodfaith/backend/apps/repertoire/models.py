@@ -121,6 +121,7 @@ class Album(models.Model):
     ZAMCOPS needs a way to hear it: the link it was released on, a shared folder, or the recordings."""
 
     MAX_TRACKS = 100
+    MAX_PROFILE_SONGS = 200
 
     member = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="albums")
     title = models.CharField(max_length=250)
@@ -133,6 +134,7 @@ class Album(models.Model):
     link_key = models.CharField(max_length=300, blank=True, db_index=True, editable=False)
     release_key = models.CharField(max_length=40, blank=True, db_index=True, editable=False, help_text="The release this was matched to, e.g. deezer:123.")
     songs_listed = models.PositiveSmallIntegerField(null=True, blank=True, editable=False, help_text="Songs the online shop lists for it.")
+    credits = models.JSONField(default=dict, blank=True, help_text="What the member answered about everyone who helped to make the songs.")
     audio_url = models.URLField(max_length=500, blank=True, help_text="A shared folder with the recordings.")
     audio_asked_at = models.DateTimeField(null=True, blank=True, editable=False)
     songs_counted = models.PositiveSmallIntegerField(null=True, blank=True, editable=False, help_text="Songs an officer found, when some were missing. Opens the album for the rest.")
@@ -149,6 +151,15 @@ class Album(models.Model):
     @property
     def reference(self):
         return f"ZA-{self.pk:06d}" if self.pk else "ZA-new"
+
+    @property
+    def is_profile(self) -> bool:
+        """The songs of an artist's whole profile, sent and paid for together."""
+        return self.release_key.startswith("artist:")
+
+    @property
+    def most_songs(self) -> int:
+        return self.MAX_PROFILE_SONGS if self.is_profile else self.MAX_TRACKS
 
     @property
     def songs_missing(self) -> int:
@@ -183,6 +194,9 @@ class Work(models.Model):
     language = models.CharField(max_length=60, blank=True)
     lyrics = models.TextField(blank=True)
     youtube_url = models.URLField(max_length=300, blank=True, help_text="YouTube link to the song, so officers can hear it.")
+    listen_url = models.URLField(max_length=300, blank=True, help_text="Where this one song can be heard.")
+    shop_key = models.CharField(max_length=40, blank=True, db_index=True, editable=False, help_text="The song in an online shop, e.g. deezer:123.")
+    performers = models.JSONField(default=list, blank=True, editable=False, help_text="Other artists the shop or the title names on it.")
     existing_cwr_reference = models.CharField(max_length=60, blank=True, help_text="Work code from another society, if any.")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
     submitted_by = models.ForeignKey("memberships.Member", on_delete=models.PROTECT, related_name="submitted_works")
@@ -291,12 +305,35 @@ class Contribution(models.Model):
     confirmation = models.CharField(max_length=10, choices=Confirmation.choices, default=Confirmation.PENDING)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     dispute_note = models.TextField(blank=True)
+    told_at = models.DateTimeField(null=True, blank=True, editable=False, help_text="When they were told that they are listed.")
+    reminders = models.PositiveSmallIntegerField(default=0, editable=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["work", "party", "role"], name="uniq_contribution")]
 
     def __str__(self):
         return f"{self.party.name} — {self.get_role_display()}"
+
+
+class PerformerNotice(models.Model):
+    """A member named on a song as a performer or producer, but not as a writer, was told so, and can say that they wrote part of it."""
+
+    class Answer(models.TextChoices):
+        AGREED = "AGREED", "No share as a writer"
+        WROTE = "WROTE", "Says they wrote part of it"
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="performer_notices")
+    member = models.ForeignKey("memberships.Member", on_delete=models.CASCADE, related_name="performer_notices")
+    told_at = models.DateTimeField()
+    reminders = models.PositiveSmallIntegerField(default=0)
+    answer = models.CharField(max_length=10, choices=Answer.choices, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["work", "member"], name="uniq_performer_notice")]
+
+    def __str__(self):
+        return f"{self.member} on {self.work}"
 
 
 class RightsClaim(models.Model):

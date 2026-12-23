@@ -15,7 +15,7 @@ from apps.repertoire import releases
 from apps.repertoire import services as svc
 from apps.repertoire.models import Album, Party, Work
 
-from .helpers import activate, make_member, make_super, settle, submit_and_pay
+from .helpers import ANSWERS, activate, make_member, make_super, settle, submit_and_pay
 from .test_api import API, client_for, png
 
 LINK = "https://www.boomplay.com/albums/123"
@@ -89,6 +89,7 @@ class EasySubmitTests(TestCase):
         return d["id"], f"{API}/albums/{d['id']}"
 
     def alone(self, pk):
+        self.post(f"albums/{pk}/credits/", ANSWERS)
         return self.post(f"albums/{pk}/writers/", {"writers": [{"party_id": self.me.id, "role": "COMPOSER_AUTHOR"}]})
 
     def test_link_to_paid_in_four_calls(self):
@@ -113,6 +114,7 @@ class EasySubmitTests(TestCase):
 
     def test_writers_go_on_every_song_with_one_song_different(self):
         pk, u = self.album(3)
+        self.post(f"albums/{pk}/credits/", ANSWERS)
         d = self.post(f"albums/{pk}/writers/", {"writers": [{"party_id": self.me.id, "role": "COMPOSER"}, {"name": "Mutale Lyric", "role": "AUTHOR"}, {"name": "Chanda Beat", "role": "ARRANGER"}]}).data
         self.assertEqual([[w["share"] for w in t["writers"]] for t in d["tracks"]], [["33.34", "33.33", "33.33"]] * 3)
         last = d["tracks"][2]["id"]
@@ -269,7 +271,7 @@ class EasySubmitTests(TestCase):
         pk, u = self.album(3)
         self.post(f"albums/{pk}/writers/", {"writers": [{"party_id": self.me.id, "role": "COMPOSER"}, {"party_id": svc.party_for_member(friend).id, "role": "AUTHOR"}]})
         submit_and_pay(self.c, u)
-        self.assertEqual([("3 songs" in n.body, n.title) for n in friend.user.zam_notifications.all()], [(True, "You were listed on a work")])
+        self.assertEqual([("3 songs" in n.body, n.title) for n in friend.user.zam_notifications.all()], [(True, "You are listed as a writer. Confirm your share")])
         w = Work.objects.filter(album_id=pk).first()
         self.assertEqual(dict(w.contributions.values_list("party__member", "confirmation")), {self.m.id: "CONFIRMED", friend.id: "PENDING"})
 

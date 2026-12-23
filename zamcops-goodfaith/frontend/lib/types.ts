@@ -32,7 +32,8 @@ export type Work = { id: number; reference: string; title: string; work_type: st
 export type Invite = { message: string; whatsapp: string; register_url: string };
 export type Contribution = { id: number; party_id: number; name: string; is_member: boolean; on_register: boolean; ipi: string; role: string; role_label: string; confirmation: "PENDING" | "CONFIRMED" | "DISPUTED"; confirmation_label: string; dispute_note: string; share: string; invite: Invite | null };
 export type MemberHit = { party_id: number; register_id?: number; name: string; stage_name: string; category: Category; category_label: string; member_number: string | null };
-export type CreditRequest = { id: number; work_id: number; title: string; reference: string; has_artwork: boolean; listed_by: string; role: string; role_label: string; share: string; confirmation: string; confirmation_label: string; needs_match: boolean; listed_as: string; dispute_note: string; work_status: string };
+export type CreditRequest = { id: number; work_id: number; title: string; reference: string; has_artwork: boolean; listed_by: string; role: string; role_label: string; share: string; confirmation: string; confirmation_label: string; needs_match: boolean; listed_as: string; dispute_note: string; work_status: string; until: string | null };
+export type PerformerNotice = { id: number; title: string; reference: string; listed_by: string; until: string };
 export type Claim = { id: number; holder: string; kind: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; effective_from: string | null; effective_to: string | null; dispute_note: string };
 export type Ownership = { status: "complete" | "incomplete" | "conflict" | "disputed"; issues: string[] };
 export type WorkDetail = Work & { me_party_id: number; studio_receipt: boolean; needs_cover: boolean; advice?: Invite | null; lyrics: string; existing_cwr_reference: string; youtube_url: string; editable: boolean; fee: Money; alt_titles: string[]; on_behalf_of: string | null; contributions: Contribution[]; claims: Claim[]; ownership: Ownership; album_letter: boolean; documents: { id: number; doc_type: string; description: string }[]; recordings: { id: number; format: string; duration_seconds: number | null }[];
@@ -44,9 +45,11 @@ export type CatalogueDetail = Catalogue & { works: Work[]; status_counts: Record
 export type MemberDoc = { id: number; doc_type: string; doc_type_label: string; description: string; uploaded_at: string; review: string };
 export type Tariffs = { currency: string; membership: Record<Category, { first: Money; renewal: Money; max_years: number } | null>; catalogue: { amount: Money; block_size: number } | null; iswc_billing_enabled: boolean };
 
-export type Album = { id: number; reference: string; title: string; artist: string; status: string; status_label: string; submitted: boolean; has_artwork: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean; fee: Money; songs_missing: number; audio_wanted: boolean; letter: boolean };
+export type Album = { id: number; reference: string; title: string; artist: string; status: string; status_label: string; submitted: boolean; has_artwork: boolean; track_count: number; max_tracks: number; editable: boolean; missing: string[]; can_submit: boolean; fee: Money; songs_missing: number; audio_wanted: boolean; letter: boolean; profile: boolean };
 export type ReleaseWriter = { party_id: number; name: string; role: string; share: string; is_member: boolean; on_register: boolean; me: boolean };
-export type AlbumDetail = Album & { release_url: string; audio_url: string; songs_listed: number | null; songs_counted: number | null; block_price: Money; me: { party_id: number; name: string; publisher: boolean };
+export type AlbumDetail = Album & { release_url: string; audio_url: string; songs_listed: number | null; songs_counted: number | null; block_price: Money; full_fee: Money; to_tell: (Invite & { name: string })[];
+  help: { beat: string | null; beat_by: string | null; borrowed: string | null; nobody_left: boolean | null; performers: { key: string; name: string; songs: { id: number; title: string }[]; answer: "" | "WROTE" | "PERFORMED" }[] };
+  me: { party_id: number; name: string; publisher: boolean };
   tracks: (Work & { writers: ReleaseWriter[]; has_audio: boolean })[] };
 
 export type Artist = {

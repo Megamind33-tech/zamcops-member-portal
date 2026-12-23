@@ -365,7 +365,7 @@ class CoWriterTests(TestCase):
         for side in ("front", "back"):
             self.c.post(f"{self.u}/artwork/", {"file": SimpleUploadedFile("c.png", png()), "side": side}, format="multipart")
         self.assertEqual(submit_and_pay(self.c, self.u).status_code, 200)
-        self.assertTrue(self.mumba.user.zam_notifications.filter(title="You were listed on a work").exists())
+        self.assertTrue(self.mumba.user.zam_notifications.filter(title="You are listed as a writer. Confirm your share").exists())
         req = self.cm.get(f"{API}/me/collaborations/").data
         self.assertEqual((len(req), req[0]["share"], req[0]["needs_match"], req[0]["confirmation"]), (1, "40.00", False, "PENDING"))
         self.assertEqual(self.cm.get(f"{API}/me/dashboard/").data["credit_requests"], 1)
@@ -406,7 +406,7 @@ class CoWriterTests(TestCase):
     def test_non_member_cowriter_gets_invite_advice_and_can_claim_after_registering(self):
         r = self.c.post(f"{self.u}/collaborators/", {"name": "Bwalya Kasonde", "role": "AUTHOR", "percentage": 30}, format="json")
         self.assertEqual(r.status_code, 201)
-        self.assertIn("Register as a member", r.data["advice"]["message"])
+        self.assertIn("confirm your share", r.data["advice"]["message"])
         self.assertIn("wa.me", r.data["advice"]["whatsapp"])
         self.assertFalse(next(x for x in r.data["contributions"] if x["name"] == "Bwalya Kasonde")["is_member"])
         self.c.post(f"{self.u}/collaborators/", {"party_id": svc_party(self.me), "role": "COMPOSER", "percentage": 70}, format="json")

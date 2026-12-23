@@ -8,11 +8,13 @@ import { KV, ReasonButton } from "@/components/StaffUi";
 import { download, openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 
-type Release = { id: number; artist: string; release_url: string; audio_url: string; songs_sent: number; songs_listed: number | null; songs_counted: number | null; songs_missing: number; audio_asked_at: string | null; songs: { id: number; title: string; status: string; status_label: string }[]; also_sent_by: { member: string; reference: string; mine: boolean }[] };
+type Asked = { name: string; as: "writer" | "performer"; told_at: string; until: string; answered: boolean; waiting: boolean; reminders: number };
+type Credits = { asked: Asked[]; wait: string; answered: boolean; performers: { name: string; wrote: boolean | null }[]; beat: string; beat_by: string; borrowed: string };
+type Release = { id: number; profile: boolean; other_name: boolean; artist: string; release_url: string; audio_url: string; songs_sent: number; songs_listed: number | null; songs_counted: number | null; songs_missing: number; audio_asked_at: string | null; songs: { id: number; title: string; status: string; status_label: string }[]; also_sent_by: { member: string; reference: string; mine: boolean }[] };
 type Claim = { id: number; holder: string; holder_id: number; holder_ipi: string; kind_label: string; rights_category: string; territory: string; percentage: string; verification: string; conflict: boolean; current: boolean; dispute_note: string };
 type D = {
   gives_membership: boolean; sent_back: boolean;
-  album_letter: boolean;
+  album_letter: boolean; listen_url: string; credits: Credits;
   id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; youtube_url?: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
   submitted_by_name: string; submitted_by_number: string | null; on_behalf_of: string | null; studio_receipt: boolean; needs_cover: boolean; release: Release | null; override_note: string;
   contributions: { id: number; party_id: number; name: string; is_member: boolean; on_register: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
@@ -25,7 +27,7 @@ type D = {
 };
 
 /** Where to hear the release, whether every song on it was sent, and the other songs that came with it. */
-function Listen({ r, workId, onDone, onError }: { r: Release; workId: number; onDone: (m: string) => void; onError: (m: string) => void }) {
+function Listen({ r, song, workId, onDone, onError }: { r: Release; song: string; workId: number; onDone: (m: string) => void; onError: (m: string) => void }) {
   const [n, setN] = useState("");
   const act = (body: Record<string, unknown>, ok: string) => post(`/staff/works/${workId}/album/`, body).then(() => { setN(""); onDone(ok); }).catch((x) => onError(x.message));
   const fewer = !!r.songs_listed && r.songs_listed > r.songs_sent;
@@ -33,19 +35,41 @@ function Listen({ r, workId, onDone, onError }: { r: Release; workId: number; on
     <section className="panel">
       <div className="panel-head"><h2>Listen</h2></div>
       {r.also_sent_by.length > 0 && <Alert kind="red"><b>This release was sent before.</b> {r.also_sent_by.map((x) => `${x.mine ? "Same member" : x.member}, ${x.reference}`).join("; ")}</Alert>}
+      {r.other_name && <Alert><b>Check the name.</b> The profile is called {r.artist}, which is not the member&apos;s legal or stage name. Make sure the songs are theirs.</Alert>}
       <div className="row">
-        {r.release_url && <a className="btn" href={r.release_url} target="_blank" rel="noopener noreferrer">Open the release</a>}
+        {song && <a className="btn" href={song} target="_blank" rel="noopener noreferrer">Open this song</a>}
+        {r.release_url && <a className={song ? "btn ghost" : "btn"} href={r.release_url} target="_blank" rel="noopener noreferrer">{r.profile ? "Open the artist profile" : "Open the release"}</a>}
         {r.audio_url && <a className="btn ghost" href={r.audio_url} target="_blank" rel="noopener noreferrer">Open the recordings folder</a>}
         <button className="btn ghost" onClick={() => act({ action: "audio" }, "The member has been asked for the recordings.")}>{r.audio_asked_at ? "Ask for the recordings again" : "Ask for the recordings"}</button>
       </div>
       {r.audio_asked_at && <p className="small muted">Asked on {new Date(r.audio_asked_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>}
       {r.release_url && <p className="small muted wrap-anywhere">{r.release_url}</p>}
-      <div className="field">
+      {!r.profile && <div className="field">
         <label htmlFor="cnt">Songs on the release</label>
         <p className={fewer ? "bad" : ""}>{r.songs_sent} sent{r.songs_listed ? `. The online shop lists ${r.songs_listed}.` : "."}{r.songs_missing ? ` The member has been asked for ${r.songs_missing} more.` : ""} Found more? Write the full number.</p>
         <div className="proof-link"><input id="cnt" className="input" inputMode="numeric" placeholder={`e.g. ${r.songs_sent + 2}`} value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ""))} /><button className="btn ghost" disabled={Number(n) <= r.songs_sent} onClick={() => act({ action: "count", songs: n }, "The member has been asked to add the missing songs, and pays only the difference.")}>Ask for the rest</button></div>
-      </div>
+      </div>}
       {r.songs.length > 1 && <details><summary>All songs sent with this one</summary><div className="people">{r.songs.map((s) => <div key={s.id}>{s.id === workId ? <span><b>{s.title}</b><small>This song</small></span> : <Link className="rowlink" href={`/staff/works/${s.id}`}><b>{s.title}</b></Link>}<Badge status={s.status} label={s.status_label} /></div>)}</div></details>}
+    </section>
+  );
+}
+
+const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** What the member said about everyone who helped, and whether the people named have answered. */
+function WhoHelped({ c }: { c: Credits }) {
+  if (!c.answered && !c.asked.length && !c.performers.length) return null;
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>Who helped to make it</h2></div>
+      {c.performers.length > 0 && <KV k="Also performing">{c.performers.map((p) => `${p.name} (${p.wrote ? "also a writer" : p.wrote === false ? "did not write, says the member" : "not asked"})`).join(", ")}</KV>}
+      {c.beat && <KV k="Beat or music">{c.beat}{c.beat_by ? `: ${c.beat_by}` : ""}</KV>}
+      {c.answered && <KV k="Part of another song">{c.borrowed || "No, says the member"}</KV>}
+      {c.asked.length > 0 && (
+        <div className="people">
+          {c.asked.map((p) => <div key={p.as + p.name}><span><b>{p.name}</b><small>{p.as === "writer" ? "Asked to confirm their share" : "Asked if they wrote any of it"} on {day(p.told_at)}{p.reminders ? `, reminded ${p.reminders === 1 ? "once" : "twice"}` : ""}</small></span><Badge status={p.answered ? "VERIFIED" : "PENDING"} label={p.answered ? "Answered" : p.waiting ? `Until ${day(p.until)}` : "Did not answer in time"} /></div>)}
+        </div>
+      )}
     </section>
   );
 }
@@ -73,6 +97,7 @@ export default function WorkReview() {
   };
   const waiting = d.status === "SUBMITTED";
   const own = d.ownership;
+  const needsNote = own.status === "incomplete" || !!d.credits.wait;
   const blocked = own.status === "conflict" || own.status === "disputed";
   return (
     <div className="page">
@@ -92,7 +117,7 @@ export default function WorkReview() {
       {d.rejection_reason && <Alert><b>Previously rejected:</b> {d.rejection_reason}</Alert>}
       </section>
 
-      {d.release && <Listen r={d.release} workId={d.id} onDone={(text) => { setMsg({ kind: "green", text }); void reload(); window.scrollTo({ top: 0 }); }} onError={(text) => { setMsg({ kind: "red", text }); window.scrollTo({ top: 0 }); }} />}
+      {d.release && <Listen r={d.release} song={d.listen_url} workId={d.id} onDone={(text) => { setMsg({ kind: "green", text }); void reload(); window.scrollTo({ top: 0 }); }} onError={(text) => { setMsg({ kind: "red", text }); window.scrollTo({ top: 0 }); }} />}
 
       <section className="panel">
         <div className="panel-head"><h2>Writers and shares</h2></div>
@@ -103,6 +128,8 @@ export default function WorkReview() {
             <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /></div>
           </div>))}
       </section>
+
+      <WhoHelped c={d.credits} />
 
       <section className="panel">
         <div className="panel-head"><h2>Ownership check</h2></div>
@@ -167,9 +194,11 @@ export default function WorkReview() {
           {d.gives_membership && <Alert><b>{d.submitted_by_name} is an applicant.</b> This would be their first approved work, so approving it also gives them their membership and number.</Alert>}
           {d.sent_back && <Alert kind="red">This person&apos;s application was sent back to them. Open it again under Applications before approving their work.</Alert>}
           {blocked && <Alert kind="red">Approval is blocked while ownership is {own.status}. Resolve it, or reject the work.</Alert>}
-          {own.status === "incomplete" && <><Alert>Ownership is incomplete. You may still approve, but you must record why.</Alert><label className="small font-semibold" htmlFor="note">Approval note</label><textarea id="note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></>}
+          {d.credits.wait && <Alert>{d.credits.wait}</Alert>}
+          {own.status === "incomplete" && <Alert>Ownership is incomplete. You may still approve, but you must record why.</Alert>}
+          {needsNote && <><label className="small font-semibold" htmlFor="note">Approval note</label><textarea id="note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></>}
           <div className="row above">
-            <button className="btn" disabled={blocked || d.sent_back || (own.status === "incomplete" && !note.trim())} onClick={() => approve()}>{d.gives_membership ? "Approve work and give membership" : "Approve work"}</button>
+            <button className="btn" disabled={blocked || d.sent_back || (needsNote && !note.trim())} onClick={() => approve()}>{d.gives_membership ? "Approve work and give membership" : "Approve work"}</button>
             <ReasonButton label="Send back" prompt="Reason (the member will see this)" onSubmit={(reason) => run(() => post(`/staff/works/${id}/reject/`, { reason }), "Work sent back with your reason.")} />
           </div>
         </section>

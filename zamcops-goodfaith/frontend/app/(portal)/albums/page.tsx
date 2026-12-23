@@ -17,7 +17,7 @@ function Body() {
           <div className="row"><h1>Singles and albums</h1></div>
           <div className="fig num">{data?.length ?? 0}</div>
           <div className="s">Send a link, say who wrote it, pay.</div>
-          <Link href="/works/new" className="btn">Register your music</Link>
+          <div className="tools"><Link href="/works/new" className="btn">Register your music</Link><Link href="/works/new/profile" className="btn ghost">Register my whole profile</Link></div>
         </div>
       </section>
       <section className="panel">

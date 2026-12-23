@@ -10,8 +10,9 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from apps.memberships.models import Member
+from apps.memberships.normalize import normalize_name
 from apps.memberships.tariffs import block_price
-from apps.repertoire import people, releases
+from apps.repertoire import credits, people, profiles, releases
 from apps.repertoire import services as svc
 from apps.repertoire.models import Album, Contribution, Party, RecordingReference, Work
 from apps.zcore import audit
@@ -19,7 +20,7 @@ from apps.zcore.ratelimit import hit
 from apps.zcore.uploads import validate_upload
 
 from .permissions import IsActiveMember
-from .views import TICK_FIRST, _guard, _member, bad, declared, payment_dict, work_dict
+from .views import TICK_FIRST, _guard, _member, bad, declared, invite_text, payment_dict, work_dict
 
 
 def _own_album(request, pk) -> Album:
@@ -41,18 +42,30 @@ def _writers(w: Work, me: Party) -> list[dict]:
 
 def album_dict(a: Album, detail=False) -> dict:
     qs = a.tracks.select_related("album", "iswc").order_by("id")
-    tracks = list(qs.prefetch_related("contributions__party", "claims", "recordings") if detail else qs)
+    tracks = list(qs.prefetch_related("contributions__party__member", "claims", "recordings") if detail else qs)
     missing = svc.album_missing(a)
     d = {"id": a.id, "reference": a.reference, "title": a.title, "artist": a.artist, "status": album_state(a), "submitted": bool(a.submitted_at), "status_label": "Submitted" if a.submitted_at else "Draft",
-         "has_artwork": bool(a.artwork_thumb), "track_count": len(tracks), "max_tracks": Album.MAX_TRACKS, "editable": a.open, "missing": missing,
+         "has_artwork": bool(a.artwork_thumb), "track_count": len(tracks), "max_tracks": a.most_songs, "profile": a.is_profile, "editable": a.open, "missing": missing,
          "can_submit": a.open and not missing, "fee": str(svc.registration_fee(a)), "songs_missing": a.songs_missing,
          "audio_wanted": bool(a.audio_asked_at) and not _has_audio(a), "letter": bool(svc.album_letter_songs(a, tracks))}
     if detail:
         me = svc.party_for_member(a.member)
         d |= {"release_url": a.release_url, "audio_url": a.audio_url, "songs_listed": a.songs_listed, "songs_counted": a.songs_counted, "block_price": str(block_price()),
+              "help": {**{k: a.credits.get(k) for k in ("beat", "beat_by", "borrowed", "nobody_left")}, "performers": credits.performers(a, tracks)}, "full_fee": str(svc.blocks_owed(a) * block_price()),
+              "to_tell": _to_tell(tracks) if a.submitted_at else [],
               "me": {"party_id": me.id, "name": me.name, "publisher": a.member.is_publisher},
               "tracks": [{**work_dict(t), "writers": _writers(t, me), "has_audio": bool(t.recordings.all())} for t in tracks]}
     return d
+
+
+def _to_tell(tracks) -> list[dict]:
+    """Writers without a portal account: ZAMCOPS cannot message them, so the member shares the words themselves."""
+    seen = {}
+    for t in tracks:
+        for c in t.contributions.all():
+            if not c.party.is_member and t.status in ("SUBMITTED", "APPROVED"):
+                seen.setdefault(c.party_id, {"name": c.party.name, **invite_text(c.party.name)})
+    return list(seen.values())
 
 
 def _has_audio(a: Album) -> bool:
@@ -116,6 +129,7 @@ def albums(request):
     if not isinstance(songs, list):
         return bad("Send the songs as a list.")
     release = releases.load(str(request.data.get("release_key") or ""))
+    named = releases.who_performs(release["key"], release["songs"]) if release else {}
     with transaction.atomic():
         a = Album(member=m, title=title[:250], artist=str(request.data.get("artist") or "").strip()[:200])
         _set_links(a, request.data)
@@ -123,6 +137,11 @@ def albums(request):
             a.release_key, a.songs_listed = release["key"], release["count"]
         a.save()
         svc.set_songs(a, [{"title": t} for t in songs])
+        for w in a.tracks.filter(title__in=named):
+            w.shop_key, names = named[w.title]
+            have = {normalize_name(n) for n in w.performers}
+            w.performers += [n[:200] for n in names if normalize_name(n) not in have][:12]
+            w.save(update_fields=["shop_key", "performers"])
     if release and (picture := releases.cover(release["cover"])):
         try:
             svc.make_thumbnail(a, picture)
@@ -191,6 +210,49 @@ def album_writers(request, pk):
     return Response(album_dict(a, True))
 
 
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def album_credits(request, pk):
+    """Answers about everyone who helped: {performer, wrote, party_id/register_id/name}, {beat, beat_by}, {borrowed}, {nobody_left}."""
+    a = _own_album(request, pk)
+    d = request.data
+    credits.answer(a, d, _party(request, d) if d.get("performer") and d.get("wrote") is True else None)
+    audit.log(request.user, "album.credits", a, a.reference, request)
+    return Response(album_dict(a, True))
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def profile_find(request):
+    """{url or name}: which artist is meant. {key}: their songs, sorted by whether ZAMCOPS has them."""
+    if not hit(f"profile:{request.user.pk}", 40, 3600):
+        return bad("Too many searches. Wait a little and try again.", 429)
+    m = _member(request)
+    if key := str(request.data.get("key") or ""):
+        return Response(profiles.scan(m, key))
+    url, name = releases.clean_link(request.data.get("url")), str(request.data.get("name") or "").strip()[:200]
+    found = None
+    if url and not name:
+        found, name = profiles.from_link(url)
+    return Response({"url": url, "name": name, "choices": [found] if found else profiles.search(name or m.stage_name or m.legal_name), "guess": not found and not name})
+
+
+@api_view(["POST"])
+@permission_classes([IsActiveMember])
+@_guard
+def profile_start(request):
+    songs = request.data.get("songs")
+    if not isinstance(songs, list):
+        return bad("Choose the songs.")
+    if not hit(f"profile-start:{request.user.pk}", 20, 3600):
+        return bad("Too many tries. Wait a little and try again.", 429)
+    a = profiles.start(_member(request), str(request.data.get("key") or ""), songs, releases.clean_link(request.data.get("url")))
+    audit.log(request.user, "profile.start", a, f"{a.reference}: {a.tracks.count()} songs of {a.artist}", request)
+    return Response({"id": a.id}, status=201)
+
+
 @api_view(["GET"])
 @permission_classes([IsActiveMember])
 def past_writers(request):
@@ -236,8 +298,8 @@ def album_add_track(request, pk):
     a = _own_album(request, pk)
     if a.submitted_at:
         return bad("This album has been submitted. Songs can no longer be added.", 409)
-    if a.tracks.count() >= Album.MAX_TRACKS:
-        return bad(f"An album holds at most {Album.MAX_TRACKS} songs.", 409)
+    if a.tracks.count() >= a.most_songs:
+        return bad(f"An album holds at most {a.most_songs} songs.", 409)
     title = (request.data.get("title") or "").strip()
     if not title:
         return bad("Give the track a title.")

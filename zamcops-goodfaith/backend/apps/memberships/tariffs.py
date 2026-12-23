@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django.conf import settings
 
-from .models import Category, Tariff
+from .models import Category, SongDiscount, Tariff
 
 ZERO = Decimal("0.00")
 MAX_YEARS = 5
@@ -47,6 +47,12 @@ def song_blocks(song_count: int) -> int:
 
 def block_price() -> Decimal:
     return Tariff.current(Tariff.Kind.CATALOGUE_BLOCK).amount + settings.SERVICE_FEE_SONG_BLOCK
+
+
+def song_discount(song_count: int, blocks: int) -> Decimal:
+    """What is taken off when this many profile songs are paid for together. It only ever comes off the society's own price."""
+    rule = SongDiscount.objects.filter(min_songs__lte=song_count).order_by("-min_songs").first()
+    return (Tariff.current(Tariff.Kind.CATALOGUE_BLOCK).amount * blocks * rule.percent / 100).quantize(Decimal("0.01")) if rule and blocks > 0 else ZERO
 
 
 def catalogue_fee(song_count: int) -> Decimal:
