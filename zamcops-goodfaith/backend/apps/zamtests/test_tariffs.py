@@ -24,7 +24,7 @@ class TariffTests(TestCase):
         t.save()
         self.assertEqual(catalogue_fee(15), Decimal("608"))
 
-    def test_service_fee_is_k8_75_a_block_even_for_one_song(self):
+    def test_service_fee_is_charged_by_the_block_even_for_one_song(self):
         for songs, fee in {0: "0", 1: "4", 10: "4", 11: "8", 30: "12"}.items():
             self.assertEqual(catalogue_service_fee(songs), Decimal(fee), songs)
 
