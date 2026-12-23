@@ -326,7 +326,7 @@ def work_detail(request, pk):
     d.pop("editable", None)
     for row, c in zip(d["contributions"], w.contributions.select_related("party__member"), strict=True):
         m = c.party.member
-        row["ipi"], row["member_id"] = c.party.ipi_number or (m.ipi_number if m else ""), m.id if m else None
+        row["ipi"] = c.party.ipi_number or (m.ipi_number if m else "")
     d["documents"] = [{"id": x.id, "doc_type": x.doc_type, "label": x.get_doc_type_display(), "description": x.description, "uploaded_at": x.uploaded_at} for x in w.documents.all()]
     d["recordings"] = [{"id": x.id, "format": x.format} for x in w.recordings.all()]
     d["album_receipt"] = bool(w.album_id and w.album.receipt)

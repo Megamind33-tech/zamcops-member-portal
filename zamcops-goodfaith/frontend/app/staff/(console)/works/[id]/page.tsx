@@ -15,7 +15,7 @@ type D = {
   album_letter: boolean;
   id: number; reference: string; title: string; status: string; status_label: string; work_type: string; language: string; lyrics: string; youtube_url?: string; alt_titles: string[]; rejection_reason: string; duplicate_flag: string;
   submitted_by_name: string; submitted_by_number: string | null; on_behalf_of: string | null; studio_receipt: boolean; needs_cover: boolean; release: Release | null; override_note: string;
-  contributions: { id: number; party_id: number; name: string; is_member: boolean; on_register: boolean; member_id: number | null; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
+  contributions: { id: number; party_id: number; name: string; is_member: boolean; on_register: boolean; ipi: string; role_label: string; share: string; confirmation: string; confirmation_label: string; dispute_note: string }[];
   claims: Claim[]; ownership: { status: string; issues: string[] };
   documents: { id: number; label: string; description: string; uploaded_at: string }[]; recordings: { id: number; format: string }[];
   has_artwork: boolean; has_artwork_back: boolean; album: { id: number; title: string } | null; album_receipt: boolean;
@@ -99,8 +99,8 @@ export default function WorkReview() {
         {d.contributions.length === 0 && <p className="muted">No writers recorded yet.</p>}
         {d.contributions.map((c) => (
           <div key={c.id} className="row spread lined">
-            <div><b>{c.name}</b> <span className="muted">· {c.role_label}</span><div className="small muted">{c.is_member ? "ZAMCOPS member" : c.on_register ? "On the ZAMCOPS register" : "Not a member"}{c.ipi ? ` · IPI ${c.ipi}` : c.is_member && d.status !== "APPROVED" ? " · IPI is issued once the song is approved" : ""}{c.dispute_note ? ` · “${c.dispute_note}”` : ""}</div></div>
-            <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} />{d.status === "APPROVED" && c.member_id && !c.ipi && <Link className="btn small" href={`/staff/applications/${c.member_id}`}>Issue IPI number</Link>}</div>
+            <div><b>{c.name}</b> <span className="muted">· {c.role_label}</span><div className="small muted">{c.is_member ? "ZAMCOPS member" : c.on_register ? "On the ZAMCOPS register" : "Not a member"}{c.ipi ? ` · IPI ${c.ipi}` : c.is_member ? " · IPI not issued yet" : ""}{c.dispute_note ? ` · “${c.dispute_note}”` : ""}</div></div>
+            <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /></div>
           </div>))}
       </section>
 
