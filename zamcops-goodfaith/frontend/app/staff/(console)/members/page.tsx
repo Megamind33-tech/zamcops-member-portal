@@ -21,9 +21,10 @@ export default function Members() {
   const [category, setCategory] = useState("");
   const [ipi, setIpi] = useState("");
   const [wipo, setWipo] = useState("");
+  const [details, setDetails] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const filters = `status=${status}&category=${category}&ipi=${ipi}&wipo=${wipo}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const filters = `status=${status}&category=${category}&ipi=${ipi}&wipo=${wipo}&details=${details}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
   const { data, error, loading, reload } = useApi<Page<Row> & { counts: Counts }>(`/staff/members/?${filters}&page=${page}`);
   const reset = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
   const c = data?.counts;
@@ -49,6 +50,9 @@ export default function Members() {
           </select>
           <select className="input" aria-label="WIPO Connect" value={wipo} onChange={(e) => reset(setWipo)(e.target.value)}>
             <option value="">Any WIPO link</option><option value="yes">Linked to WIPO Connect</option><option value="no">Not linked</option>
+          </select>
+          <select className="input" aria-label="Details" value={details} onChange={(e) => reset(setDetails)(e.target.value)}>
+            <option value="">Any details</option><option value="missing">Details or documents missing</option>
           </select>
         </div>
         <p className="muted small">New applications waiting for review are under <Link href="/staff/applications">Applications</Link>. See who has claimed their account, and who is stuck, under <Link href="/staff/claimed-accounts">Claimed accounts</Link>.</p>

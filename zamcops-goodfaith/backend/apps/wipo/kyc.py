@@ -6,6 +6,7 @@ birth must equal the owner's, and every word of the surname and first name (or t
 that owner's names. Exactly one owner -> MATCHED and applied; several -> AMBIGUOUS; none -> UNMATCHED. Staff settle
 the rest by hand. When one person answered more than once, only the newest answer is used."""
 import hashlib
+import logging
 import re
 from datetime import date, datetime
 
@@ -19,6 +20,8 @@ from apps.zcore import audit
 
 from . import writer
 from .models import KycRecord, WipoName, WipoParty
+
+log = logging.getLogger(__name__)
 
 # header (lower-case, trimmed) -> field; the form has "Mobile Number" twice: the member's, then next of kin's.
 HEADERS = {
@@ -217,6 +220,65 @@ def _member_for(party: WipoParty):
     return n.member if n else None
 
 
+def _id_type(number: str) -> str:
+    """An NRC is six digits, two, then one. A passport is letters, then digits. Anything else is left for a person to say."""
+    n = re.sub(r"[^A-Za-z0-9]", "", number)
+    return "NRC" if re.fullmatch(r"\d{9}", n) else "PASSPORT" if re.fullmatch(r"[A-Za-z]{1,2}\d{6,8}", n) else ""
+
+
+def fill_member(member, party: WipoParty, rec: KycRecord | None = None) -> list[dict]:
+    """Put what the person already told ZAMCOPS on their KYC form (or what WIPO Connect holds) into the blank parts of their portal record.
+    Never replaces anything, and leaves out a phone or ID number another member already has. Bank details stay with finance."""
+    from apps.memberships.models import Member
+    from apps.memberships.normalize import identity_hash, normalize_phone
+
+    rec = rec or KycRecord.objects.filter(party=party, status__in=[KycRecord.Status.APPLIED, KycRecord.Status.MATCHED]).order_by("-submitted_at", "-id").first()
+    want = {"physical_address": next((a.get("text") for a in party.addresses or [] if a.get("text")), "")}
+    if rec:
+        home = ", ".join(x for x in [rec.home_address, rec.town] if x)
+        want = {"physical_address": home or want["physical_address"], "postal_address": rec.postal_address, "phone": _phone(rec.mobile)}
+    if not member.is_publisher:
+        want["date_of_birth"] = party.birth_date
+        if rec:
+            want.update(date_of_birth=rec.birth_date or party.birth_date, nationality=rec.nationality, stage_name=rec.stage_name, national_id_number=rec.id_number)
+    others = Member.objects.exclude(pk=member.pk)
+    changes = []
+    for f, v in want.items():
+        if not v or getattr(member, f) or str(v).strip(" .-/").lower() in {"", "n/a", "na", "nil", "none"}:
+            continue
+        if f == "phone" and others.filter(phone_normalized=normalize_phone(v)).exists():
+            continue
+        if f == "national_id_number":
+            kind = member.national_id_type or _id_type(v)
+            if not re.search(r"\d{4}", v) or others.filter(identity_hash=identity_hash(kind or "ID", v)).exists():
+                continue
+            member.national_id_type = kind
+        setattr(member, f, v[:member._meta.get_field(f).max_length] if isinstance(v, str) else v)
+        changes.append({"where": "portal", "field": f, "old": "", "new": str(v)})
+    if changes:
+        member.save()  # the whole record, so the duplicate checks are worked out again
+        audit.log(None, "member.fill_from_kyc", member, "Added from the KYC form: " + ", ".join(c["field"] for c in changes))
+    return changes
+
+
+def fill_all() -> int:
+    """Members who opened their account before their KYC details were carried over."""
+    n = 0
+    names = WipoName.objects.filter(match=WipoName.Match.CONFIRMED, member__legacy_import=True).select_related("member__user").order_by("member_id", "id")
+    seen = set()
+    for name in names:
+        if name.member_id in seen:
+            continue
+        seen.add(name.member_id)
+        party = WipoParty.objects.filter(party_id=name.party_id).first()
+        try:
+            with transaction.atomic():
+                n += bool(party and fill_member(name.member, party))
+        except Exception:  # one odd record must not stop the others
+            log.exception("Member %s could not be completed from the KYC form", name.member_id)
+    return n
+
+
 def _portal(rec: KycRecord, member, changes: list) -> None:
     User = get_user_model()
     home = ", ".join(x for x in [rec.home_address, rec.town] if x)
@@ -227,11 +289,6 @@ def _portal(rec: KycRecord, member, changes: list) -> None:
             changes.append({"where": "portal", "field": f, "old": getattr(member, f) or "", "new": v})
             setattr(member, f, v[:20] if f == "phone" else v)
             fields.append(f)
-    for f, v in (("nationality", rec.nationality), ("stage_name", rec.stage_name)):
-        if v and not getattr(member, f):
-            setattr(member, f, v[:member._meta.get_field(f).max_length])
-            changes.append({"where": "portal", "field": f, "old": "", "new": v})
-            fields.append(f)
     if "phone" in fields and hasattr(member, "phone_normalized"):
         from apps.memberships.normalize import normalize_phone
 
@@ -239,6 +296,7 @@ def _portal(rec: KycRecord, member, changes: list) -> None:
         fields.append("phone_normalized")
     if fields:
         member.save(update_fields=fields)
+    changes += fill_member(member, rec.party, rec)
     u = member.user
     # the sign-in e-mail moves too, unless the member already signs in (then they change it themselves)
     taken = User.objects.filter(email__iexact=rec.email).exclude(pk=u.pk).exists() or User.objects.filter(username__iexact=rec.email).exclude(pk=u.pk).exists()

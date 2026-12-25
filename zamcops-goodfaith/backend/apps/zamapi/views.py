@@ -24,6 +24,7 @@ from rest_framework.throttling import AnonRateThrottle
 
 from apps.accounts.models import Role, User
 from apps.zcore.identifiers import format_isrc
+from apps.memberships import details
 from apps.memberships import services as ms
 from apps.memberships.models import Category, Member, MemberDocument, Tariff
 from apps.payments import services as pay
@@ -134,7 +135,7 @@ OPEN_APPLICATION = {Member.Status.DRAFT, Member.Status.PENDING_PAYMENT, Member.S
 def me(request):
     m = _member(request)
     if request.method == "PATCH":
-        if m.status not in OPEN_APPLICATION:
+        if m.status not in OPEN_APPLICATION and (not request.data or set(request.data) - set(details.can_fill(m))):
             return bad("Your details can no longer be edited online. Contact ZAMCOPS to change them.", 409)
         s = S.MemberSerializer(m, data=request.data, partial=True, context={"strict": True})
         s.is_valid(raise_exception=True)
@@ -145,7 +146,8 @@ def me(request):
         m.refresh_from_db()
     # same gate as submit_application: a member who is waiting to pay must still have everything the submit checks
     open_application = m.status in OPEN_APPLICATION
-    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if open_application else []})
+    return Response({**S.MemberSerializer(m).data, "phase": ms.current_status(m), "missing": ms.missing_fields(m) if open_application else [],
+                     "still_needed": details.still_needed(m) if m.status == Member.Status.ACTIVE else [], "can_fill": details.can_fill(m)})
 
 
 @api_view(["GET", "POST"])
@@ -154,8 +156,8 @@ def me(request):
 def my_documents(request):
     m = _member(request)
     if request.method == "POST":
-        adds_back = request.data.get("doc_type") == "ID_BACK" and m.status == Member.Status.ACTIVE and m.needs_id_back
-        if m.status not in OPEN_APPLICATION | {Member.Status.SUBMITTED} and not adds_back:
+        wanted = m.status == Member.Status.ACTIVE and details.DOCS.get(request.data.get("doc_type")) in details.still_needed(m)
+        if m.status not in OPEN_APPLICATION | {Member.Status.SUBMITTED} and not wanted:
             return bad("Documents can no longer be added online.", 409)
         s = S.MemberDocumentSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -312,6 +314,9 @@ def dashboard(request):
         next_actions.append({"code": "pay_registration", "label": "Pay your registration fee"})
     if m.status in {"ACTIVE", "LAPSED"} and (not m.fee_paid_at or (m.status == "LAPSED" and not m.confirmed_at)):
         next_actions.insert(0, {"code": "pay_activation", "label": f"Pay your activation fee (K{ms.registration_fee(m).amount:.0f}) to unlock your account"})
+    gaps = [k for k in details.still_needed(m) if k != "signature"] if m.status == "ACTIVE" and m.fee_paid_at else []
+    if gaps:
+        next_actions.append({"code": "complete_details", "label": "Complete your details", "missing": [details.LABELS[k] for k in gaps]})
     if m.fee_paid_at and not m.confirmed_at and m.status in {"ACTIVE", "SUBMITTED"} and not counts.get("SUBMITTED"):
         next_actions.append({"code": "first_work", "label": f"Get your first work approved by {m.registration_deadline:%d %B %Y} to be given membership"})
     if m.status in {"ACTIVE", "LAPSED"} and ms.current_status(m) in {"DUE_SOON", "GRACE", "LAPSED"}:

@@ -10,7 +10,7 @@ import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
 type D = {
-  needs_id_back: boolean; fee_paid: boolean; can_activate: boolean; works_to_review: { id: number; title: string; reference: string }[];
+  needs_id_back: boolean; still_needed: string[]; fee_paid: boolean; can_activate: boolean; works_to_review: { id: number; title: string; reference: string }[];
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; can_issue_ipi: boolean; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
@@ -86,6 +86,14 @@ export default function Application() {
         {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
       </section>
 
+      {d.still_needed.length > 0 && (
+        <section className="panel">
+          <div className="panel-head"><h2>Still needed from this member</h2></div>
+          <p>{d.still_needed.join(", ")}.</p>
+          <p className="muted small">The portal emails them by itself: the night after it finds something missing, then a week and two weeks later. They can add only what is blank or was refused.</p>
+          {d.fee_paid && <div className="row"><button className="btn ghost" onClick={() => run(() => post(`/staff/applications/${id}/ask-details/`), "Asked. They have an email and a notice in the portal.")}>Ask them now</button></div>}
+        </section>
+      )}
       {d.can_activate && (
         <section className="panel">
           <div className="panel-head"><h2>Activate this member</h2></div>
@@ -119,11 +127,11 @@ export default function Application() {
         <div className="grid g3">
           <KV k="Legal name">{d.name}</KV>
           {person && <KV k="Date of birth">{date(d.date_of_birth)}</KV>}
-          {person && <KV k={`${d.national_id_type || "ID"} number`}><span className="num">{d.national_id_number}</span></KV>}
+          {person && <KV k={`${d.national_id_type || "ID"} number`}>{d.national_id_number && <span className="num">{d.national_id_number}</span>}</KV>}
           {!person && <KV k="Registration number">{d.registration_number}</KV>}
           {!person && <KV k="Contact person">{d.contact_person}</KV>}
           <KV k="Phone">{d.phone}</KV><KV k="Email">{d.email}</KV><KV k="Nationality">{d.nationality}</KV>
-          <KV k="Address">{d.physical_address}</KV>{d.stage_name && <KV k="Stage name">{d.stage_name}</KV>}
+          <KV k="Address">{d.physical_address}</KV>{d.postal_address && <KV k="Postal address">{d.postal_address}</KV>}{d.stage_name && <KV k="Stage name">{d.stage_name}</KV>}
           {d.author_category && <KV k="Writes">{d.author_category}</KV>}
         </div>
         <CorrectName key={d.name + d.stage_name} id={Number(id)} legal={d.name} stage={d.stage_name} onDone={() => run(async () => {}, "Name corrected. The member has been told.")} />
@@ -159,7 +167,7 @@ export default function Application() {
             <div className="row tight">
               <Badge status={x.review} />
               <button className="btn small ghost" onClick={() => openFile(`/staff/files/member-document/${x.id}/`, undefined, files)}>View</button>
-              {canDecide && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
+              {(canDecide || (d.status === "ACTIVE" && x.review === "PENDING" && !!me?.areas.applications)) && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
             </div>
           </div>))}
       </section>

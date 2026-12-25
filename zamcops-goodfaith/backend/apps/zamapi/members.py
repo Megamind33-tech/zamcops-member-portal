@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from apps.memberships.models import Member
 from apps.wipo.models import WipoName
+from apps.memberships.details import incomplete
 from apps.wipo.services import works_of
 from apps.zcore import audit
 
@@ -36,6 +37,8 @@ def _qs(request):
         qs = qs.filter(wipo=True)
     elif p.get("wipo") == "no":
         qs = qs.filter(wipo=False)
+    if p.get("details") == "missing":  # only those who can add them: active, with the fee paid
+        qs = qs.filter(pk__in=scope.filter(incomplete(), status="ACTIVE", fee_paid_at__isnull=False).values("pk"))
     if q := p.get("q", "").strip():
         qs = qs.filter(Q(legal_name__icontains=q) | Q(stage_name__icontains=q) | Q(member_number__icontains=q) | Q(ipi_number=q.replace(" ", "").replace("-", ""))
                        | Q(email__icontains=q) | Q(phone__icontains=q) | Q(national_id_number__iexact=q))

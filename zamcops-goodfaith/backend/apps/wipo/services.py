@@ -508,6 +508,7 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
     from apps.accounts.models import Role
     from apps.memberships import services as ms
     from apps.memberships.models import Category
+    from apps.memberships.normalize import normalize_phone
 
     from .models import WipoName
 
@@ -535,6 +536,8 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
             if User.objects.filter(email__iexact=email).exists():
                 raise WipoError("This email belongs to a staff account. Contact ZAMCOPS.")
             phone = next((c["value"] for c in party.contacts or [] if "@" not in (c.get("value") or "")), "")
+            if Member.objects.filter(phone_normalized=normalize_phone(phone)).exclude(phone_normalized="").exists():
+                phone = ""  # a number shared with another member must not stop them opening the account
             user = User(username=email, email=email, role=Role.MEMBER)
             user.set_unusable_password()
             user.save()
@@ -563,6 +566,9 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
         WipoName.objects.filter(party_id=party.party_id).update(member=m, match=WipoName.Match.CONFIRMED, matched_by=m.user, matched_at=timezone.now(),
                                                                match_note=f"Opened the account with {code.strip()[:40]} and a code sent to the email in WIPO Connect")
         copy_ipi(m, party.party_id)
+        from .kyc import fill_member
+
+        fill_member(m, party)  # what they wrote on their KYC form, so nobody types it twice
         ms.record_consent(m)
         audit.log(m.user, "wipo.open_account", m, f"{m.legal_name} opened their account from WIPO Connect party {party.party_id}", request, party_id=party.party_id)
     cache.delete(_otp_key(party.party_id))

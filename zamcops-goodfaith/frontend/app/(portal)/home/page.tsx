@@ -20,7 +20,7 @@ const words = (k: string) => k.replace(/_/g, " ").replace(/\bnational id number\
 
 const ACTION_LINK: Record<string, string> = {
   confirm_credits: "/rights", fix_application: "/membership", two_factor: "/account#two-factor",
-  complete_application: "/membership", sign_application: "/membership#signature", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
+  complete_details: "/membership#details", complete_application: "/membership", sign_application: "/membership#signature", pay_registration: "/payments", renew: "/membership", first_work: "/works/new", register_work: "/works/new", fix_rejected: "/works?status=REJECTED",
 };
 
 export default function Home() {
