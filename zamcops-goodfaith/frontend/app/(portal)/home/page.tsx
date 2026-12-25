@@ -53,7 +53,7 @@ export default function Home() {
     : isMember ? (m.days_left !== null && m.days_left >= 0 ? `${m.status_label}, ${m.category_label.toLowerCase()} ${m.number}. Valid until ${date(m.expires_on)}.` : `Your membership ended on ${date(m.expires_on)}. Renew by ${date(m.closes_on)} to keep your account open.`)
     : m.status === "LAPSED" ? `Your membership ended on ${date(m.expires_on)}. Your works and royalties are safe. Renew to open everything again.`
     : m.status === "DRAFT" ? "Finish your profile and documents to apply."
-    : m.status === "PENDING_PAYMENT" && m.fee_paid ? "Your fee is paid. ZAMCOPS will now activate your account and your works."
+    : m.status === "PENDING_PAYMENT" && m.fee_paid ? "Your fee is paid. ZAMCOPS is finishing your activation."
     : m.status === "PENDING_PAYMENT" ? "Your application is waiting for the registration fee."
     : m.status === "REJECTED" ? "ZAMCOPS needs you to correct something on your application. You do not pay again."
     : m.status_label;

@@ -116,7 +116,7 @@ def on_membership_paid(payment):
 
 def on_activation_paid(payment):
     """The activation fee was confirmed by the provider (server-side). It is non-refundable.
-    Staff-added members stay inactive until staff activate them; members already on the register are unlocked at once."""
+    Members who claimed their WIPO Connect record are activated at once; others added by staff wait until staff activate them."""
     m = payment.member
     m.fee_paid_at = payment.verified_at or timezone.now()
     fields = ["fee_paid_at"]
@@ -130,8 +130,15 @@ def on_activation_paid(payment):
             m.expires_on = add_months(timezone.localdate(), settings.MEMBERSHIP_TERM_MONTHS)
             fields.append("expires_on")
     m.save(update_fields=fields)
+    if admit_existing(m):
+        return
     body = "Your activation fee was received. A ZAMCOPS officer will activate your account shortly." if m.legacy_import and m.status == Member.Status.PENDING_PAYMENT else "Your fee was received. Complete your registration by getting your first work approved."
     Notification.objects.create(user=m.user, title="Payment received", body=body)
+
+
+def ready_to_activate(member: Member) -> bool:
+    return bool(member.legacy_import and member.status == Member.Status.PENDING_PAYMENT
+                and member.payments.filter(purpose="ACTIVATION", status__in=["SUCCEEDED", "PARTIALLY_REFUNDED"]).exists())
 
 
 @transaction.atomic
@@ -156,8 +163,30 @@ def activate_imported(member: Member, officer, request=None):
     MembershipPeriod.objects.create(member=member, starts_on=today, ends_on=member.expires_on, payment=paid)
     n = release_works(member, officer, request)
     audit.log(officer, "member.activate", member, f"{member.member_number}; {n} imported works registered", request)
-    Notification.objects.create(user=member.user, title="Your account is active", body=f"Your membership number is {member.member_number}. {n} of your works are now registered.")
+    Notification.objects.create(user=member.user, title="Your account is active", body=f"Your membership number is {member.member_number}." + (f" {n} of your works are now registered." if n else ""))
     return member, n
+
+
+def admit_existing(member: Member, officer=None, request=None) -> bool:
+    """Someone imported from WIPO Connect is a ZAMCOPS member already: once their fee is confirmed they are active, with no officer and no first
+    work to wait for. People who register through the portal go through applicant and candidate, and are never touched here.
+    Never raises, because the payment stands whatever happens here; anyone left over stays under Claimed accounts."""
+    try:
+        with transaction.atomic():
+            m = Member.objects.select_for_update().get(pk=member.pk)
+            if m.confirmed_at or not m.fee_paid_at or m.status not in {Member.Status.PENDING_PAYMENT, Member.Status.ACTIVE} or not m.from_wipo:
+                return False
+            if m.status == Member.Status.PENDING_PAYMENT:
+                activate_imported(m, officer, request)
+            Member.objects.filter(pk=m.pk, confirmed_at__isnull=True).update(confirmed_at=timezone.now())
+            return True
+    except Exception:
+        log.exception("Member %s has paid but could not be activated", member.pk)
+        return False
+
+
+def admit_waiting() -> int:
+    return sum(admit_existing(m) for m in Member.objects.filter(legacy_import=True, fee_paid_at__isnull=False, confirmed_at__isnull=True))
 
 
 def _extend(member: Member, payment=None):

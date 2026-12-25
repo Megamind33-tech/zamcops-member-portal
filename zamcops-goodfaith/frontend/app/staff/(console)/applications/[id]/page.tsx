@@ -10,7 +10,7 @@ import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
 type D = {
-  needs_id_back: boolean; fee_paid: boolean; works_to_review: { id: number; title: string; reference: string }[];
+  needs_id_back: boolean; fee_paid: boolean; can_activate: boolean; works_to_review: { id: number; title: string; reference: string }[];
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; can_issue_ipi: boolean; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
@@ -86,6 +86,13 @@ export default function Application() {
         {d.missing.length > 0 && <Alert>Application incomplete: {d.missing.join(", ")}.</Alert>}
       </section>
 
+      {d.can_activate && (
+        <section className="panel">
+          <div className="panel-head"><h2>Activate this member</h2></div>
+          <p>They were already on the ZAMCOPS register, and have paid. This normally happens by itself when the payment is confirmed. Activating gives them their member number.</p>
+          <div className="row"><button className="btn" onClick={() => run(() => post(`/staff/members/${id}/activate/`), "Active. The member has been told.")}>Activate</button></div>
+        </section>
+      )}
       {canDecide && (
         <section className="panel">
           <div className="panel-head"><h2>Give membership</h2></div>

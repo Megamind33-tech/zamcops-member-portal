@@ -9,6 +9,7 @@ from apps.memberships.models import Member
 from apps.wipo.models import WipoName
 from apps.zcore import audit
 
+from .claimed import paid_and_waiting, waiting_marks
 from .staff import MEMBERSHIP, PUBLISHER, _member_scope, _page, staff_only
 
 REGISTERED = ["ACTIVE", "SUSPENDED", "LAPSED", "DECEASED"]
@@ -16,11 +17,14 @@ REGISTERED = ["ACTIVE", "SUSPENDED", "LAPSED", "DECEASED"]
 
 def _qs(request):
     linked = WipoName.objects.filter(member=OuterRef("pk"), match=WipoName.Match.CONFIRMED)
-    qs = (Member.objects.filter(_member_scope(request.user))
+    scope = Member.objects.filter(_member_scope(request.user))
+    qs = (scope
           .annotate(works=Count("submitted_works", distinct=True), wipo=Exists(linked)))
     p = request.query_params
-    st = p.get("status", "ACTIVE")
-    qs = qs.filter(status__in=REGISTERED) if st == "REGISTERED" else qs if st == "ALL" else qs.filter(status=st)
+    st = p.get("status", "MEMBERS")
+    waiting = Q(pk__in=paid_and_waiting(scope).values("pk"))  # claimed their account and paid; ZAMCOPS or a first work is what is left
+    qs = (qs.filter(Q(status="ACTIVE") | waiting) if st == "MEMBERS" else qs.filter(Q(status__in=REGISTERED) | waiting) if st == "REGISTERED"
+          else qs if st == "ALL" else qs.filter(status=st))
     if c := p.get("category"):
         qs = qs.filter(category=c)
     if p.get("ipi") == "yes":
@@ -37,19 +41,22 @@ def _qs(request):
     return qs.order_by("legal_name", "id")
 
 
-def _row(m):
+def _row(m, waiting=""):
     return {"id": m.id, "name": m.legal_name, "stage_name": m.stage_name, "member_number": m.member_number, "category": m.category, "category_label": m.get_category_display(),
             "status": m.status, "status_label": m.standing, "ipi_number": m.ipi_number, "phone": m.phone, "email": m.email,
-            "registered_on": m.registered_on, "expires_on": m.expires_on, "works": m.works, "wipo_linked": m.wipo}
+            "registered_on": m.registered_on, "expires_on": m.expires_on, "works": m.works, "wipo_linked": m.wipo, "waiting": waiting}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER)
 def members(request):
     scope = Member.objects.filter(_member_scope(request.user))
     counts = dict(scope.values_list("status").annotate(n=Count("id")))
-    r = _page(request, _qs(request), _row)
-    r.data["counts"] = {"ACTIVE": counts.get("ACTIVE", 0), "SUSPENDED": counts.get("SUSPENDED", 0), "LAPSED": counts.get("LAPSED", 0), "DECEASED": counts.get("DECEASED", 0),
-                        "REGISTERED": sum(counts.get(s, 0) for s in REGISTERED), "ALL": sum(counts.values()),
+    r = _page(request, _qs(request), lambda m: m)
+    marks = waiting_marks([m.id for m in r.data["results"]])
+    r.data["results"] = [_row(m, marks.get(m.id, "")) for m in r.data["results"]]
+    waiting = paid_and_waiting(scope).count()
+    r.data["counts"] = {"MEMBERS": counts.get("ACTIVE", 0) + waiting, "WAITING": waiting, "ACTIVE": counts.get("ACTIVE", 0), "SUSPENDED": counts.get("SUSPENDED", 0), "LAPSED": counts.get("LAPSED", 0), "DECEASED": counts.get("DECEASED", 0),
+                        "REGISTERED": sum(counts.get(s, 0) for s in REGISTERED) + waiting, "ALL": sum(counts.values()),
                         "no_ipi": scope.filter(status="ACTIVE", ipi_number="").count()}
     return r
 
@@ -61,8 +68,10 @@ def members_export(request):
     w = csv.writer(resp)
     w.writerow(["Member number", "Legal name", "Stage name", "Category", "Status", "IPI", "Phone", "Email", "Registered", "Expires", "Works", "WIPO Connect linked"])
     n = 0
-    for m in _qs(request).iterator():
-        w.writerow([m.member_number or "", m.legal_name, m.stage_name, m.get_category_display(), m.standing, m.ipi_number, m.phone, m.email,
+    rows = list(_qs(request))
+    marks = waiting_marks([m.id for m in rows])
+    for m in rows:
+        w.writerow([m.member_number or "", m.legal_name, m.stage_name, m.get_category_display(), marks.get(m.id) or m.standing, m.ipi_number, m.phone, m.email,
                     m.registered_on or "", m.expires_on or "", m.works, "yes" if m.wipo else "no"])
         n += 1
     audit.log(request.user, "member.export", None, f"Exported {n} members", request)
