@@ -4,13 +4,15 @@ import os
 import re
 import sqlite3
 from decimal import Decimal
+from io import StringIO
 from unittest import mock
 
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 
 from apps.memberships.models import Member
-from apps.wipo import sync, writer
-from apps.wipo.models import WipoCorrection, WipoName, WipoParty, WipoShare, WipoWork
+from apps.wipo import kyc, sync, writer
+from apps.wipo.models import KycRecord, WipoCorrection, WipoName, WipoParty, WipoShare, WipoWork
 from apps.wipo.source import Source, open_source
 from apps.zcore.models import Notification
 
@@ -29,6 +31,10 @@ TABLES = {
     "ownership_view": "id_ownership_view {pk}, fk_work bigint NOT NULL, territory_formula varchar(1024)",
     "ownership_view_name": "id_ownership_view_name {pk}, fk_ownership_view bigint, fk_name bigint, fk_role bigint, is_publisher bit(1), creator_ref_index bigint, ref_index bigint NOT NULL",
     "ownership_view_name_share": "id_ownership_view_name_share {pk}, fk_ownership_view_name bigint, fk_right_type bigint, share_value decimal(26,6)",
+    "interested_party": "id_interested_party {pk}, type varchar(1)",
+    "territory": "id_territory {pk}, code varchar(20) NOT NULL, fk_type bigint, start_date date, end_date date, managed_by_cmo bit(1)",
+    "interested_party_territory": "id_interested_party_territory {pk}, fk_interested_party bigint NOT NULL, fk_territory bigint NOT NULL, start_date datetime, end_date datetime, "
+                                  "user_insert varchar(255), date_insert datetime, user_update varchar(255), date_update datetime",
     "ownership_additional_field": "id_ownership_additional_field {pk}, fk_ownership_view_name bigint",
     "contextual_view": "id_contextual_view {pk}, fk_work bigint, territory_formula varchar(255)",
     "contextual_view_detail": "id_contextual_view_detail {pk}, fk_contextual_view bigint, fk_name bigint",
@@ -38,6 +44,9 @@ ROWS = """
 INSERT INTO work_status VALUES (5,'VALID'),(18,'SHARED');
 INSERT INTO work (id_work, fk_status, main_id, deleted, dummy, fl_refresh_ctx, fl_refresh_solr_index) VALUES (900,5,'133-900-W',0,0,0,0),(901,5,'133-901-W',0,0,0,0);
 INSERT INTO title (id_title, fk_type, description, fk_work) VALUES (1,221,'Mwana',900),(2,216,'Child',900),(3,221,'Other work',901),(4,221,'x',902);
+INSERT INTO interested_party VALUES (10,'N'),(11,'N'),(12,'N');
+INSERT INTO territory (id_territory, code) VALUES (245,'0894'),(246,'0716');
+INSERT INTO interested_party_territory (id_interested_party_territory, fk_interested_party, fk_territory) VALUES (1,11,246);
 INSERT INTO identifier VALUES (1,'ISWC');
 INSERT INTO name VALUES (100,10,'SAMPLE',0),(110,11,'TESTER',0),(120,12,'WRITER',0),(130,13,'GONE',1);
 INSERT INTO role VALUES (1,'A'),(6,'C'),(7,'CA'),(8,'E');
@@ -247,3 +256,34 @@ class WipoWorkWriteTests(TestCase):
         self.assertEqual(self.rows("SELECT fk_type, description FROM title WHERE fk_work = 900"), [(221, "Mwana Wanga")])
         self.assertEqual(self.rows("SELECT fk_work, value FROM work_identifier"), [(900, "T0345246801")])
         self.assertEqual(self.flags(), [False, True])
+
+    def nations(self):
+        return [tuple(r) for r in self.rows("SELECT pt.fk_interested_party, t.code FROM interested_party_territory pt JOIN territory t ON t.id_territory = pt.fk_territory ORDER BY pt.fk_interested_party")]
+
+    def answer(self, party_id, nationality, **kw):
+        party, _ = WipoParty.objects.get_or_create(party_id=party_id, defaults={"sort_name": f"P{party_id}"})
+        return KycRecord.objects.create(fingerprint=f"n{party_id}{nationality}", party=party, last_name="Sample", nationality=nationality, **kw)
+
+    def test_a_kyc_form_writes_the_nationality(self):
+        first = kyc.apply(self.answer(10, "ZAMBIAN "))
+        self.assertEqual((first.wipo_error, self.nations()), ("", [(10, "0894"), (11, "0716")]))
+        self.assertIn({"where": "wipo", "field": "nationality", "old": "", "new": "Zambian"}, first.changes)
+        self.assertEqual(kyc.from_wipo(WipoParty.objects.get(party_id=10))["nationality"], "Zambian")
+        self.assertEqual(kyc.apply(self.answer(11, "Zambia")).changes, [{"where": "wipo", "field": "nationality", "old": "Zimbabwean", "new": "Zambian"}])
+        self.assertEqual(self.nations(), [(10, "0894"), (11, "0894")])  # changed, not added twice
+        self.assertIn("could not tell", kyc.apply(self.answer(12, "Congolese")).wipo_error)
+        self.assertIn("no single entry", kyc.apply(self.answer(12, "Kenyan")).wipo_error)
+        self.assertEqual(len(self.nations()), 2)
+
+    def test_forms_applied_earlier_only_fill_a_blank(self):
+        for pid, said in ((10, "Zambian"), (11, "Zambian"), (12, "Zambian/British")):
+            self.answer(pid, said, status="APPLIED")
+        out = StringIO()
+        call_command("kyc_nationality", stdout=out)
+        self.assertIn("Would be written: 2", out.getvalue())
+        self.assertEqual(self.nations(), [(11, "0716")])
+        call_command("kyc_nationality", "--write", stdout=out)
+        self.assertIn("\nWritten: 1\nAlready the same: 0\nDifferent, left as it is: 1\nCountry not clear on the form: 1\nFailed: 0", out.getvalue())
+        self.assertEqual(self.nations(), [(10, "0894"), (11, "0716")])
+        call_command("kyc_nationality", "--write", stdout=out)
+        self.assertTrue(out.getvalue().endswith("Written: 0\nAlready the same: 1\nDifferent, left as it is: 1\nCountry not clear on the form: 1\nFailed: 0\n"))

@@ -250,6 +250,10 @@ PARTY_IDS_SQL = (
     "SELECT pi.fk_interested_party, i.code, pi.value FROM interested_party_identifier pi "
     "JOIN identifier i ON i.id_identifier = pi.fk_identifier WHERE pi.fk_interested_party IN ({ids})"
 )
+NATIONALITIES_SQL = (
+    "SELECT pt.fk_interested_party, t.code, pt.end_date FROM interested_party_territory pt "
+    "JOIN territory t ON t.id_territory = pt.fk_territory WHERE pt.fk_interested_party IN ({ids}) ORDER BY pt.id_interested_party_territory"
+)
 MEMBER_WORKS_SQL = (
     "SELECT DISTINCT ov.fk_work FROM ownership_view ov JOIN ownership_view_name ovn ON ovn.fk_ownership_view = ov.id_ownership_view "
     "WHERE ovn.fk_name IN ({ids})"
@@ -347,6 +351,10 @@ def sync_members(src: Source) -> tuple[int, int]:
     for r in _rows_in(src, PARTY_IDS_SQL, pids):
         if _s(r["value"]):
             idents[int(r["fk_interested_party"])].append({"type": _s(r["code"]), "value": _s(r["value"])})
+    nations = {}
+    for r in _rows_in(src, NATIONALITIES_SQL, pids):
+        if not (_date(r["end_date"]) and _date(r["end_date"]) < today):
+            nations.setdefault(int(r["fk_interested_party"]), _s(r["code"])[:20])
 
     affs = defaultdict(list)
     for r in _rows_in(src, PARTY_AFFILIATIONS_SQL, pids):
@@ -363,7 +371,7 @@ def sync_members(src: Source) -> tuple[int, int]:
 
     existing = {p.party_id: p for p in WipoParty.objects.all()}
     keep, new = set(), []
-    fields = ["party_type", "main_id", "status", "sex", "birth_date", "death_date", "birth_place", "society", "affiliation_start",
+    fields = ["party_type", "main_id", "status", "sex", "birth_date", "death_date", "birth_place", "nationality", "society", "affiliation_start",
               "affiliation_end", "ipi_base", "addresses", "contacts", "identifiers", "affiliations", "search_text", "sort_name"]
     for pid, r in parties.items():
         ns = names_by_party.get(pid, [])
@@ -373,7 +381,7 @@ def sync_members(src: Source) -> tuple[int, int]:
         ipbn = next((i["value"] for i in idents[pid] if i["type"] == "IPBN"), "")
         vals = dict(party_type=_s(r.get("type"))[:1], main_id=_s(r.get("main_id"))[:40], status=statuses.get(int(r["fk_status"]), "") if r.get("fk_status") else "",
                     sex=_s(r.get("sex"))[:10], birth_date=_date(r.get("birth_date")), death_date=_date(r.get("death_date")),
-                    birth_place=_s(r.get("birth_place"))[:255], society=cmo_names.get(cmo, "")[:60], affiliation_start=start, affiliation_end=end,
+                    birth_place=_s(r.get("birth_place"))[:255], nationality=nations.get(pid, ""), society=cmo_names.get(cmo, "")[:60], affiliation_start=start, affiliation_end=end,
                     ipi_base=ipbn[:20], addresses=addrs[pid], contacts=conts[pid], identifiers=idents[pid], affiliations=affs[pid], sort_name=sort[:255],
                     search_text=" ".join([i["value"] for i in idents[pid]] + [c["value"] for c in conts[pid]]).upper())
         keep.add(pid)

@@ -153,6 +153,7 @@ class DetailsTests(Base):
         self.assertEqual(self.claim().national_id_number, "")
 
     def test_an_active_member_can_add_what_is_blank_and_nothing_else(self):
+        WipoParty.objects.filter(pk=self.party.pk).update(nationality="")  # WIPO Connect has none to fill it from
         m = self.active()
         c = client_for(m.user)
         me = c.get(f"{API}/me/").data
