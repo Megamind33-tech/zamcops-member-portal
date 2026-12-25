@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import albums as al
 from . import cases as cs
+from . import claimed as cd
 from . import extra_views as x
 from . import payout_views as po
 from . import staff as st
@@ -190,6 +191,9 @@ urlpatterns = [
     path("me/statements/distributions/<int:pk>/received/", wp.my_distribution_received),
     path("me/statements/<int:pk>/<str:action>/", wp.my_statement_action),
     path("staff/members/", mb.members),
+    path("staff/members/claimed/", cd.claimed),
+    path("staff/members/claimed.csv", cd.claimed_export),
+    path("staff/members/<int:pk>/activate/", st.import_activate),
     path("staff/members/export.csv", mb.members_export),
     path("staff/wipo/", wp.staff_wipo),
     path("staff/wipo/names/", wp.staff_wipo_names),

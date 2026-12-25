@@ -204,9 +204,17 @@ class Member(models.Model):
         return add_months(self.registered_on, settings.CANDIDATE_YEARS * 12) if self.is_member and self.registered_on and not self.existing_member else None
 
     @property
+    def from_wipo(self) -> bool:
+        """Imported from the ZAMCOPS register in WIPO Connect, not registered through the portal: they are a member already."""
+        return self.legacy_import and self.wipo_names.filter(match="CONFIRMED").exists()
+
+    @property
     def standing(self) -> str:
         """What this person is to ZAMCOPS: Applicant, Candidate or Full member; otherwise the plain status.
+        Someone imported from WIPO Connect is always a full member, never an applicant.
         A candidate has everything a full member has, except voting and standing in ZAMCOPS elections."""
+        if self.status in {self.Status.PENDING_PAYMENT, self.Status.ACTIVE} and self.from_wipo:
+            return "Full member" if self.fee_paid_at else "Full member, fee not paid"
         if self.is_applicant or (self.status == self.Status.ACTIVE and not self.confirmed_at):
             return "Applicant"
         if self.is_member:

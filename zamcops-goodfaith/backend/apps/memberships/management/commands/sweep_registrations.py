@@ -14,6 +14,7 @@ class Command(BaseCommand):
         if opts["check"]:
             self.stdout.write(f"{ms.ended_memberships().count()} membership(s) would be closed. Nothing was changed.")
             return
+        self.stdout.write(f"{ms.admit_waiting()} paid member(s) activated")
         self.stdout.write(f"{ms.sweep_registration_windows()} registration(s) lapsed")
         self.stdout.write(f"{ms.sweep_lapsed()} membership(s) closed")
         self.stdout.write(f"{ms.remind_renewals()} renewal reminder(s)")

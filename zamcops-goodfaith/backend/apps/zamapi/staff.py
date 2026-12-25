@@ -105,7 +105,7 @@ def staff_me(request):
 
 
 # each figure on the overview, and the page it belongs to
-FIGURES = {"applications_waiting": "applications", "imports_ready_to_activate": "imports", "works_waiting": "works", "works_disputed": "works", "disputes_open": "disputes",
+FIGURES = {"applications_waiting": "applications", "imports_ready_to_activate": "members", "works_waiting": "works", "works_disputed": "works", "disputes_open": "disputes",
            "disputes_overdue": "disputes", "transfers_waiting": "transfers", "iswc_requests": "iswc", "catalogues_waiting": "catalogues", "payments_pending": "payments",
            "payments_failed": "payments", "payouts_waiting": "pay_members"}
 
@@ -229,7 +229,7 @@ def application_detail(request, pk):
          "representatives": [{"name": r.full_name, "position": r.position, "phone": r.phone} for r in m.representatives.all()],
          "payments": [{"reference": p.reference, "purpose": p.get_purpose_display(), "amount": str(p.amount), "status": p.status, "status_label": p.get_status_display()} for p in m.payments.all()],
          "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]],
-         "needs_id_back": m.needs_id_back, "fee_paid": bool(m.fee_paid_at),
+         "needs_id_back": m.needs_id_back, "can_activate": ms.ready_to_activate(m), "fee_paid": bool(m.fee_paid_at),
          "works_to_review": [{"id": w.id, "title": w.title, "reference": w.reference} for w in Work.objects.filter(_work_scope(request.user), submitted_by=m, status="SUBMITTED").order_by("submitted_at", "id")[:10]] if can_open(request.user, "works") else [],
          "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m)}
     return Response(d)
@@ -718,6 +718,7 @@ def import_activate(request, pk):
     m = get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
     try:
         m, n = ms.activate_imported(m, request.user, request)
+        ms.admit_existing(m, request.user, request)
     except ms.MembershipError as e:
         return bad(str(e), 409)
     return Response({"id": m.id, "member_number": m.member_number, "works_registered": n})

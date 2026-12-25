@@ -13,6 +13,7 @@ import { IconBars, IconBooks, IconCard, IconClock, IconCoin, IconEdit, IconFile,
 const NAV = [
   { href: "/staff", label: "Overview", icon: IconHome, area: null, group: "" },
   { href: "/staff/members", label: "Members", icon: IconUsers, area: "members", group: "People" },
+  { href: "/staff/claimed-accounts", label: "Claimed accounts", icon: IconUser, area: "members", group: "People" },
   { href: "/staff/applications", label: "Applications", icon: IconCard, area: "applications", group: "People" },
   { href: "/staff/kyc", label: "KYC updates", icon: IconEdit, area: "kyc", group: "People" },
   { href: "/staff/estates", label: "Estates", icon: IconHeir, area: "estates", group: "People" },

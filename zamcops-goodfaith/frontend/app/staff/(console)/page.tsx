@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconBooks, IconCard, IconCheck, IconClock, IconCoin, IconHash, IconNote, IconScale, IconSwap, IconUpload } from "@/components/icons";
+import { IconBooks, IconCard, IconCheck, IconClock, IconCoin, IconHash, IconNote, IconScale, IconSwap, IconUser } from "@/components/icons";
 import { changeText, Spark, type Trend } from "@/components/MoneyGrowth";
 import { Loading, LoadError } from "@/components/ui";
 import { dateTime, kwacha } from "@/lib/format";
@@ -20,7 +20,7 @@ const TODO: { key: Key; label: string; href: string; icon: () => ReactNode; act:
   { key: "disputes_open", label: "Open disputes", href: "/staff/disputes", icon: IconScale, act: "Open disputes" },
   { key: "transfers_waiting", label: "Transfers to approve", href: "/staff/transfers", icon: IconSwap, act: "Review transfers" },
   { key: "catalogues_waiting", label: "Catalogues to review", href: "/staff/catalogues", icon: IconBooks, act: "Review catalogues" },
-  { key: "imports_ready_to_activate", label: "Paid imports to activate", href: "/staff/imports", icon: IconUpload, act: "Activate imports" },
+  { key: "imports_ready_to_activate", label: "Paid members to activate", href: "/staff/claimed-accounts", icon: IconUser, act: "Activate members" },
   { key: "iswc_requests", label: "ISWC requests", href: "/staff/iswc", icon: IconHash, act: "Open ISWC requests" },
   { key: "works_disputed", label: "Works with a dispute", href: "/staff/works", icon: IconScale, act: "Open works", kind: "part" },
   { key: "payments_failed", label: "Payments that failed", href: "/staff/payments?status=FAILED", icon: IconCoin, act: "See failed payments", kind: "watch" },
