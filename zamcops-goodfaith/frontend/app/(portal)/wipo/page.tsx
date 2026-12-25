@@ -107,26 +107,13 @@ function Correct({ fields, onDone }: { fields: { code: string; label: string }[]
   );
 }
 
-/** What is wrong with one work, what the member said about it, and a way to say it. */
-function WorkCheck({ w, canReport, onDone }: { w: Work; canReport: boolean; onDone: () => void }) {
-  const [open, setOpen] = useState(false); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const waiting = w.reports.some((r) => r.status === "OPEN");
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr("");
-    try { await post("/me/wipo/corrections/", { work: w.id, proposed_value: text }); setOpen(false); setText(""); onDone(); }
-    catch (x) { setErr(x instanceof Error ? x.message : "Could not send."); } finally { setBusy(false); }
-  };
+/** What is wrong with one work, and what the member asked about it. */
+function WorkCheck({ w }: { w: Work }) {
   return (
     <div className="stack tight">
       {w.problems.map((p) => <span key={p} className="dot bad">{p}</span>)}
-      {w.reports.map((r) => <span key={r.id} className={`dot ${r.status === "OPEN" ? "warn" : r.status === "DONE" ? "ok" : "bad"}`}>{r.status === "OPEN" ? `You reported: ${r.text}. ZAMCOPS is checking it.` : r.status === "DONE" ? `Corrected: ${r.text}` : `Not changed: ${r.close_note || r.text}`}</span>)}
-      {open ? (
-        <form onSubmit={send} className="stack tight">
-          {err && <Alert kind="red">{err}</Alert>}
-          <label className="field"><span>What is wrong with this work?</span><textarea className="input" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. my share is 60%, and the co-writer is missing" required /></label>
-          <div className="row tight"><button className="btn small" disabled={busy || text.trim().length < 5}>{busy ? "Sending…" : "Send to ZAMCOPS"}</button><button type="button" className="btn small ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
-        </form>
-      ) : canReport && !waiting && <div><button type="button" className="btn small ghost" aria-label={`Report a problem with ${w.title || w.main_id}`} onClick={() => setOpen(true)}>Report a problem</button></div>}
+      {w.reports.map((r) => <span key={r.id} className={`dot ${r.status === "OPEN" ? "warn" : r.status === "DONE" ? "ok" : "bad"}`}>{r.status === "OPEN" ? `You asked for: ${r.text}. ZAMCOPS is checking it.` : r.status === "DONE" ? `Corrected: ${r.text}` : `Not changed: ${r.close_note || r.text}`}</span>)}
+      <div><Link href={`/wipo/works/${w.id}`} className="btn small ghost" aria-label={`Open ${w.title || w.main_id}`}>View or correct</Link></div>
     </div>
   );
 }
@@ -165,7 +152,7 @@ function Body() {
                 {([["", "All", n.all], ["problems", "With a problem", n.problems], ["no_iswc", "No ISWC yet", n.no_iswc]] as const).map(([v, l, c]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => { setShow(v); setPage(1); }}>{l} ({c.toLocaleString()})</button>)}
               </div>
               {show === "no_iswc" && <p className="small muted grow">An ISWC is a song’s worldwide number. It helps other countries pay you. ZAMCOPS gets it for you once a work’s details are complete.</p>}
-              {!canReport && n.problems > 0 && <p className="small muted grow">Once your account is active you can report a problem to ZAMCOPS from here.</p>}
+              {!canReport && n.problems > 0 && <p className="small muted grow">Once your account is active you can ask ZAMCOPS to correct a work.</p>}
             </div>
             <div className="desk-scroll"><table className="table">
               <thead><tr><th>Title</th><th>My part</th></tr></thead>
@@ -173,7 +160,7 @@ function Body() {
                 {data.works.results.length === 0 && <tr><td colSpan={2} className="muted">No work matches.</td></tr>}
                 {data.works.results.map((w) => (
                   <tr key={w.id}>
-                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono block">{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span><WorkCheck w={w} canReport={canReport} onDone={reload} /></td>
+                    <td data-label="Title"><b>{w.title || "(untitled)"}</b><span className="sub mono block">{w.main_id}{w.iswc ? ` · ${w.iswc}` : " · no ISWC yet"}</span><WorkCheck w={w} /></td>
                     <td data-label="My part" className="nowrap">{w.roles.map((x) => <span key={x} className="chip" title={ROLE[x] ?? x}>{ROLE[x] ?? x}</span>)}{Object.entries(w.shares).map(([k, v]) => <span key={k} className="idpair"><span className="k">{k}</span><span className="v">{v}%</span></span>)}</td>
                   </tr>
                 ))}

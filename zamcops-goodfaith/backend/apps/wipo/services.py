@@ -130,6 +130,19 @@ WORK_FIELDS = {
     "role": "Role of a rights holder", "status": "Status", "other": "Other",
 }
 
+SONG_FIELDS = {"title": "Title", "other_titles": "Other titles", "language": "Language", "shares": "Writers and shares", "other": "Other"}
+
+
+def fields_of(kind: str) -> dict:
+    return {"PARTY": PARTY_FIELDS, "WORK": WORK_FIELDS, "SONG": SONG_FIELDS}[kind]
+
+
+def target(kind: str, obj):
+    """Every correction to this record."""
+    from .models import WipoCorrection
+
+    return WipoCorrection.objects.filter(**{{"PARTY": "party", "WORK": "work", "SONG": "song"}[kind]: obj})
+
 
 def current_value(kind: str, obj, field: str) -> str:
     from .models import WipoName
@@ -146,17 +159,20 @@ def current_value(kind: str, obj, field: str) -> str:
             "email": ", ".join(c["value"] for c in obj.contacts if "MAIL" in c["type"].upper()),
             "affiliation": f"{obj.affiliation_start or ''} – {obj.affiliation_end or 'open'}",
         }.get(field, "")
-    return {
-        "title": obj.title, "other_titles": "; ".join(obj.other_titles), "iswc": obj.iswc, "status": obj.status,
-        "shares": "; ".join(f"{s.holder} {s.role} {s.right_type} {s.share}" for s in obj.shares.all()),
-    }.get(field, "")
+    if field == "shares":
+        from .changes import share_rows, shares_text
+
+        return shares_text(kind, share_rows(kind, obj)[1])
+    if kind == "SONG":
+        return {"title": obj.title, "language": obj.language, "other_titles": "; ".join(t.title for t in obj.alt_titles.order_by("id"))}.get(field, "")
+    return {"title": obj.title, "other_titles": "; ".join(obj.other_titles), "iswc": obj.iswc, "status": obj.status}.get(field, "")
 
 
 @transaction.atomic
-def raise_correction(actor, kind: str, obj, field: str, proposed: str, reason: str = "", request=None):
+def raise_correction(actor, kind: str, obj, field: str, proposed: str, reason: str = "", request=None, data=None):
     from .models import WipoCorrection
 
-    fields = PARTY_FIELDS if kind == "PARTY" else WORK_FIELDS
+    fields = fields_of(kind)
     if field not in fields:
         raise WipoError("Choose what to correct.")
     proposed = (proposed or "").strip()
@@ -167,10 +183,27 @@ def raise_correction(actor, kind: str, obj, field: str, proposed: str, reason: s
     cur = current_value(kind, obj, field)
     if proposed == cur:
         raise WipoError("That is already what WIPO Connect has.")
-    c = WipoCorrection.objects.create(kind=kind, party=obj if kind == "PARTY" else None, work=obj if kind == "WORK" else None, field=field,
-                                      current_value=cur, proposed_value=proposed, reason=(reason or "").strip(), raised_by=actor)
+    c = WipoCorrection.objects.create(kind=kind, party=obj if kind == "PARTY" else None, work=obj if kind == "WORK" else None, song=obj if kind == "SONG" else None,
+                                      field=field, current_value=cur, proposed_value=proposed, data=data, reason=(reason or "").strip(), raised_by=actor)
     audit.log(actor, "wipo.correction.raise", obj, f"Correction to {fields[field]}: {cur!r} → {proposed!r}", request, correction_id=c.id)
     return c
+
+
+
+def _answer(c) -> None:
+    """Tell the member who asked how it ended, in the portal and by email."""
+    m = getattr(c.raised_by, "member", None) if c.raised_by_id and not c.raised_by.is_staff else None
+    if not m:
+        return
+    what = f"{fields_of(c.kind)[c.field].lower()} of “{(c.work or c.song).title}”" if c.kind != "PARTY" else f"{fields_of(c.kind)[c.field].lower()} on your ZAMCOPS record"
+    made = c.status == c.Status.DONE
+    title = "Your change was made" if made else "Your change was not made"
+    body = f"You asked ZAMCOPS to correct the {what}. " + ("It has been corrected." if made else f"It was not changed. Reason: {c.close_note}")
+    url = f"/wipo/works/{c.work_id}" if c.work_id else f"/works/{c.song_id}" if c.song_id else "/wipo"
+    _notify(m, title, body, url)
+    from apps.repertoire.tasks import email_member
+
+    transaction.on_commit(lambda: email_member.delay(m.pk, title, body, "Open it", url))
 
 
 @transaction.atomic
@@ -184,7 +217,8 @@ def close_correction(c, actor, done: bool, note: str = "", request=None):
     c.status = WipoCorrection.Status.DONE if done else WipoCorrection.Status.REJECTED
     c.closed_by, c.closed_at, c.close_note = actor, timezone.now(), (note or "").strip()
     c.save()
-    audit.log(actor, "wipo.correction." + ("done" if done else "reject"), c.party or c.work, f"Correction {c.id} {c.get_status_display().lower()}", request, correction_id=c.id)
+    audit.log(actor, "wipo.correction." + ("done" if done else "reject"), c.party or c.work or c.song, f"Correction {c.id} {'made' if done else 'not made'}", request, correction_id=c.id)
+    _answer(c)
     return c
 
 
@@ -235,15 +269,20 @@ def edit_field(actor, kind: str, obj, field: str, value: str, reason: str = "", 
     from . import writer
     from .models import WipoCorrection
 
-    fields = PARTY_FIELDS if kind == "PARTY" else WORK_FIELDS
+    fields, data = fields_of(kind), None
     if field not in fields:
         raise WipoError("Choose what to change.")
+    if kind == "WORK" and field == "shares":
+        from .changes import clean_rows, shares_text
+
+        data = clean_rows(kind, obj, value)
+        value = shares_text(kind, data)
     value = (value or "").strip()
     cur = current_value(kind, obj, field)
     if value == cur:
         raise WipoError("That is already what WIPO Connect has.")
     if not (writer.enabled() and field in writer.writable(kind)):
-        return raise_correction(actor, kind, obj, field, value, reason, request)
+        return raise_correction(actor, kind, obj, field, value, reason, request, data)
     if not value and field not in ("death_date", "birth_place", "sex"):
         raise WipoError("Write the new value.")
     try:
@@ -267,7 +306,16 @@ def apply_correction(c, actor, request=None):
 
     if c.status != WipoCorrection.Status.OPEN:
         raise WipoError("This correction is already closed.")
-    kind, obj = c.kind, (c.party or c.work)
+    kind, obj = c.kind, (c.party or c.work or c.song)
+    if kind == "SONG":
+        from .changes import change_song
+
+        change_song(obj, c.field, c.proposed_value, c.data, actor)
+        c.status, c.closed_by, c.closed_at, c.written = WipoCorrection.Status.DONE, actor, timezone.now(), True
+        c.save()
+        audit.log(actor, "work.edit", obj, f"Made the change the member asked for ({c.id}): {c.current_value!r} → {c.proposed_value!r}", request, correction_id=c.id)
+        _answer(c)
+        return c
     if not (writer.enabled() and c.field in writer.writable(kind)):
         raise WipoError("This field cannot be written from the portal; make it in WIPO Connect and mark it done.")
     try:
@@ -279,6 +327,7 @@ def apply_correction(c, actor, request=None):
     c.close_note = "Written into WIPO Connect by the portal."
     c.save()
     audit.log(actor, "wipo.write", obj, f"Applied correction {c.id} into WIPO Connect: {c.current_value!r} → {stored!r}", request, correction_id=c.id)
+    _answer(c)
     return c
 
 

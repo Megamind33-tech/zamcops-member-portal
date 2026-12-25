@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Alert, Badge, Loading, LoadError } from "@/components/ui";
 import { PrivateImage } from "@/components/Cover";
+import { SongChanges } from "@/components/WorkEdit";
 import { KV, ReasonButton } from "@/components/StaffUi";
 import { download, openFile, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
@@ -128,6 +129,8 @@ export default function WorkReview() {
             <div className="row tight"><span className="num">{c.share}%</span><Badge status={c.confirmation} label={c.confirmation_label} /></div>
           </div>))}
       </section>
+
+      {(d.status === "APPROVED" || d.status === "IMPORTED") && <SongChanges id={d.id} onChanged={() => void reload()} />}
 
       <WhoHelped c={d.credits} />
 

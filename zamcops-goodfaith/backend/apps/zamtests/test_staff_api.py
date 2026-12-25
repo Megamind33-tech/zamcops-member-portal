@@ -384,7 +384,7 @@ class IswcAndPaymentTests(TestCase):
     def test_overview_counts_are_scoped(self):
         self.assertEqual(set(cl(officer("FINANCE_OFFICER")).get(f"{S}/overview/").data), {"payments_pending", "payments_failed", "payouts_waiting"})
         d = self.ro.get(f"{S}/overview/").data
-        self.assertEqual(set(d), {"works_waiting", "works_disputed", "disputes_open", "disputes_overdue", "iswc_requests"})
+        self.assertEqual(set(d), {"works_waiting", "works_disputed", "disputes_open", "disputes_overdue", "iswc_requests", "changes_asked"})
 
 
 class PublisherSeparationTests(TestCase):

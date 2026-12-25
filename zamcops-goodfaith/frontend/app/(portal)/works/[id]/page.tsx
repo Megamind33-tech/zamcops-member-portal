@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { BackCover, bustCover, Cover } from "@/components/Cover";
+import { AskAboutSong } from "@/components/WorkEdit";
 import { Declaration } from "@/components/Declaration";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
@@ -454,6 +455,7 @@ function Body({ id }: { id: string }) {
           </section>
         )}
         </section>
+        {w.status !== "SUBMITTED" && <AskAboutSong id={w.id} />}
       </div>
     );
   }

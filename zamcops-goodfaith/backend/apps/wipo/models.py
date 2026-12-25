@@ -200,12 +200,13 @@ class WipoShare(models.Model):
 
 
 class WipoCorrection(models.Model):
-    """An officer's correction to a member's details or a work. WIPO Connect is not changed by the portal:
-    the correction waits here until someone makes it in WIPO Connect and marks it done."""
+    """A correction to a member's details, a WIPO Connect work, or a song registered in the portal, raised by an officer or asked for by the owner.
+    What the portal cannot write into WIPO Connect itself waits here until someone makes it there and marks it done."""
 
     class Kind(models.TextChoices):
         PARTY = "PARTY", "Member details"
         WORK = "WORK", "Work"
+        SONG = "SONG", "Song registered in the portal"
 
     class Status(models.TextChoices):
         OPEN = "OPEN", "To be made in WIPO Connect"
@@ -215,9 +216,11 @@ class WipoCorrection(models.Model):
     kind = models.CharField(max_length=5, choices=Kind.choices)
     party = models.ForeignKey(WipoParty, null=True, blank=True, on_delete=models.CASCADE, related_name="corrections")
     work = models.ForeignKey(WipoWork, null=True, blank=True, on_delete=models.CASCADE, related_name="corrections")
+    song = models.ForeignKey("repertoire.Work", null=True, blank=True, on_delete=models.CASCADE, related_name="corrections")
     field = models.CharField(max_length=60)
     current_value = models.TextField(blank=True)
     proposed_value = models.TextField()
+    data = models.JSONField(null=True, blank=True, help_text="Writers and shares, as rows.")
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
     raised_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

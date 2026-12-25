@@ -108,7 +108,7 @@ def staff_me(request):
 # each figure on the overview, and the page it belongs to
 FIGURES = {"applications_waiting": "applications", "imports_ready_to_activate": "members", "works_waiting": "works", "works_disputed": "works", "disputes_open": "disputes",
            "disputes_overdue": "disputes", "transfers_waiting": "transfers", "iswc_requests": "iswc", "catalogues_waiting": "catalogues", "payments_pending": "payments",
-           "payments_failed": "payments", "payouts_waiting": "pay_members"}
+           "payments_failed": "payments", "payouts_waiting": "pay_members", "changes_asked": "wipo"}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION)
@@ -130,6 +130,9 @@ def overview(request):
         live = Dispute.objects.filter(status__in=["OPEN", "UNDER_REVIEW"])
         out["disputes_open"] = live.count()
         out["disputes_overdue"] = live.filter(deadline__lt=timezone.localdate()).count()
+    if _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE):
+        from .wipo import asked_for
+        out["changes_asked"] = asked_for(u).count()
     if _can(u, PUBLISHER):
         from apps.repertoire.models import PublisherTransfer
         out["transfers_waiting"] = PublisherTransfer.objects.filter(status="AWAITING_STAFF").count()
@@ -180,6 +183,9 @@ def overview_pulse(request):
         first("iswc_requests", ISWCRecord.objects.filter(_work_scope(u, "work__"), state="PENDING"), "requested_at")
     if can_open(u, "transfers"):
         first("transfers_waiting", PublisherTransfer.objects.filter(status="AWAITING_STAFF"), "created_at")
+    if can_open(u, "wipo") and _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE):
+        from .wipo import asked_for
+        first("changes_asked", asked_for(u), "raised_at")
     if u.is_superuser:
         out["activity"] = [{"id": a.id, "at": a.created_at, "actor": a.actor_label or "The portal", "summary": a.summary or a.action} for a in AuditLog.objects.all()[:6]]
     return Response({**out, "oldest": {k: t for k, t in oldest.items() if t}})

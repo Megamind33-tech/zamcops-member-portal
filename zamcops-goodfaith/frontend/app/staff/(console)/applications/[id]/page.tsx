@@ -6,6 +6,7 @@ import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { KV, ReasonButton } from "@/components/StaffUi";
 import { openFile, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
+import { MemberWorks } from "@/components/WorkEdit";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
@@ -172,9 +173,10 @@ export default function Application() {
               <p className="small muted">{d.wipo.lines} past statement line(s) · K{d.wipo.total}{d.wipo.open ? ` · ${d.wipo.open} not answered` : ""}{d.wipo.claimed ? ` · ${d.wipo.claimed} claimed` : ""}</p>
             </div>
           ) : <p className="small muted">Not linked yet. Link this member under <Link href="/staff/wipo">WIPO Connect</Link> so they see their past statements.</p>}
-          {typeof d.works_count === "number" && <p className="small muted">{d.wipo.linked ? `${d.wipo.works.toLocaleString()} work(s) in WIPO Connect · ` : ""}{d.works_count} work(s) registered in the portal.</p>}
         </section>
       )}
+
+      <MemberWorks id={id} />
 
       <section className="panel">
         <div className="panel-head"><h2>Documents</h2></div>
