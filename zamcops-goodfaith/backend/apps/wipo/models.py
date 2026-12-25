@@ -141,6 +141,7 @@ class WipoParty(models.Model):
     birth_date = models.DateField(null=True, blank=True)
     death_date = models.DateField(null=True, blank=True)
     birth_place = models.CharField(max_length=255, blank=True)
+    nationality = models.CharField(max_length=20, blank=True, help_text="Country number, e.g. 0894 for Zambia.")
     society = models.CharField(max_length=60, blank=True)
     affiliation_start = models.DateField(null=True, blank=True)
     affiliation_end = models.DateField(null=True, blank=True)

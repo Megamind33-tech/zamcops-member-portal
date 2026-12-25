@@ -36,6 +36,10 @@ CREATE TABLE address (id_address INTEGER PRIMARY KEY, line_1 TEXT, line_2 TEXT, 
 CREATE TABLE interested_party_address (fk_interested_party INTEGER, fk_address INTEGER);
 CREATE TABLE contact (id_contact INTEGER PRIMARY KEY, contact_type TEXT, value TEXT, phone_number TEXT, email TEXT, contact_name TEXT);
 CREATE TABLE interested_party_contact (fk_interested_party INTEGER, fk_contact INTEGER);
+CREATE TABLE territory (id_territory INTEGER PRIMARY KEY, code TEXT);
+CREATE TABLE interested_party_territory (id_interested_party_territory INTEGER PRIMARY KEY, fk_interested_party INTEGER, fk_territory INTEGER, end_date TEXT);
+INSERT INTO territory VALUES (245,'0894'),(246,'0716');
+INSERT INTO interested_party_territory VALUES (1,10,246,'2001-01-01'),(2,10,245,NULL);
 CREATE TABLE interested_party_identifier (fk_interested_party INTEGER, fk_identifier INTEGER, value TEXT);
 CREATE TABLE work_status (id_work_status INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE work (id_work INTEGER PRIMARY KEY, main_id TEXT, fk_status INTEGER, registration_date TEXT, deleted INTEGER);
@@ -244,7 +248,7 @@ class MembersAndWorksTests(TestCase):
         self.assertEqual((self.run.members, self.run.works), (2, 3))
         self.assertEqual(sorted(WipoWork.objects.values_list("work_id", flat=True)), [900, 901, 902])  # 905 has no member on it
         p = WipoParty.objects.get(party_id=10)
-        self.assertEqual((p.society, p.ipi_base, p.status, str(p.affiliation_start)), ("ZAMCOPS", "I-000000001-1", "", "1996-05-01"))
+        self.assertEqual((p.society, p.ipi_base, p.status, str(p.affiliation_start), p.nationality), ("ZAMCOPS", "I-000000001-1", "", "1996-05-01", "0894"))
         self.assertEqual(p.addresses, [{"type": "Home", "text": "Plot 12, Kabwata, Lusaka"}])
         self.assertEqual({c["value"] for c in p.contacts}, {"0977000000", "chanda@example.zm"})
         w = WipoWork.objects.get(work_id=900)

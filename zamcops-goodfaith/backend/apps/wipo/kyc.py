@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from apps.zcore import audit
 
-from . import writer
+from . import countries, writer
 from .models import KycRecord, WipoName, WipoParty
 
 log = logging.getLogger(__name__)
@@ -244,7 +244,7 @@ def from_wipo(party: WipoParty) -> dict:
 
     number = next((i["value"] for i in party.identifiers or [] if re.search("NRC|NATIONAL|PASSPORT", (i.get("type") or "").upper()) and _id_type(i.get("value") or "")), "")
     return {"physical_address": next((_said(a.get("text")) for a in party.addresses or [] if _said(a.get("text"))), ""), "phone": _phone(contact("phone")),
-            "email": _said(contact("email")), "date_of_birth": party.birth_date, "national_id_number": number}
+            "email": _said(contact("email")), "date_of_birth": party.birth_date, "nationality": countries.people(party.nationality), "national_id_number": number}
 
 
 def from_form(rec: KycRecord | None) -> dict:
@@ -259,6 +259,8 @@ def from_form(rec: KycRecord | None) -> dict:
 def _same(f: str, a, b) -> bool:
     if f == "phone":
         return _phone(a) == _phone(b)
+    if f == "nationality" and countries.code_of(a) and countries.code_of(b):
+        return countries.code_of(a) == countries.code_of(b)
     if f == "national_id_number":
         return re.sub(r"[^A-Za-z0-9]", "", str(a or "")).upper() == re.sub(r"[^A-Za-z0-9]", "", str(b or "")).upper()
     return " ".join(str(a or "").lower().split()) == " ".join(str(b or "").lower().split())
@@ -428,6 +430,19 @@ def apply(rec: KycRecord, actor=None, session=None, request=None) -> KycRecord:
                 except Exception as e:
                     src.conn.rollback()
                     errors.append(f"address: {e}")
+            nation = countries.code_of(rec.nationality)
+            if nation and party.party_type != "L":
+                try:
+                    old, new = writer.upsert_nationality(cur, party.party_id, nation)
+                    src.conn.commit()
+                    WipoParty.objects.filter(pk=party.pk).update(nationality=new)
+                    if old != new:
+                        changes.append({"where": "wipo", "field": "nationality", "old": countries.people(old) or old, "new": countries.people(new)})
+                except Exception as e:
+                    src.conn.rollback()
+                    errors.append(f"nationality: {e}")
+            elif _said(rec.nationality) and party.party_type != "L":
+                errors.append("nationality: the portal could not tell which country is meant; set it in WIPO Connect")
         finally:
             cur.close()
             if own:
@@ -466,6 +481,47 @@ def apply_matched(actor=None, limit: int = 100, request=None) -> dict:
         if session:
             session.close()
     return {"applied": done, "failed": failed, "left": KycRecord.objects.filter(status=KycRecord.Status.MATCHED).count()}
+
+
+def send_nationalities(write: bool = False) -> dict:
+    """KYC forms applied before the portal could write nationality. Only a blank in WIPO Connect is filled; one that differs is counted and left."""
+    out = {"sent": 0, "same": 0, "different": 0, "unclear": 0, "failed": 0}
+    seen, todo = set(), []
+    for rec in KycRecord.objects.filter(status=KycRecord.Status.APPLIED, party__isnull=False).exclude(party__party_type="L").select_related("party").order_by("-submitted_at", "-id"):
+        if rec.party_id in seen or not _said(rec.nationality):
+            continue
+        seen.add(rec.party_id)
+        code = countries.code_of(rec.nationality)
+        if not code:
+            out["unclear"] += 1
+        elif rec.party.nationality:
+            out["same" if rec.party.nationality == code else "different"] += 1
+        else:
+            todo.append((rec, code))
+    if not write or not todo:
+        return {**out, "sent": len(todo)}
+    src = writer.open_session()
+    cur = src.conn.cursor()
+    try:
+        for rec, code in todo:
+            try:
+                old, new = writer.upsert_nationality(cur, rec.party.party_id, code, replace=False)
+                src.conn.commit()
+            except Exception:  # one odd record must not stop the others
+                src.conn.rollback()
+                log.exception("Nationality for KYC form %s was not written", rec.pk)
+                out["failed"] += 1
+                continue
+            WipoParty.objects.filter(pk=rec.party_id).update(nationality=new)
+            out["different" if new != code else "same" if old else "sent"] += 1
+            if not old:
+                rec.changes = [*rec.changes, {"where": "wipo", "field": "nationality", "old": "", "new": countries.people(new)}]
+                rec.save(update_fields=["changes"])
+                audit.log(None, "wipo.kyc.nationality", rec.party, "Nationality from the KYC form written into WIPO Connect", kyc=rec.pk, party_id=rec.party.party_id)
+    finally:
+        cur.close()
+        src.close()
+    return out
 
 
 def choose(rec: KycRecord, party: WipoParty, actor, request=None) -> KycRecord:

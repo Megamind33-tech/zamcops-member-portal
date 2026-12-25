@@ -507,6 +507,32 @@ def upsert_address(cur, party_id: int, line_1: str, line_2: str, city: str) -> t
     return "", new_text
 
 
+def upsert_nationality(cur, party_id: int, code: str, replace: bool = True) -> tuple[str, str]:
+    """Set the party's nationality, a country number, in WIPO Connect. Returns (old, new). With `replace` off, one already there stays."""
+    today = date.today()
+    cur.execute("SELECT id_interested_party FROM interested_party WHERE id_interested_party = %s FOR UPDATE", [party_id])
+    if not cur.fetchone():
+        raise WriteError("This rights owner is no longer in WIPO Connect.")
+    cur.execute("SELECT pt.id_interested_party_territory, t.code FROM interested_party_territory pt JOIN territory t ON t.id_territory = pt.fk_territory "
+                "WHERE pt.fk_interested_party = %s AND (pt.end_date IS NULL OR pt.end_date >= %s) FOR UPDATE", [party_id, today])
+    rows = [(r[0], _norm(r[1])) for r in cur.fetchall()]
+    if any(c == code for _id, c in rows):
+        return code, code
+    if rows and not replace:
+        return rows[0][1], rows[0][1]
+    if len(rows) > 1:
+        raise WriteError("WIPO Connect holds more than one nationality; change it there.")
+    cur.execute("SELECT id_territory FROM territory WHERE code = %s AND (end_date IS NULL OR end_date >= %s)", [code, today])
+    found = cur.fetchall()
+    if len(found) != 1:
+        raise WriteError("WIPO Connect has no single entry for this country; set the nationality there.")
+    if rows:
+        _update(cur, "interested_party_territory", "id_interested_party_territory", rows[0][0], {"fk_territory": found[0][0], "user_update": BY})
+        return rows[0][1], code
+    _insert(cur, "interested_party_territory", {"fk_interested_party": party_id, "fk_territory": found[0][0], "user_insert": BY})
+    return "", code
+
+
 def open_session():
     """A write session for several changes; the caller commits or rolls back each one and closes it."""
     if not enabled():
@@ -521,6 +547,7 @@ def insert_check(cur) -> list[str]:
     """Whether new contacts and addresses can be added: every required column must be one the portal fills."""
     fills = {"contact": {"value", "email", "phone_number", "contact_type"}, "interested_party_contact": {"fk_interested_party", "fk_contact"},
              "address": {"line_1", "line_2", "city", "address_type"}, "interested_party_address": {"fk_interested_party", "fk_address"},
+             "interested_party_territory": {"fk_interested_party", "fk_territory"},
              "title": {"fk_work", "fk_type", "description"}, "work_identifier": {"fk_work", "fk_identifier", "value"},
              "ownership_view_name": {"fk_ownership_view", "fk_name", "fk_role", "ref_index"}, "ownership_view_name_share": {"fk_ownership_view_name", "fk_right_type", "share_value"}}
     out = []

@@ -88,7 +88,8 @@ class KycTests(TestCase):
         with override_settings(WIPO_WRITE_ENABLED=True), \
                 mock.patch("apps.wipo.writer.open_session", return_value=mock.MagicMock()), \
                 mock.patch("apps.wipo.writer.upsert_contact", side_effect=lambda cur, pid, kind, v: calls.append((pid, kind, v)) or ("old", v)), \
-                mock.patch("apps.wipo.writer.upsert_address", return_value=("Plot 12, Kabwata, Lusaka", "Plot 5 Kabulonga, P.O. Box 1, Lusaka")):
+                mock.patch("apps.wipo.writer.upsert_address", return_value=("Plot 12, Kabwata, Lusaka", "Plot 5 Kabulonga, P.O. Box 1, Lusaka")), \
+                mock.patch("apps.wipo.writer.upsert_nationality", return_value=("0894", "0894")):
             r = cl(self.mo).post(f"{S}/wipo/kyc/apply/")
         self.assertEqual(r.data, {"applied": 1, "failed": 0, "left": 0}, r.data)
         self.assertEqual(calls, [(10, "email", "chanda.new@mail.com"), (10, "phone", "+260977111222")])
