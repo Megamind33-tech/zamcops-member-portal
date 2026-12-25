@@ -8,7 +8,7 @@ import { dateTime, kwacha } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
-type Key = "applications_waiting" | "works_waiting" | "works_disputed" | "disputes_open" | "disputes_overdue" | "transfers_waiting" | "iswc_requests" | "catalogues_waiting" | "imports_ready_to_activate" | "payments_pending" | "payouts_waiting" | "payments_failed" | "changes_asked";
+type Key = "applications_waiting" | "works_waiting" | "works_disputed" | "disputes_open" | "disputes_overdue" | "transfers_waiting" | "iswc_requests" | "catalogues_waiting" | "imports_ready_to_activate" | "payments_pending" | "payouts_waiting" | "payments_failed" | "changes_asked" | "shares_late";
 type Counts = Partial<Record<Key, number>>;
 type Pulse = { money?: Trend; members?: Trend; works?: Trend; oldest: Partial<Record<Key, string>>; activity?: { id: number; at: string; actor: string; summary: string }[] };
 /** What an officer has to do, most pressing first. "part": already counted by another card. "watch": usually sorts itself out. */
@@ -17,6 +17,7 @@ const TODO: { key: Key; label: string; href: string; icon: () => ReactNode; act:
   { key: "applications_waiting", label: "Applicants", href: "/staff/applications", icon: IconCard, act: "Review applicants" },
   { key: "works_waiting", label: "Works to review", href: "/staff/works", icon: IconNote, act: "Review works" },
   { key: "changes_asked", label: "Changes members asked for", href: "/staff/wipo-corrections?status=ASKED", icon: IconNote, act: "Open the requests" },
+  { key: "shares_late", label: "New shares WIPO Connect is not paying on yet", href: "/staff/wipo-corrections?status=LATE", icon: IconNote, act: "Check them" },
   { key: "payouts_waiting", label: "Members asking to be paid", href: "/staff/pay-members", icon: IconSwap, act: "Open pay members" },
   { key: "disputes_open", label: "Open disputes", href: "/staff/disputes", icon: IconScale, act: "Open disputes" },
   { key: "transfers_waiting", label: "Transfers to approve", href: "/staff/transfers", icon: IconSwap, act: "Review transfers" },

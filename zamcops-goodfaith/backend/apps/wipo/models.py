@@ -229,6 +229,7 @@ class WipoCorrection(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
     close_note = models.TextField(blank=True)
     written = models.BooleanField(default=False, help_text="The portal wrote this change into WIPO Connect itself.")
+    recalculated_at = models.DateTimeField(null=True, blank=True, help_text="Shares only: when WIPO Connect was seen paying on the new shares.")
 
     class Meta:
         ordering = ["-raised_at"]

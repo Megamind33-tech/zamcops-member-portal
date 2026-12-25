@@ -1,14 +1,15 @@
 """Writing officer edits back into WIPO Connect's MySQL database.
 
-Only a short list of fields can be written, each one a single column of a row the portal already knows by id.
+Most fields are a single column of a row the portal already knows by id. Other titles and shares are several rows, written together or not at all.
 Before every write the value now in WIPO Connect is read again: if it is not what the officer saw, nothing is
 written (someone changed it in WIPO Connect meanwhile). A `version` column, where the table has one, is bumped so
 WIPO Connect's own optimistic locking sees the change. Off unless WIPO_WRITE_ENABLED is set."""
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 
 from django.conf import settings
 
-from .source import SourceError, open_source
+from .source import MAIN_TITLE_FIRST, SourceError, open_source
 
 
 class WriteError(Exception):
@@ -34,9 +35,13 @@ PARTY_COLUMNS = {
 WORK_COLUMNS = {
     "title": ("title", "id_title", "description"),
     "iswc": ("work_identifier", None, "value"),
+    "other_titles": ("title", "id_title", "description"),
+    "shares": ("ownership_view_name_share", "id_ownership_view_name_share", "share_value"),
 }
+BY = "ZAMCOPS portal"
+PUBLISHER_ROLES = {"E", "SE", "ES", "AM"}
 DATE_FIELDS = {"birth_date", "death_date"}
-STAMP_COLUMNS = ("last_modified_date", "last_update_date", "modification_date", "modified_date", "updated_at", "update_date")
+STAMP_COLUMNS = ("date_update", "last_modified_date", "last_update_date", "modification_date", "modified_date", "updated_at", "update_date")
 
 
 def writable(kind: str) -> set[str]:
@@ -115,16 +120,19 @@ def _locate(cur, kind: str, obj, field: str) -> tuple[str, str, object, str]:
         raise WriteError("WIPO Connect has no such contact for this rights owner yet; add it in WIPO Connect.")
     table, key, col = WORK_COLUMNS[field]
     if field == "title":
-        cur.execute("SELECT id_title FROM title WHERE fk_work = %s ORDER BY fk_type, id_title LIMIT 1", [obj.work_id])
-        r = cur.fetchone()
-        if not r:
+        rows = _titles(cur, obj.work_id)
+        if not rows:
             raise WriteError("This work has no title row in WIPO Connect.")
-        return "title", "id_title", r[0], "description"
+        return "title", "id_title", rows[0][0], "description"
     cur.execute("SELECT wi.id_work_identifier FROM work_identifier wi JOIN identifier i ON i.id_identifier = wi.fk_identifier "
                 "WHERE wi.fk_work = %s AND i.code = 'ISWC' ORDER BY wi.id_work_identifier LIMIT 1", [obj.work_id])
     r = cur.fetchone()
     if not r:
-        raise WriteError("This work has no ISWC row in WIPO Connect yet; add it in WIPO Connect.")
+        cur.execute("SELECT id_identifier FROM identifier WHERE code = 'ISWC'")
+        i = cur.fetchall()
+        if len(i) != 1:
+            raise WriteError("WIPO Connect has no single ISWC type to use; add this ISWC in WIPO Connect.")
+        return "work_identifier", "id_work_identifier", _insert(cur, "work_identifier", {"fk_work": obj.work_id, "fk_identifier": i[0][0], "value": ""}), "value"
     return "work_identifier", "id_work_identifier", r[0], "value"
 
 
@@ -135,12 +143,16 @@ def write(kind: str, obj, field: str, expected: str, value: str) -> str:
     if field not in writable(kind):
         raise WriteError("That field cannot be changed from the portal; record it as a correction.")
     new = _parse(field, value)
-    try:
-        src = _open()
-    except SourceError as e:
-        raise WriteError(str(e)) from e
+    src = open_session()
     cur = src.conn.cursor()
     try:
+        if kind == "WORK":
+            _lock_work(cur, obj.work_id)
+        if field == "other_titles":
+            stored = _write_other_titles(cur, obj, expected, new)
+            _touch_work(cur, obj.work_id)
+            src.conn.commit()
+            return stored
         table, key, kval, col = _locate(cur, kind, obj, field)
         cols = _columns(cur, table)
         if col.lower() not in cols:
@@ -164,6 +176,8 @@ def write(kind: str, obj, field: str, expected: str, value: str) -> str:
         cur.execute(f"UPDATE `{table}` SET {', '.join(sets)} WHERE `{key}` = %s", params + [kval])
         if cur.rowcount != 1:
             raise WriteError("WIPO Connect did not accept the change.")
+        if kind == "WORK":
+            _touch_work(cur, obj.work_id)
         src.conn.commit()
         return _norm(new)
     except WriteError:
@@ -175,6 +189,184 @@ def write(kind: str, obj, field: str, expected: str, value: str) -> str:
     finally:
         cur.close()
         src.close()
+
+
+# ------------------------------------------------------------------ works: titles and shares, several rows at a time
+def _lock_work(cur, work_id: int) -> str:
+    """Hold the work so nobody else changes it meanwhile. Returns its status."""
+    cur.execute("SELECT w.id_work, w.deleted, s.code FROM work w LEFT JOIN work_status s ON s.id_work_status = w.fk_status WHERE w.id_work = %s FOR UPDATE", [work_id])
+    r = cur.fetchone()
+    if not r or _on(r[1]):
+        raise WriteError("This work is no longer in WIPO Connect.")
+    return _norm(r[2])
+
+
+def _on(v) -> bool:
+    return any(v) if isinstance(v, (bytes, bytearray)) else bool(v)
+
+
+def _touch_work(cur, work_id: int, shares: bool = False) -> None:
+    """Mark the work as changed, and ask WIPO Connect to refresh what it works out from it: its search and, for shares, the figures used to pay."""
+    cols = _columns(cur, "work")
+    if shares and "fl_refresh_ctx" not in cols:
+        raise WriteError("This version of WIPO Connect cannot be asked to recalculate a work. Change the shares in WIPO Connect.")
+    _update(cur, "work", "id_work", work_id, {"user_update": BY, "last_update": datetime.now().replace(microsecond=0), "fl_refresh_solr_index": 1, **({"fl_refresh_ctx": 1} if shares else {})})
+
+
+def _titles(cur, work_id: int) -> list[tuple]:
+    """(id, type, text) of every title, the main one first."""
+    cur.execute(f"SELECT id_title, fk_type, description FROM title WHERE fk_work = %s ORDER BY {MAIN_TITLE_FIRST}", [work_id])
+    return [(r[0], r[1], _norm(r[2])) for r in cur.fetchall()]
+
+
+def split_titles(text: str) -> list[str]:
+    text = "" if (text or "").strip() == "(none)" else (text or "")
+    return list(dict.fromkeys(t for t in (" ".join(x.split()) for x in text.replace("\n", ";").split(";")) if t))
+
+
+def _write_other_titles(cur, obj, expected: str, value: str) -> str:
+    rows = _titles(cur, obj.work_id)
+    if not rows:
+        raise WriteError("This work has no title row in WIPO Connect.")
+    main, others = rows[0], rows[1:]
+    if set(split_titles("; ".join(r[2] for r in others))) - {main[2]} != set(split_titles(expected)):
+        raise WriteError("The other titles in WIPO Connect have changed since the last copy. Try again after tonight’s copy, or change them in WIPO Connect.")
+    want = [t for t in split_titles(value) if t != main[2]]
+    if any(len(t) > 255 for t in want):
+        raise WriteError("A title can have 255 letters at most.")
+    cur.execute("SELECT fk_type FROM title WHERE fk_type IS NOT NULL GROUP BY fk_type ORDER BY COUNT(*) DESC")
+    types = [r[0] for r in cur.fetchall()]
+    kind = next((t for t in types if t != main[1]), main[1])
+    kept = set()
+    for tid, _type, text in others:
+        if text in want and text not in kept:
+            kept.add(text)
+        else:
+            cur.execute("DELETE FROM title WHERE id_title = %s", [tid])
+    for t in want:
+        if t not in kept:
+            _insert(cur, "title", {"fk_work": obj.work_id, "fk_type": kind, "description": t, "user_insert": BY})
+    return "; ".join(r[2] for r in _titles(cur, obj.work_id)[1:])
+
+
+def _holders(cur, view_id: int) -> list[dict]:
+    """Everyone on a work, with the row ids and share of each right."""
+    cur.execute("SELECT n.id_ownership_view_name, n.fk_name, r.code, n.is_publisher, n.creator_ref_index, n.ref_index FROM ownership_view_name n "
+                "LEFT JOIN role r ON r.id_role = n.fk_role WHERE n.fk_ownership_view = %s ORDER BY n.ref_index, n.id_ownership_view_name FOR UPDATE", [view_id])
+    out = [{"id": r[0], "name": r[1], "role": _norm(r[2]), "raw_publisher": r[3], "publisher": _on(r[3]) or _norm(r[2]) in PUBLISHER_ROLES, "of": r[4], "ref": r[5] or 0, "shares": {}} for r in cur.fetchall()]
+    by = {h["id"]: h for h in out}
+    cur.execute("SELECT s.id_ownership_view_name_share, s.fk_ownership_view_name, t.code, s.share_value FROM ownership_view_name_share s "
+                "JOIN ownership_view_name n ON n.id_ownership_view_name = s.fk_ownership_view_name LEFT JOIN right_type t ON t.id_right_type = s.fk_right_type WHERE n.fk_ownership_view = %s FOR UPDATE", [view_id])
+    for sid, nid, right, value in cur.fetchall():
+        right = _norm(right)
+        if right in by[nid]["shares"]:
+            raise WriteError("Someone has two shares for the same right on this work. Correct it in WIPO Connect.")
+        by[nid]["shares"][right] = (sid, None if value is None else Decimal(str(value)))
+    return out
+
+
+_2 = lambda v: None if v is None else Decimal(str(v)).quantize(Decimal("0.01"))  # noqa: E731
+
+
+def _as_seen(holders: list[dict]) -> set:
+    return {(h["name"], h["role"], right, _2(v)) for h in holders for right, (_id, v) in (h["shares"] or {"": (0, None)}).items()}
+
+
+def write_shares(obj, rows: list[dict]) -> None:
+    """Make the people, roles and shares on a work exactly `rows` ({name_id, role, shares: {right: percent}}), then have WIPO Connect recalculate it.
+    Everything is checked inside one transaction: what is there now must be what the officer saw, and what was written is read back before it is kept."""
+    src = open_session()
+    cur = src.conn.cursor()
+    try:
+        if _lock_work(cur, obj.work_id) in ("SHARED", "SYNC", "TO_BE_SYNC"):
+            raise WriteError("This work is shared with other societies. Change its shares in WIPO Connect.")
+        cur.execute("SELECT id_ownership_view FROM ownership_view WHERE fk_work = %s FOR UPDATE", [obj.work_id])
+        views = cur.fetchall()
+        if len(views) != 1:
+            raise WriteError("This work has different shares for different places or dates. Change them in WIPO Connect.")
+        view = views[0][0]
+        now = _holders(cur, view)
+        seen = {(s.name_id, s.role, s.right_type, _2(s.share)) for s in obj.shares.all()}
+        if any(h["name"] is None for h in now) or _as_seen(now) != seen:
+            raise WriteError("The shares in WIPO Connect have changed since the last copy. Nothing was written. Try again after tonight’s copy.")
+        cur.execute("SELECT code, id_right_type FROM right_type")
+        rights = {_norm(r[0]): r[1] for r in cur.fetchall()}
+        cur.execute("SELECT code, id_role FROM role")
+        roles = {_norm(r[0]): r[1] for r in cur.fetchall()}
+        left, todo, top = list(now), [], max([h["ref"] for h in now], default=0)
+        for exact in (True, False):  # the same person in the same role first, then the same person in a new role
+            for r in rows:
+                if any(r is x for x, _h in todo):
+                    continue
+                h = next((h for h in left if h["name"] == r["name_id"] and (h["role"] == r["role"] or not exact)), None)
+                if h:
+                    left.remove(h)
+                    todo.append((r, h))
+        todo += [(r, None) for r in rows if not any(r is x for x, _h in todo)]
+        for h in left:
+            if any(o["of"] == h["ref"] and o not in left for o in now if o["of"] is not None):
+                raise WriteError("A publisher on this work is linked to someone you removed. Change it in WIPO Connect.")
+            cur.execute("SELECT COUNT(*) FROM ownership_additional_field WHERE fk_ownership_view_name = %s", [h["id"]])
+            if cur.fetchone()[0]:
+                raise WriteError("WIPO Connect holds more details about someone you removed. Change it in WIPO Connect.")
+            cur.execute("DELETE FROM ownership_view_name_share WHERE fk_ownership_view_name = %s", [h["id"]])
+            cur.execute("DELETE FROM ownership_view_name WHERE id_ownership_view_name = %s", [h["id"]])
+        plain = next((h["raw_publisher"] for h in now if not h["publisher"]), None)
+        for r, h in todo:
+            if r["role"] not in roles or not set(r["shares"]) <= set(rights):
+                raise WriteError("WIPO Connect does not know one of these roles or rights.")
+            if (r["role"] in PUBLISHER_ROLES) != (h["publisher"] if h else False) and not (h and h["role"] == r["role"]):
+                raise WriteError("A publisher has to be added in WIPO Connect, where it is linked to its writer.")
+            if h is None:
+                cur.execute("SELECT id_name FROM name WHERE id_name = %s AND COALESCE(deleted, 0) = 0", [r["name_id"]])
+                if not cur.fetchone():
+                    raise WriteError("One of these names is no longer in WIPO Connect.")
+                top += 1
+                nid, old = _insert(cur, "ownership_view_name", {"fk_ownership_view": view, "fk_name": r["name_id"], "fk_role": roles[r["role"]], "is_publisher": plain, "ref_index": top}), {}
+            else:
+                nid, old = h["id"], h["shares"]
+                if h["role"] != r["role"]:
+                    cur.execute("UPDATE ownership_view_name SET fk_role = %s WHERE id_ownership_view_name = %s", [roles[r["role"]], nid])
+            for right, pct in r["shares"].items():
+                pct, (sid, was) = _2(pct), old.get(right, (None, None))
+                if sid is None and pct:
+                    _insert(cur, "ownership_view_name_share", {"fk_ownership_view_name": nid, "fk_right_type": rights[right], "share_value": pct})
+                elif sid is not None and _2(was) != pct:
+                    cur.execute("UPDATE ownership_view_name_share SET share_value = %s WHERE id_ownership_view_name_share = %s", [pct, sid])
+        after, totals = _holders(cur, view), {}
+        for h in after:
+            for right, (_id, v) in h["shares"].items():
+                totals[right] = totals.get(right, 0) + (v or 0)
+        got = {x for x in _as_seen(after) if x[3]}
+        want = {(r["name_id"], r["role"], right, _2(p)) for r in rows for right, p in r["shares"].items() if _2(p)}
+        if got != want or len(after) != len(rows) or any(abs(t - 100) > Decimal("0.1") for t in totals.values()):
+            raise WriteError("WIPO Connect did not keep the shares as asked. Nothing was changed.")
+        _touch_work(cur, obj.work_id, shares=True)
+        src.conn.commit()
+    except WriteError:
+        src.conn.rollback()
+        raise
+    except Exception as e:
+        src.conn.rollback()
+        raise WriteError(f"WIPO Connect refused the change: {e.__class__.__name__}") from e
+    finally:
+        cur.close()
+        src.close()
+
+
+def recalculated(src, work_ids: list[int]) -> set[int]:
+    """Which of these works WIPO Connect has recalculated: the people and percentages it pays on are those the work now has."""
+    ids, own, paid = ",".join(str(int(i)) for i in work_ids), {}, {}
+    if not ids:
+        return set()
+    for r in src.rows("SELECT v.fk_work, n.fk_name, s.share_value FROM ownership_view v JOIN ownership_view_name n ON n.fk_ownership_view = v.id_ownership_view "
+                      f"JOIN ownership_view_name_share s ON s.fk_ownership_view_name = n.id_ownership_view_name WHERE v.fk_work IN ({ids}) AND s.share_value > 0"):
+        own.setdefault(r["fk_work"], set()).add((r["fk_name"], _2(r["share_value"])))
+    for r in src.rows("SELECT v.fk_work, d.fk_name, s.share_value FROM contextual_view v JOIN contextual_view_detail d ON d.fk_contextual_view = v.id_contextual_view "
+                      f"JOIN contextual_view_share s ON s.fk_contextual_view_detail = d.id_contextual_view_detail WHERE v.fk_work IN ({ids}) AND s.share_value > 0"):
+        paid.setdefault(r["fk_work"], set()).add((r["fk_name"], _2(r["share_value"])))
+    waiting = {r["id_work"] for r in src.rows(f"SELECT id_work, fl_refresh_ctx FROM work WHERE id_work IN ({ids})") if _on(r["fl_refresh_ctx"])}
+    return {w for w, x in own.items() if x == paid.get(w) and w not in waiting}
 
 
 def check() -> list[str]:
@@ -193,6 +385,8 @@ def check() -> list[str]:
                 ok = (col is None and bool(cols & {"value", "phone_number", "email"})) or (col and col.lower() in cols)
                 out.append(f"{kind:5} {field:12} {table}.{want}: {'ok' if ok else 'MISSING'}{' (+version)' if 'version' in cols else ''}")
         out += insert_check(cur)
+        cur.execute("SELECT COUNT(*) FROM work WHERE fl_refresh_ctx = 1 AND date_update < NOW() - INTERVAL 1 DAY")
+        out.append(f"works waiting more than a day for WIPO Connect to recalculate: {cur.fetchone()[0]}")
         cur.execute("SHOW GRANTS")
         out += ["grant: " + r[0] for r in cur.fetchall()]
     finally:
@@ -214,7 +408,7 @@ def _stamp(info: dict) -> dict:
     out = {}
     if "version" in info:
         out["version"] = 0
-    for s in STAMP_COLUMNS + ("creation_date", "created_date", "create_date", "created_at"):
+    for s in STAMP_COLUMNS + ("date_insert", "creation_date", "created_date", "create_date", "created_at"):
         if s in info:
             out[s] = date.today()
     return out
@@ -326,7 +520,9 @@ def open_session():
 def insert_check(cur) -> list[str]:
     """Whether new contacts and addresses can be added: every required column must be one the portal fills."""
     fills = {"contact": {"value", "email", "phone_number", "contact_type"}, "interested_party_contact": {"fk_interested_party", "fk_contact"},
-             "address": {"line_1", "line_2", "city", "address_type"}, "interested_party_address": {"fk_interested_party", "fk_address"}}
+             "address": {"line_1", "line_2", "city", "address_type"}, "interested_party_address": {"fk_interested_party", "fk_address"},
+             "title": {"fk_work", "fk_type", "description"}, "work_identifier": {"fk_work", "fk_identifier", "value"},
+             "ownership_view_name": {"fk_ownership_view", "fk_name", "fk_role", "ref_index"}, "ownership_view_name_share": {"fk_ownership_view_name", "fk_right_type", "share_value"}}
     out = []
     for table, have in fills.items():
         info = _info(cur, table)

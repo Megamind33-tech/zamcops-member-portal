@@ -332,7 +332,7 @@ def _correction(c):
     who = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
     return {"id": c.id, "kind": c.kind, "field": c.field, "field_label": fields.get(c.field, c.field), "current_value": c.current_value,
             "proposed_value": c.proposed_value, "reason": c.reason, "status": c.status, "status_label": {"OPEN": "To decide", "DONE": "Changed", "REJECTED": "Not changed"}[c.status] if song else c.get_status_display(),
-            "asked": bool(c.raised_by and not c.raised_by.is_staff), "written": c.written, "writable": c.status == "OPEN" and (c.field != "other" if song else _can_write(c.kind, c.field)),
+            "asked": bool(c.raised_by and not c.raised_by.is_staff), "written": c.written, "recalculating": c.written and c.kind == "WORK" and c.field == "shares" and not c.recalculated_at, "writable": c.status == "OPEN" and (c.field != "other" if song else _can_write(c.kind, c.field)),
             "raised_by": who(c.raised_by), "raised_at": c.raised_at, "closed_by": who(c.closed_by), "closed_at": c.closed_at, "close_note": c.close_note,
             "party": {"id": c.party.id, "name": c.party.sort_name, "main_id": c.party.main_id} if c.party_id else None,
             "work": {"id": c.work.id, "title": c.work.title, "main_id": c.work.main_id, "iswc": c.work.iswc} if c.work_id else None,
@@ -448,7 +448,7 @@ def staff_wipo_work(request, pk):
     stmt = StatementLine.objects.filter(work_id=w.work_id).values("distribution__code", "distribution__name", "distribution__closed_date").annotate(t=Sum("amount"), n=Count("id")).order_by("-distribution__closed_date")
     return Response({"id": w.id, "work_id": w.work_id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc,
                      "identifiers": w.identifiers, "dates": w.dates, "status": w.status, "registration_date": w.registration_date, "synced_at": w.synced_at,
-                     "right_types": rtypes, "sharing": _sharing("WORK", w), "ownership": list(rows.values()), "totals": totals,
+                     "right_types": rtypes, "shares_direct": _can_write("WORK", "shares"), "sharing": _sharing("WORK", w), "ownership": list(rows.values()), "totals": totals,
                      "history": [{"code": h["distribution__code"], "name": h["distribution__name"] or h["distribution__code"], "closed_date": h["distribution__closed_date"],
                                   "lines": h["n"], "total": _k(h["t"] or 0)} for h in stmt],
                      "corrections": [_correction(c) for c in w.corrections.select_related("raised_by", "closed_by", "party", "work")],
@@ -468,6 +468,15 @@ def corrections_for(user):
 def asked_for(user):
     """What members have asked to be changed, and nobody has decided yet."""
     return corrections_for(user).filter(status="OPEN", raised_by__is_staff=False)
+
+
+def late_shares(user):
+    """Shares the portal wrote over a day ago that WIPO Connect is still not paying on."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    return corrections_for(user).filter(kind="WORK", field="shares", written=True, recalculated_at=None, closed_at__lt=timezone.now() - timedelta(hours=26))
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
@@ -490,6 +499,8 @@ def staff_wipo_corrections(request):
     st = request.query_params.get("status", "OPEN")
     if st == "ASKED":
         qs, st = asked_for(request.user).select_related("raised_by", "closed_by", "party", "work", "song"), "OPEN"
+    elif st == "LATE":
+        qs = late_shares(request.user).select_related("raised_by", "closed_by", "party", "work", "song")
     elif st != "ALL":
         qs = qs.filter(status=st)
     return _page(request, qs.order_by("raised_at" if st == "OPEN" else "-raised_at"), _correction)

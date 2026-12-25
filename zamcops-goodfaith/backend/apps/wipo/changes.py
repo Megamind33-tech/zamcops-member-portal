@@ -1,5 +1,6 @@
 """Changing a work: one WIPO Connect holds, or a song registered in the portal. A member asks and an officer decides; an officer changes it at once.
 Every change is a WipoCorrection, so who asked, who decided, and what it said before are always kept."""
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -11,7 +12,7 @@ from apps.repertoire.models import AlternativeTitle, Contribution, Party, Rights
 from apps.zcore import audit
 
 from . import services as ws
-from .models import WipoCorrection
+from .models import WipoCorrection, WipoName, WipoShare
 
 SONG_ROLES = dict(Contribution.Role.choices)
 WIPO_ROLES = {"C": "Composer", "A": "Author", "CA": "Composer & author", "AR": "Arranger", "AD": "Adapter", "TR": "Translator", "SA": "Sub-author", "SR": "Sub-arranger",
@@ -43,7 +44,7 @@ def share_rows(kind: str, obj) -> tuple[list[str], list[dict]]:
         right = s.right_type or "Share"
         if right not in rights:
             rights.append(right)
-        r = rows.setdefault((s.name_id, s.role), {"name": s.holder or f"Name {s.name_id}", "role": s.role, "shares": {}})
+        r = rows.setdefault((s.name_id, s.role), {"name_id": s.name_id, "name": s.holder or f"Name {s.name_id}", "role": s.role, "shares": {}})
         if s.share is not None:
             r["shares"][right] = f"{s.share:.2f}"
     return rights or ["Share"], list(rows.values())
@@ -52,7 +53,58 @@ def share_rows(kind: str, obj) -> tuple[list[str], list[dict]]:
 def shares_text(kind: str, rows: list[dict]) -> str:
     roles = SONG_ROLES if kind == "SONG" else WIPO_ROLES
     said = lambda r: ", ".join((f"{v}%" if k == "Share" else f"{k} {v}%") for k, v in r["shares"].items() if v not in ("", None))  # noqa: E731
-    return "; ".join(f"{r['name']}{' (member ' + r['number'] + ')' if r.get('number') else ''}, {roles.get(r['role'], r['role'] or 'no role')}: {said(r) or 'no share'}" for r in rows)
+    return "; ".join(f"{r['name']}{' (' + r['number'] + ')' if r.get('number') and not r.get('name_id') else ''}, {roles.get(r['role'], r['role'] or 'no role')}: {said(r) or 'no share'}" for r in rows)
+
+
+def link_people(obj, rows: list[dict]) -> list[dict]:
+    """Give everyone their name in WIPO Connect. Someone new is found by number only, and the number must belong to the name that was typed."""
+    held = {}
+    for s in obj.shares.all():
+        held.setdefault(s.holder.lower(), set()).add(s.name_id)
+    out = []
+    for r in rows:
+        r = dict(r)
+        same = held.get(r["name"].lower(), ())
+        if not r.get("name_id") and not r.get("number") and len(same) == 1:
+            r["name_id"] = next(iter(same))
+        if not r.get("name_id"):
+            if not r.get("number"):
+                raise ws.WipoError(f"{r['name']} is not linked to a name in WIPO Connect. Open the work, choose Change writers and shares, and give their number.")
+            n = _find_name(r["number"])
+            words = lambda t: {w for w in re.split(r"[^a-z]+", t.lower()) if len(w) > 2}  # noqa: E731
+            if not n or not words(n.full_name) & words(r["name"]):
+                raise ws.WipoError(f"The number {r['number']} does not belong to {r['name']} in WIPO Connect.")
+            r.update(name_id=n.name_id, name=n.full_name)
+        out.append(r)
+    if len({(r["name_id"], r["role"]) for r in out}) != len(out):
+        raise ws.WipoError("Someone is listed twice in the same role.")
+    return out
+
+
+def _find_name(number: str) -> WipoName | None:
+    """By name number (133-…-N), IPI name number, or ZAMCOPS member number."""
+    raw = number.strip().upper()
+    digits = re.sub(r"[\s.-]", "", raw)
+    if n := WipoName.objects.filter(main_id__iexact=raw).first():
+        return n
+    if digits.isdigit() and 9 <= len(digits) <= 11:
+        return WipoName.objects.filter(ipi=digits.zfill(11)).order_by("id").first()
+    return WipoName.objects.filter(member__member_number__iexact=raw, match=WipoName.Match.CONFIRMED).order_by("id").first()
+
+
+def keep_shares(obj, rows: list[dict]) -> None:
+    """Make the portal's copy of a WIPO Connect work match the shares just written there."""
+    names = {n.name_id: n for n in WipoName.objects.filter(name_id__in=[r["name_id"] for r in rows])}
+    was = {s.name_id: s for s in obj.shares.all()}
+    obj.shares.all().delete()
+    new = []
+    for r in rows:
+        n, s = names.get(r["name_id"]), was.get(r["name_id"])
+        for right, pct in r["shares"].items():
+            if Decimal(pct) or s:
+                new.append(WipoShare(work=obj, name_id=r["name_id"], party_id=n.party_id if n else s.party_id if s else None, holder=r["name"][:255], name_number=(n.main_id if n else s.name_number if s else "")[:40],
+                                     role=r["role"], is_publisher=bool(s and s.is_publisher), right_type=right, share=Decimal(pct)))
+    WipoShare.objects.bulk_create(new)
 
 
 def _find_member(number: str) -> Party:
@@ -78,11 +130,18 @@ def clean_rows(kind: str, obj, sent) -> list[dict]:
             row.update(party=r["party"], name=known[r["party"]]["name"])
         elif kind == "SONG" and (number := str(r.get("number") or "").strip()):
             row.update(number=number.upper(), name=_find_member(number).name)
+        elif kind == "WORK" and r.get("name_id"):
+            who = next((x for x in now if x["name_id"] == r["name_id"]), None)
+            if not who:
+                raise ws.WipoError("Open the work again. Its writers have changed.")
+            row.update(name_id=r["name_id"], name=who["name"])
+        elif kind == "WORK" and (number := str(r.get("number") or "").strip()):
+            row["number"] = number.upper()[:40]
         if len(row["name"]) < 3:
             raise ws.WipoError("Write each person’s full name.")
         if row["role"] not in roles and row["role"] not in had:
             raise ws.WipoError(f"Choose what {row['name']} did on the work.")
-        key = (row["name"].lower(), "" if kind == "SONG" else row["role"])
+        key = (row.get("name_id") or row["name"].lower(), "" if kind == "SONG" else row["role"])
         if key in seen:
             raise ws.WipoError(f"{row['name']} is listed twice.")
         seen.add(key)
