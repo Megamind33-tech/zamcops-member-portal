@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ReasonButton, Tabs } from "@/components/StaffUi";
 import { Alert, Badge, LoadError, Loading, Empty } from "@/components/ui";
@@ -9,8 +10,8 @@ import { day } from "@/components/WipoBrowse";
 
 export type Field = { code: string; label: string };
 export type Correction = {
-  written?: boolean; writable?: boolean;
-  id: number; kind: "PARTY" | "WORK"; field: string; field_label: string; current_value: string; proposed_value: string; reason: string;
+  written?: boolean; writable?: boolean; asked?: boolean; song?: { id: number; title: string; reference: string } | null;
+  id: number; kind: "PARTY" | "WORK" | "SONG"; field: string; field_label: string; current_value: string; proposed_value: string; reason: string;
   status: string; status_label: string; raised_by: string; raised_at: string; closed_by: string; closed_at: string | null; close_note: string;
   party: { id: number; name: string; main_id: string } | null; work: { id: number; title: string; main_id: string; iswc: string } | null;
 };
@@ -88,29 +89,30 @@ export function CorrectionForm({ kind, id, fields, onSaved }: { kind: "PARTY" | 
 
 export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows: Correction[]; canAct: boolean; onChanged: () => void; showTarget?: boolean }) {
   const [err, setErr] = useState("");
-  const apply = async (id: number) => { setErr(""); try { await post(`/staff/wipo/corrections/${id}/apply/`); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } };
-  const act = async (id: number, a: "done" | "reject", note: string) => { setErr(""); try { await post(`/staff/wipo/corrections/${id}/${a}/`, { note }); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); throw e; } };
+  const at = (c: Correction, a: string) => (c.song ? `/staff/works/${c.song.id}/changes/${c.id}/${a}/` : `/staff/wipo/corrections/${c.id}/${a}/`);
+  const apply = async (c: Correction) => { setErr(""); try { await post(at(c, "apply")); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } };
+  const act = async (c: Correction, a: "done" | "reject", note: string) => { setErr(""); try { await post(at(c, a), { note }); onChanged(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); throw e; } };
   if (!rows.length) return <Empty title="No corrections">Corrections recorded on a rights owner or a work appear here.</Empty>;
   return (
     <>
       {err && <Alert kind="red">{err}</Alert>}
       <div className="desk-scroll">
         <table className="table">
-          <thead><tr>{showTarget && <th>Record</th>}<th>Field</th><th>WIPO Connect has</th><th>Should be</th><th>Reason</th><th>Recorded</th><th>Status</th>{canAct && <th />}</tr></thead>
+          <thead><tr>{showTarget && <th>Record</th>}<th>Field</th><th>Now</th><th>Should be</th><th>Reason</th><th>Recorded</th><th>Status</th>{canAct && <th />}</tr></thead>
           <tbody>{rows.map((c) => (
             <tr key={c.id}>
-              {showTarget && <td data-label="Record" className="main-cell">{c.party ? <Link className="rowlink" href={`/staff/rights-owners/${c.party.id}`}>{c.party.name}</Link> : c.work ? <Link className="rowlink" href={`/staff/musical-works/${c.work.id}`}>{c.work.title}</Link> : "—"}
-                <span className="sub mono">{c.party ? `Rights owner ${c.party.main_id}` : c.work ? `Work ${c.work.main_id}` : ""}</span></td>}
+              {showTarget && <td data-label="Record" className="main-cell">{c.party ? <Link className="rowlink" href={`/staff/rights-owners/${c.party.id}`}>{c.party.name}</Link> : c.work ? <Link className="rowlink" href={`/staff/musical-works/${c.work.id}`}>{c.work.title}</Link> : c.song ? <Link className="rowlink" href={`/staff/works/${c.song.id}`}>{c.song.title}</Link> : "—"}
+                <span className="sub mono">{c.party ? `Rights owner ${c.party.main_id}` : c.work ? `Work ${c.work.main_id}` : c.song ? `Song ${c.song.reference}` : ""}</span></td>}
               <td data-label="Field">{c.field_label}</td>
-              <td data-label="WIPO Connect has">{c.current_value || <span className="muted">empty</span>}</td>
+              <td data-label="Now">{c.current_value || <span className="muted">empty</span>}</td>
               <td data-label="Should be"><b>{c.proposed_value}</b></td>
               <td data-label="Reason" className="full">{c.reason || <span className="muted">—</span>}</td>
-              <td data-label="Recorded">{day(c.raised_at)}<span className="sub">{c.raised_by}</span></td>
-              <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.written ? "Written by portal" : c.status === "OPEN" ? "To make" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
+              <td data-label="Recorded">{day(c.raised_at)}<span className="sub">{c.asked ? `Asked by ${c.raised_by}` : c.raised_by}</span></td>
+              <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.song ? c.status_label : c.written ? "Written by portal" : c.status === "OPEN" ? "To make" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
               {canAct && c.status !== "OPEN" && <td />}{canAct && c.status === "OPEN" && <td className="acts"><div className="acts-row">
-                {c.writable && <button className="btn small" onClick={() => window.confirm(`Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c.id)}>Write it now</button>}
-                <ReasonButton label="Mark made" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c.id, "done", t)} />
-                <ReasonButton label="Reject" prompt="Why is this correction not being made?" onSubmit={(t) => act(c.id, "reject", t)} /></div></td>}
+                {c.writable && <button className="btn small" onClick={() => window.confirm(c.song ? `Change it to “${c.proposed_value}” now?` : `Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c)}>{c.song ? "Make this change" : "Write it now"}</button>}
+                {(!c.song || c.field === "other") && <ReasonButton label="Mark made" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c, "done", t)} />}
+                <ReasonButton label="Reject" prompt={c.asked ? "Why not? The member will see this." : "Why is this correction not being made?"} onSubmit={(t) => act(c, "reject", t)} /></div></td>}
             </tr>))}</tbody>
         </table>
       </div>
@@ -129,8 +131,8 @@ export function CorrectionsQueue() {
         <>
           <p className="muted small">{data.total} correction(s) to make in WIPO Connect</p>
           {data.results.slice(0, 12).map((c) => (
-            <Link key={c.id} className="rec-row" href={c.party ? `/staff/rights-owners/${c.party.id}` : `/staff/musical-works/${c.work?.id}`}>
-              <span><b>{c.field_label}: {c.proposed_value}</b><small className="muted">{c.party ? c.party.name : c.work?.title} · was “{c.current_value || "empty"}”</small></span>
+            <Link key={c.id} className="rec-row" href={c.party ? `/staff/rights-owners/${c.party.id}` : c.song ? `/staff/works/${c.song.id}` : `/staff/musical-works/${c.work?.id}`}>
+              <span><b>{c.field_label}: {c.proposed_value}</b><small className="muted">{c.party ? c.party.name : (c.work ?? c.song)?.title} · was “{c.current_value || "empty"}”</small></span>
               <Badge status={CTONE[c.status] ?? "DRAFT"} label="Open" />
             </Link>
           ))}
@@ -143,12 +145,13 @@ export function CorrectionsQueue() {
 
 /** Full page of corrections with actions. */
 export function CorrectionsDesk({ canAct }: { canAct: boolean }) {
-  const [status, setStatus] = useStored("wipo-corr-status", "OPEN"); const [page, setPage] = useState(1);
+  const asked = useSearchParams().get("status"); const [stored, setStored] = useStored("wipo-corr-status", "OPEN"); const [picked, setPicked] = useState(asked);
+  const status = picked ?? stored; const setStatus = (v: string) => { setPicked(null); setStored(v); }; const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApi<{ total: number; page: number; pages: number; results: Correction[] }>(`/staff/wipo/corrections/?status=${status}&page=${page}`);
   return (
     <div className="desk">
-      <div className="desk-head"><div><h1>Corrections</h1><div className="sub">What officers found wrong in WIPO Connect. Make each change in WIPO Connect, then mark it made.</div></div></div>
-      <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["OPEN", "To make in WIPO Connect"], ["DONE", "Made"], ["REJECTED", "Not made"], ["ALL", "All"]]} />
+      <div className="desk-head"><div><h1>Corrections</h1><div className="sub">What members asked for and what officers found wrong. Where there is no button to write it, make the change in WIPO Connect, then mark it made.</div></div></div>
+      <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["ASKED", "Asked by members"], ["OPEN", "All waiting"], ["DONE", "Made"], ["REJECTED", "Not made"], ["ALL", "All"]]} />
       {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : (
         <>
           <CorrectionsTable rows={data.results} canAct={canAct} onChanged={reload} showTarget />

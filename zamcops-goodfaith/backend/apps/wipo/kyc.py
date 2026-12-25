@@ -226,39 +226,103 @@ def _id_type(number: str) -> str:
     return "NRC" if re.fullmatch(r"\d{9}", n) else "PASSPORT" if re.fullmatch(r"[A-Za-z]{1,2}\d{6,8}", n) else ""
 
 
+def _said(v) -> str:
+    """What someone wrote, or nothing when they only wrote that there is nothing."""
+    v = str(v or "").strip()
+    return "" if v.strip(" .-/").lower() in {"", "n/a", "na", "nil", "none"} else v
+
+
+def form_of(party: WipoParty) -> KycRecord | None:
+    """The person's newest KYC form."""
+    return KycRecord.objects.filter(party=party, status__in=[KycRecord.Status.APPLIED, KycRecord.Status.MATCHED]).order_by("-submitted_at", "-id").first()
+
+
+def from_wipo(party: WipoParty) -> dict:
+    """A member's details as WIPO Connect holds them, by portal field."""
+    def contact(kind):
+        return next((c["value"] for c in party.contacts or [] if c.get("value") and writer._is_kind(c.get("type"), kind)), "")
+
+    number = next((i["value"] for i in party.identifiers or [] if re.search("NRC|NATIONAL|PASSPORT", (i.get("type") or "").upper()) and _id_type(i.get("value") or "")), "")
+    return {"physical_address": next((_said(a.get("text")) for a in party.addresses or [] if _said(a.get("text"))), ""), "phone": _phone(contact("phone")),
+            "email": _said(contact("email")), "date_of_birth": party.birth_date, "national_id_number": number}
+
+
+def from_form(rec: KycRecord | None) -> dict:
+    """The same details as the person gave them on their KYC form."""
+    if not rec:
+        return {}
+    home = _said(rec.home_address)  # a town alone is not an address, and must not replace a full one
+    return {"physical_address": ", ".join(x for x in [home, _said(rec.town)] if x) if home else "", "postal_address": _said(rec.postal_address), "phone": _phone(rec.mobile),
+            "email": rec.email, "date_of_birth": rec.birth_date, "nationality": _said(rec.nationality), "stage_name": _said(rec.stage_name), "national_id_number": _said(rec.id_number)}
+
+
+def _same(f: str, a, b) -> bool:
+    if f == "phone":
+        return _phone(a) == _phone(b)
+    if f == "national_id_number":
+        return re.sub(r"[^A-Za-z0-9]", "", str(a or "")).upper() == re.sub(r"[^A-Za-z0-9]", "", str(b or "")).upper()
+    return " ".join(str(a or "").lower().split()) == " ".join(str(b or "").lower().split())
+
+
+PERSON_ONLY = {"date_of_birth", "nationality", "stage_name", "national_id_number"}
+MOVES = {"physical_address", "phone"}  # people move house and change numbers, so their own answer is newer than WIPO Connect's
+
+
 def fill_member(member, party: WipoParty, rec: KycRecord | None = None) -> list[dict]:
-    """Put what the person already told ZAMCOPS on their KYC form (or what WIPO Connect holds) into the blank parts of their portal record.
-    Never replaces anything, and leaves out a phone or ID number another member already has. Bank details stay with finance."""
+    """Complete a portal record: from the KYC form where the person filled one in, otherwise from WIPO Connect.
+    Only blank details are filled, except an address or phone that is still WIPO Connect's, which gives way to the KYC form's. Whatever the member or an
+    officer put in stays. A phone or ID number another member already has is left out. Bank details stay with finance."""
     from apps.memberships.models import Member
     from apps.memberships.normalize import identity_hash, normalize_phone
 
-    rec = rec or KycRecord.objects.filter(party=party, status__in=[KycRecord.Status.APPLIED, KycRecord.Status.MATCHED]).order_by("-submitted_at", "-id").first()
-    want = {"physical_address": next((a.get("text") for a in party.addresses or [] if a.get("text")), "")}
-    if rec:
-        home = ", ".join(x for x in [rec.home_address, rec.town] if x)
-        want = {"physical_address": home or want["physical_address"], "postal_address": rec.postal_address, "phone": _phone(rec.mobile)}
-    if not member.is_publisher:
-        want["date_of_birth"] = party.birth_date
-        if rec:
-            want.update(date_of_birth=rec.birth_date or party.birth_date, nationality=rec.nationality, stage_name=rec.stage_name, national_id_number=rec.id_number)
+    register, form = from_wipo(party), from_form(rec or form_of(party))
     others = Member.objects.exclude(pk=member.pk)
     changes = []
-    for f, v in want.items():
-        if not v or getattr(member, f) or str(v).strip(" .-/").lower() in {"", "n/a", "na", "nil", "none"}:
+    for f in ("physical_address", "postal_address", "phone", "date_of_birth", "nationality", "stage_name", "national_id_number"):
+        if member.is_publisher and f in PERSON_ONLY:
             continue
-        if f == "phone" and others.filter(phone_normalized=normalize_phone(v)).exists():
+        old = getattr(member, f)
+        if old and not (f in MOVES and form.get(f) and _same(f, old, register.get(f)) and not _same(f, old, form[f])):
             continue
-        if f == "national_id_number":
-            kind = member.national_id_type or _id_type(v)
-            if not re.search(r"\d{4}", v) or others.filter(identity_hash=identity_hash(kind or "ID", v)).exists():
+        for source, v in (("KYC form", form.get(f)), ("WIPO Connect", register.get(f))):
+            if not v or (old and source != "KYC form"):
                 continue
-            member.national_id_type = kind
-        setattr(member, f, v[:member._meta.get_field(f).max_length] if isinstance(v, str) else v)
-        changes.append({"where": "portal", "field": f, "old": "", "new": str(v)})
+            if f == "phone" and others.filter(phone_normalized=normalize_phone(v)).exists():
+                continue
+            if f == "national_id_number":
+                kind = member.national_id_type or _id_type(v)
+                if not re.search(r"\d{4}", v) or others.filter(identity_hash=identity_hash(kind or "ID", v)).exists():
+                    continue
+                member.national_id_type = kind
+            setattr(member, f, v[:member._meta.get_field(f).max_length] if isinstance(v, str) else v)
+            changes.append({"where": "portal", "field": f, "old": str(old or ""), "new": str(v), "source": source})
+            break
     if changes:
         member.save()  # the whole record, so the duplicate checks are worked out again
-        audit.log(None, "member.fill_from_kyc", member, "Added from the KYC form: " + ", ".join(c["field"] for c in changes))
+        audit.log(None, "member.fill_details", member, "Completed: " + ", ".join(f"{c['field']} ({c['source']})" for c in changes))
     return changes
+
+
+COMPARED = [("date_of_birth", "Date of birth"), ("national_id_number", "ID number"), ("phone", "Phone"), ("email", "Email"), ("nationality", "Nationality"),
+            ("physical_address", "Address"), ("postal_address", "Postal address")]
+
+
+def compare(member) -> dict | None:
+    """WIPO Connect, the KYC form and the portal side by side, for an officer. None when the member has no WIPO Connect record."""
+    name = WipoName.objects.filter(member=member, match=WipoName.Match.CONFIRMED).order_by("id").first()
+    party = name and WipoParty.objects.filter(party_id=name.party_id).first()
+    if not party:
+        return None
+    rec = form_of(party)
+    register, form = from_wipo(party), from_form(rec)
+    rows = []
+    for f, label in COMPARED:
+        if member.is_publisher and f in PERSON_ONLY:
+            continue
+        w, k, now = register.get(f), form.get(f), getattr(member, f)
+        if w or k or now:
+            rows.append({"label": label, "wipo": w or "", "kyc": k or "", "now": now or "", "differ": bool(w and k and not _same(f, w, k) and not (f == "physical_address" and words(k) <= words(w)))})
+    return {"rows": rows, "kyc_on": rec.submitted_at if rec else None, "has_kyc": bool(rec), "synced_at": party.synced_at}
 
 
 def fill_all() -> int:
@@ -275,13 +339,13 @@ def fill_all() -> int:
             with transaction.atomic():
                 n += bool(party and fill_member(name.member, party))
         except Exception:  # one odd record must not stop the others
-            log.exception("Member %s could not be completed from the KYC form", name.member_id)
+            log.exception("Member %s could not be completed", name.member_id)
     return n
 
 
 def _portal(rec: KycRecord, member, changes: list) -> None:
     User = get_user_model()
-    home = ", ".join(x for x in [rec.home_address, rec.town] if x)
+    home = from_form(rec)["physical_address"]
     want = {"email": rec.email, "phone": rec.mobile, "physical_address": home, "postal_address": rec.postal_address}
     fields = []
     for f, v in want.items():

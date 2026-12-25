@@ -6,11 +6,12 @@ import { Alert, Badge, Field, Loading, LoadError } from "@/components/ui";
 import { KV, ReasonButton } from "@/components/StaffUi";
 import { openFile, post } from "@/lib/api";
 import { date, kwacha } from "@/lib/format";
+import { MemberWorks } from "@/components/WorkEdit";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
 
 type D = {
-  needs_id_back: boolean; still_needed: string[]; fee_paid: boolean; can_activate: boolean; works_to_review: { id: number; title: string; reference: string }[];
+  needs_id_back: boolean; sources: { rows: { label: string; wipo: string; kyc: string; now: string; differ: boolean }[]; wipo: boolean; kyc: boolean; has_kyc: boolean; kyc_on: string | null } | null; still_needed: string[]; fee_paid: boolean; can_activate: boolean; works_to_review: { id: number; title: string; reference: string }[];
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; can_issue_ipi: boolean; biography: string; author_category: string;
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
@@ -137,6 +138,26 @@ export default function Application() {
         <CorrectName key={d.name + d.stage_name} id={Number(id)} legal={d.name} stage={d.stage_name} onDone={() => run(async () => {}, "Name corrected. The member has been told.")} />
       </section>
 
+      {d.sources && d.sources.rows.length > 0 && (
+        <section className="panel">
+          <div className="panel-head"><h2>Where these details come from</h2></div>
+          <p className="muted small">{!d.sources.kyc ? "The portal keeps the KYC form's answer where there is one, and WIPO Connect's where there is not." : d.sources.has_kyc ? `KYC form filled in${d.sources.kyc_on ? ` on ${date(d.sources.kyc_on)}` : ""}. Its answers are used first, and WIPO Connect fills in the rest.` : "No KYC form from this member, so the portal uses what WIPO Connect holds."}</p>
+          <table className="table">
+            <thead><tr><th>Detail</th>{d.sources.wipo && <th>WIPO Connect</th>}{d.sources.kyc && <th>KYC form</th>}<th>In the portal</th></tr></thead>
+            <tbody>{d.sources.rows.map((r) => {
+              const show = (v: string) => (v ? <span className="wrap-anywhere">{r.label === "Date of birth" ? date(v) : v}</span> : <span className="muted">—</span>);
+              return (
+                <tr key={r.label}>
+                  <td data-label="Detail"><b>{r.label}</b>{r.differ && <> <Badge status="PENDING" label="Different" /></>}</td>
+                  {d.sources!.wipo && <td data-label="WIPO Connect">{show(r.wipo)}</td>}
+                  {d.sources!.kyc && <td data-label="KYC form">{show(r.kyc)}</td>}
+                  <td data-label="In the portal">{show(r.now)}</td>
+                </tr>);
+            })}</tbody>
+          </table>
+        </section>
+      )}
+
       <section className="panel">
         <div className="panel-head"><h2>IPI number</h2></div>
         {d.can_issue_ipi ? <IssueIpi key={d.ipi_number} id={Number(id)} current={d.ipi_number} onDone={(t) => run(async () => {}, t)} onError={(t) => setMsg({ kind: "red", text: t })} />
@@ -152,9 +173,10 @@ export default function Application() {
               <p className="small muted">{d.wipo.lines} past statement line(s) · K{d.wipo.total}{d.wipo.open ? ` · ${d.wipo.open} not answered` : ""}{d.wipo.claimed ? ` · ${d.wipo.claimed} claimed` : ""}</p>
             </div>
           ) : <p className="small muted">Not linked yet. Link this member under <Link href="/staff/wipo">WIPO Connect</Link> so they see their past statements.</p>}
-          {typeof d.works_count === "number" && <p className="small muted">{d.wipo.linked ? `${d.wipo.works.toLocaleString()} work(s) in WIPO Connect · ` : ""}{d.works_count} work(s) registered in the portal.</p>}
         </section>
       )}
+
+      <MemberWorks id={id} />
 
       <section className="panel">
         <div className="panel-head"><h2>Documents</h2></div>

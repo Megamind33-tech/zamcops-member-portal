@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { HeldWorks } from "@/components/HeldWorks";
+import { HeldWorksList } from "@/components/HeldWorks";
 import { NeedsActive } from "@/components/NeedsActive";
 import { Cover } from "@/components/Cover";
 import { Badge, Loading, LoadError, Empty } from "@/components/ui";
@@ -23,14 +23,15 @@ function List() {
   const all = useApi<Work[]>("/works/");
   const n = (st: string) => (all.data ?? []).filter((w) => w.status === st).length;
   const total = all.data?.length ?? 0;
+  const held = useApi<{ works?: { counts: { all: number } } }>("/me/wipo/").data?.works?.counts.all ?? 0;
   const filtered = !!(status || q);
   return (
     <div className="page">
       <section className="panel">
         <div className="top">
           <div className="row"><h1>My works</h1></div>
-          <div className="fig num">{total}</div>
-          <div className="s">{total === 0 ? "Start with your first song." : total === 1 ? "work in your repertoire" : "works in your repertoire"}</div>
+          <div className="fig num">{(total + held).toLocaleString()}</div>
+          <div className="s">{held > 0 ? `${held.toLocaleString()} already held by ZAMCOPS, ${total} registered here` : total === 0 ? "Start with your first song." : total === 1 ? "work in your repertoire" : "works in your repertoire"}</div>
           {ended ? <Link href="/membership" className="btn">Renew to register more</Link> : <Link href="/works/new" className="btn">Register your music</Link>}
         </div>
         <div className="stats three">
@@ -41,9 +42,9 @@ function List() {
         </div>
         <div className="row">{!ended && <Link href="/albums" className="btn ghost">Singles and albums</Link>}<Link href="/royalties" className="btn ghost">Royalties</Link></div>
       </section>
-      <HeldWorks />
+      <HeldWorksList />
       <section className="panel">
-        <div className="panel-head"><h2>Your works</h2></div>
+        <div className="panel-head"><h2>Works you registered here</h2></div>
         <input className="search" type="search" placeholder="Search title, reference or writer" aria-label="Search works" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="filters" role="group" aria-label="Filter by status">
           {FILTERS.map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}

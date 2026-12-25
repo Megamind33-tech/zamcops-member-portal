@@ -108,7 +108,7 @@ def staff_me(request):
 # each figure on the overview, and the page it belongs to
 FIGURES = {"applications_waiting": "applications", "imports_ready_to_activate": "members", "works_waiting": "works", "works_disputed": "works", "disputes_open": "disputes",
            "disputes_overdue": "disputes", "transfers_waiting": "transfers", "iswc_requests": "iswc", "catalogues_waiting": "catalogues", "payments_pending": "payments",
-           "payments_failed": "payments", "payouts_waiting": "pay_members"}
+           "payments_failed": "payments", "payouts_waiting": "pay_members", "changes_asked": "wipo"}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION)
@@ -130,6 +130,9 @@ def overview(request):
         live = Dispute.objects.filter(status__in=["OPEN", "UNDER_REVIEW"])
         out["disputes_open"] = live.count()
         out["disputes_overdue"] = live.filter(deadline__lt=timezone.localdate()).count()
+    if _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE):
+        from .wipo import asked_for
+        out["changes_asked"] = asked_for(u).count()
     if _can(u, PUBLISHER):
         from apps.repertoire.models import PublisherTransfer
         out["transfers_waiting"] = PublisherTransfer.objects.filter(status="AWAITING_STAFF").count()
@@ -180,6 +183,9 @@ def overview_pulse(request):
         first("iswc_requests", ISWCRecord.objects.filter(_work_scope(u, "work__"), state="PENDING"), "requested_at")
     if can_open(u, "transfers"):
         first("transfers_waiting", PublisherTransfer.objects.filter(status="AWAITING_STAFF"), "created_at")
+    if can_open(u, "wipo") and _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE):
+        from .wipo import asked_for
+        first("changes_asked", asked_for(u), "raised_at")
     if u.is_superuser:
         out["activity"] = [{"id": a.id, "at": a.created_at, "actor": a.actor_label or "The portal", "summary": a.summary or a.action} for a in AuditLog.objects.all()[:6]]
     return Response({**out, "oldest": {k: t for k, t in oldest.items() if t}})
@@ -216,6 +222,20 @@ def _wipo_summary(m: Member) -> dict:
             "lines": agg["n"], "total": f"{agg['t'] or 0:.2f}", "open": agg["open"], "claimed": agg["claimed"]}
 
 
+def _sources(user, m: Member) -> dict | None:
+    """The member's details side by side. An officer whose WIPO Connect or KYC page is closed does not get that column."""
+    from apps.wipo.kyc import compare
+
+    out = compare(m)
+    if out:
+        out["wipo"], out["kyc"] = can_open(user, "wipo"), can_open(user, "kyc")
+        for r in out["rows"]:
+            for part in ("wipo", "kyc"):
+                if not out[part]:
+                    r[part], r["differ"] = "", False
+    return out if out and (out["wipo"] or out["kyc"]) else None
+
+
 def _get_member(request, pk) -> Member:
     return get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
 
@@ -234,7 +254,7 @@ def application_detail(request, pk):
          "needs_id_back": m.needs_id_back, "can_activate": ms.ready_to_activate(m), "fee_paid": bool(m.fee_paid_at),
          "works_to_review": [{"id": w.id, "title": w.title, "reference": w.reference} for w in Work.objects.filter(_work_scope(request.user), submitted_by=m, status="SUBMITTED").order_by("submitted_at", "id")[:10]] if can_open(request.user, "works") else [],
          "still_needed": [details.LABELS[k] for k in details.still_needed(m)] if m.status == "ACTIVE" else [],
-         "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m)}
+         "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m), "sources": _sources(request.user, m)}
     return Response(d)
 
 

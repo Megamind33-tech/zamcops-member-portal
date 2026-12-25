@@ -9,13 +9,14 @@ from rest_framework.response import Response
 
 from apps.memberships.models import Member
 from apps.zcore import audit
+from apps.wipo import changes
 from apps.wipo import groups as _groups
 from apps.wipo import services as ws
 from apps.wipo import sync
 from apps.wipo.models import StatementClaim, StatementLine, SyncRun, WipoName, WipoParty
 from apps.wipo.source import SourceError, configured, open_source
 
-from .permissions import IsActiveMember, IsMember, has_staff_role
+from .permissions import IsActiveMember, IsMember, has_staff_role, work_scope
 from .staff import FINANCE, MEMBERSHIP, PUBLISHER, REPERTOIRE, _page, staff_only
 from .views import _member, bad
 
@@ -327,16 +328,15 @@ def _edit_meta(kind: str, obj) -> dict:
 
 
 def _correction(c):
-    from apps.wipo.services import PARTY_FIELDS, WORK_FIELDS
-
-    fields = PARTY_FIELDS if c.kind == "PARTY" else WORK_FIELDS
+    fields, song = ws.fields_of(c.kind), c.kind == "SONG"
     who = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
     return {"id": c.id, "kind": c.kind, "field": c.field, "field_label": fields.get(c.field, c.field), "current_value": c.current_value,
-            "proposed_value": c.proposed_value, "reason": c.reason, "status": c.status, "status_label": c.get_status_display(),
-            "written": c.written, "writable": c.status == "OPEN" and _can_write(c.kind, c.field),
+            "proposed_value": c.proposed_value, "reason": c.reason, "status": c.status, "status_label": {"OPEN": "To decide", "DONE": "Changed", "REJECTED": "Not changed"}[c.status] if song else c.get_status_display(),
+            "asked": bool(c.raised_by and not c.raised_by.is_staff), "written": c.written, "writable": c.status == "OPEN" and (c.field != "other" if song else _can_write(c.kind, c.field)),
             "raised_by": who(c.raised_by), "raised_at": c.raised_at, "closed_by": who(c.closed_by), "closed_at": c.closed_at, "close_note": c.close_note,
             "party": {"id": c.party.id, "name": c.party.sort_name, "main_id": c.party.main_id} if c.party_id else None,
-            "work": {"id": c.work.id, "title": c.work.title, "main_id": c.work.main_id, "iswc": c.work.iswc} if c.work_id else None}
+            "work": {"id": c.work.id, "title": c.work.title, "main_id": c.work.main_id, "iswc": c.work.iswc} if c.work_id else None,
+            "song": {"id": c.song.id, "title": c.song.title, "reference": c.song.reference} if c.song_id else None}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
@@ -448,11 +448,26 @@ def staff_wipo_work(request, pk):
     stmt = StatementLine.objects.filter(work_id=w.work_id).values("distribution__code", "distribution__name", "distribution__closed_date").annotate(t=Sum("amount"), n=Count("id")).order_by("-distribution__closed_date")
     return Response({"id": w.id, "work_id": w.work_id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc,
                      "identifiers": w.identifiers, "dates": w.dates, "status": w.status, "registration_date": w.registration_date, "synced_at": w.synced_at,
-                     "right_types": rtypes, "ownership": list(rows.values()), "totals": totals,
+                     "right_types": rtypes, "sharing": _sharing("WORK", w), "ownership": list(rows.values()), "totals": totals,
                      "history": [{"code": h["distribution__code"], "name": h["distribution__name"] or h["distribution__code"], "closed_date": h["distribution__closed_date"],
                                   "lines": h["n"], "total": _k(h["t"] or 0)} for h in stmt],
                      "corrections": [_correction(c) for c in w.corrections.select_related("raised_by", "closed_by", "party", "work")],
                      "fields": [{"code": k, "label": v} for k, v in WORK_FIELDS.items()], **_edit_meta("WORK", w)})
+
+
+def corrections_for(user):
+    """Corrections an officer may see. Songs registered in the portal follow the Works page: only for officers who have it, and only the works they look after."""
+    from apps.repertoire.models import Work
+    from apps.wipo.models import WipoCorrection
+    from apps.zcore.access import can_open
+
+    songs = Q(song__in=Work.objects.filter(work_scope(user))) if can_open(user, "works") else Q(pk__in=[])
+    return WipoCorrection.objects.filter(Q(song=None) | songs)
+
+
+def asked_for(user):
+    """What members have asked to be changed, and nobody has decided yet."""
+    return corrections_for(user).filter(status="OPEN", raised_by__is_staff=False)
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE)
@@ -471,9 +486,11 @@ def staff_wipo_corrections(request):
             return bad("Say whether this corrects a member or a work.")
         r = _guard(lambda: ws.raise_correction(request.user, kind, obj, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
         return r if isinstance(r, Response) else Response(_correction(r), status=201)
-    qs = WipoCorrection.objects.select_related("raised_by", "closed_by", "party", "work")
+    qs = corrections_for(request.user).select_related("raised_by", "closed_by", "party", "work", "song")
     st = request.query_params.get("status", "OPEN")
-    if st != "ALL":
+    if st == "ASKED":
+        qs, st = asked_for(request.user).select_related("raised_by", "closed_by", "party", "work", "song"), "OPEN"
+    elif st != "ALL":
         qs = qs.filter(status=st)
     return _page(request, qs.order_by("raised_at" if st == "OPEN" else "-raised_at"), _correction)
 
@@ -482,7 +499,7 @@ def staff_wipo_corrections(request):
 def staff_wipo_correction_action(request, pk, action):
     from apps.wipo.models import WipoCorrection
 
-    c = get_object_or_404(WipoCorrection, pk=pk)
+    c = get_object_or_404(WipoCorrection, pk=pk, song=None)
     if action == "apply":
         r = _guard(lambda: ws.apply_correction(c, request.user, request))
         return r if isinstance(r, Response) else Response(_correction(r))
@@ -601,6 +618,114 @@ def my_wipo_correction(request):
         return _report_work(request, p)
     r = _guard(lambda: ws.raise_correction(request.user, "PARTY", p, request.data.get("field", ""), request.data.get("proposed_value", ""), request.data.get("reason", ""), request))
     return r if isinstance(r, Response) else Response(_correction(r), status=201)
+
+
+def _sharing(kind: str, obj) -> dict:
+    """What the form for writers and shares starts from."""
+    rights, rows = changes.share_rows(kind, obj)
+    roles = changes.SONG_ROLES if kind == "SONG" else changes.WIPO_ROLES
+    return {"rights": rights, "rows": rows, "total": str(changes._to_share(obj)) if kind == "SONG" else "100", "roles": [{"code": k, "label": v} for k, v in roles.items()]}
+
+
+def _mine(user, kind: str, obj) -> list:
+    """What this member asked about this work, newest first."""
+    return [{"id": c.id, "field_label": ws.fields_of(kind)[c.field], "proposed_value": c.proposed_value, "status": c.status, "raised_at": c.raised_at, "close_note": c.close_note}
+            for c in ws.target(kind, obj).filter(raised_by=user).order_by("-raised_at")[:20]]
+
+
+def _ask(request, kind: str, obj):
+    r = _guard(lambda: changes.ask(request.user, kind, obj, request.data.get("changes"), request.data.get("reason", ""), request))
+    return r if isinstance(r, Response) else Response({"requests": _mine(request.user, kind, obj)}, status=201)
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsMember])
+def my_wipo_work(request, pk):
+    """GET: one of the member's own works as WIPO Connect holds it. POST {changes, reason}: ask ZAMCOPS to correct it."""
+    from apps.wipo.models import WipoWork
+
+    m = _member(request)
+    p = _my_party(m)
+    if not p:  # never look for shares without an owner
+        return bad("That work is not on your record.", 404)
+    w = get_object_or_404(WipoWork.objects.filter(shares__party_id=p.party_id).distinct(), pk=pk)
+    may = IsActiveMember().has_permission(request, None)
+    if request.method == "POST":
+        return _ask(request, "WORK", w) if may else bad("Your account must be active before you can ask for a change.", 403)
+    return Response({"id": w.id, "main_id": w.main_id, "title": w.title, "other_titles": w.other_titles, "iswc": w.iswc, "status": w.status, "registration_date": w.registration_date,
+                     "synced_at": w.synced_at, "problems": ws.work_problems(WipoWork.objects.filter(pk=w.pk)).get(w.pk, []), "sharing": _sharing("WORK", w),
+                     "can_ask": may, "requests": _mine(request.user, "WORK", w)})
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsMember])
+def my_song_changes(request, pk):
+    """The same for a song the member registered in the portal, once it is approved."""
+    from apps.repertoire.models import Work
+
+    m = _member(request)
+    w = get_object_or_404(Work, pk=pk, submitted_by=m, status__in=["APPROVED", "IMPORTED"])
+    may = IsActiveMember().has_permission(request, None)
+    if request.method == "POST":
+        return _ask(request, "SONG", w) if may else bad("Your account must be active before you can ask for a change.", 403)
+    return Response({"title": w.title, "language": w.language, "other_titles": [t.title for t in w.alt_titles.order_by("id")], "sharing": _sharing("SONG", w), "can_ask": may,
+                     "requests": _mine(request.user, "SONG", w)})
+
+
+@staff_only(REPERTOIRE, PUBLISHER)
+def staff_song_changes(request, pk, cid=None, action=None):
+    """An approved song: GET what can be changed and its history. POST {field, value, reason} changes it now; POST …/<id>/apply|done|reject/ answers a member."""
+    from apps.repertoire.models import Work
+
+    w = get_object_or_404(Work.objects.filter(work_scope(request.user)), pk=pk)
+    if request.method == "POST":
+        if cid is None:
+            r = _guard(lambda: changes.edit_song(request.user, w, request.data.get("field", ""), request.data.get("value"), request.data.get("reason", ""), request))
+        else:
+            c = get_object_or_404(w.corrections, pk=cid)
+            if action == "apply":
+                r = _guard(lambda: ws.apply_correction(c, request.user, request))
+            elif action == "reject" or (action == "done" and c.field == "other"):
+                r = _guard(lambda: ws.close_correction(c, request.user, action == "done", request.data.get("note", ""), request))
+            else:
+                return bad("Unknown action.", 404)
+        if isinstance(r, Response):
+            return r
+        w.refresh_from_db()
+    return Response({"title": w.title, "language": w.language, "other_titles": [t.title for t in w.alt_titles.order_by("id")], "sharing": _sharing("SONG", w),
+                     "can_edit": w.status in ("APPROVED", "IMPORTED"), "corrections": [_correction(c) for c in w.corrections.select_related("raised_by", "closed_by", "song", "party", "work")]})
+
+
+@staff_only(MEMBERSHIP, PUBLISHER)
+def staff_member_works(request, pk):
+    """Every work of one member: those they registered in the portal and those WIPO Connect holds for them. ?from=wipo|portal, ?q=, ?page="""
+    from apps.repertoire.models import Work
+    from apps.wipo.models import WipoCorrection, WipoWork
+    from apps.zcore.access import can_open
+
+    from .staff import _member_scope
+
+    m = get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
+    parties = WipoName.objects.filter(member=m, match=WipoName.Match.CONFIRMED).values("party_id")
+    held, songs = WipoWork.objects.filter(shares__party_id__in=parties).distinct(), Work.objects.filter(submitted_by=m).select_related("iswc")
+    counts = {"wipo": held.count(), "portal": songs.count()}
+    kind = request.query_params.get("from") or ("wipo" if counts["wipo"] else "portal")
+    opens = Q(corrections__status=WipoCorrection.Status.OPEN)
+    q = request.query_params.get("q", "").strip()
+    if kind == "wipo":
+        if q:
+            held = held.filter(Q(title__icontains=q) | Q(main_id__icontains=q) | Q(iswc__icontains=q) | Q(search_text__contains=q.upper()))
+        page, pages, total, chunk = _paged(request, held.order_by("title", "work_id"), 25)
+        waiting = set(WipoWork.objects.filter(opens, pk__in=[w.pk for w in chunk]).values_list("pk", flat=True))
+        rows = [{"id": w.id, "title": w.title, "number": w.main_id, "iswc": w.iswc, "status": w.status, "status_label": w.status.replace("_", " ").capitalize(), "waiting": w.pk in waiting} for w in chunk]
+    else:
+        if q:
+            songs = songs.filter(Q(title__icontains=q) | Q(reference__icontains=q))
+        page, pages, total, chunk = _paged(request, songs.order_by("-id"), 25)
+        waiting = set(Work.objects.filter(opens, pk__in=[w.pk for w in chunk]).values_list("pk", flat=True))
+        rows = [{"id": w.id, "title": w.title, "number": w.reference, "iswc": w.iswc.iswc if hasattr(w, "iswc") else "", "status": w.status, "status_label": w.get_status_display(), "waiting": w.pk in waiting} for w in chunk]
+    may = can_open(request.user, "wipo") if kind == "wipo" else can_open(request.user, "works") and Work.objects.filter(work_scope(request.user), submitted_by=m).exists()
+    return Response({"from": kind, "counts": counts, "total": total, "page": page, "pages": pages, "can_open": may, "results": rows})
 
 
 def _report_work(request, p):

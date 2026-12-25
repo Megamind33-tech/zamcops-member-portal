@@ -1,6 +1,7 @@
 """A member's record is completed from their KYC form, and they are asked for whatever is still missing."""
 from datetime import date, timedelta
 from io import StringIO
+from unittest.mock import patch
 
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -81,6 +82,54 @@ class DetailsTests(Base):
         self.party.contacts = [{"type": "EMAIL", "value": "chanda@example.zm"}, {"type": "TEL", "value": "0977 111 222"}]
         self.party.save()
         self.assertEqual(self.claim().phone, "")
+
+    def register(self, address="Plot 1, Ndola", phone="0966000111"):
+        self.party.addresses = [{"type": "", "text": address}]
+        self.party.contacts = [{"type": "EMAIL", "value": "chanda@example.zm"}, {"type": "TEL", "value": phone}]
+        self.party.save()
+
+    def test_without_a_kyc_form_wipo_connect_fills_the_record(self):
+        self.register()
+        m = self.claim()
+        self.assertEqual((m.physical_address, m.phone_normalized), ("Plot 1, Ndola", "+260966000111"))
+        Member.objects.filter(pk=m.pk).update(physical_address="", phone="", phone_normalized="")  # opened before this
+        self.assertEqual(kyc.fill_all(), 1)
+        m.refresh_from_db()
+        self.assertEqual((m.physical_address, m.phone), ("Plot 1, Ndola", "+260966000111"))
+
+    def test_the_kyc_form_wins_over_wipo_connect_even_when_it_comes_later(self):
+        self.register()
+        m = self.claim()
+        answers(self.party)
+        self.assertEqual((kyc.fill_all(), kyc.fill_all()), (1, 0))
+        m.refresh_from_db()
+        self.assertEqual((m.physical_address, m.phone), ("Plot 5, Lusaka", "+260977111222"))
+
+    def test_a_town_alone_does_not_replace_a_full_address(self):
+        self.register()
+        answers(self.party, home_address="")
+        self.assertEqual(self.claim().physical_address, "Plot 1, Ndola")
+
+    def test_what_the_member_or_an_officer_put_in_stays(self):
+        self.register()
+        m = self.claim()
+        Member.objects.filter(pk=m.pk).update(physical_address="Plot 9, Kitwe")
+        answers(self.party)
+        kyc.fill_all()
+        m.refresh_from_db()
+        self.assertEqual(m.physical_address, "Plot 9, Kitwe")
+
+    def test_an_officer_compares_the_two(self):
+        self.register()
+        answers(self.party)
+        m = self.claim()
+        d = self.c.get(f"{S}/applications/{m.id}/").data["sources"]
+        row = next(r for r in d["rows"] if r["label"] == "Address")
+        self.assertEqual((row["wipo"], row["kyc"], row["now"], row["differ"]), ("Plot 1, Ndola", "Plot 5, Lusaka", "Plot 5, Lusaka", True))
+        self.assertTrue(d["has_kyc"])
+        with patch("apps.zamapi.staff.can_open", lambda u, page: page != "wipo"):
+            d = self.c.get(f"{S}/applications/{m.id}/").data["sources"]
+        self.assertEqual({r["wipo"] for r in d["rows"]}, {""})
 
     def test_a_successors_answers_are_never_used(self):
         answers(self.party, status="SUCCESSOR")

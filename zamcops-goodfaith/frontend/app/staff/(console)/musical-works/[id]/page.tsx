@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { EditRow, RecordHeader, Section, type Editable } from "@/components/Record";
+import { WorkForm, type Sharing } from "@/components/WorkEdit";
+import { post } from "@/lib/api";
 import { LoadError, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { useStaff } from "@/lib/staff";
@@ -10,7 +12,7 @@ import { day, money } from "@/components/WipoBrowse";
 import { CorrectionForm, CorrectionsTable, DeskTabs, ROLE, type Correction, type Field } from "@/components/WipoMembers";
 
 type Work = { id: number; work_id: number; main_id: string; title: string; other_titles: string[]; iswc: string; identifiers: { type: string; value: string }[];
-  dates: { type: string; date: string }[]; status: string; registration_date: string | null; synced_at: string; right_types: string[];
+  dates: { type: string; date: string }[]; status: string; registration_date: string | null; synced_at: string; right_types: string[]; sharing: Sharing;
   ownership: { holder: string; name_number: string; role: string; is_publisher: boolean; member_id: number | null; shares: Record<string, string> }[];
   totals: Record<string, string>; history: { code: string; name: string; closed_date: string | null; lines: number; total: string }[];
   corrections: Correction[]; fields: Field[]; write_enabled: boolean; editable: Editable[] };
@@ -19,7 +21,7 @@ export default function MusicalWork() {
   const { id } = useParams<{ id: string }>();
   const { me } = useStaff();
   const can = !!me?.areas.wipo_names;
-  const [tab, setTab] = useState("main"); const [note, setNote] = useState("");
+  const [tab, setTab] = useState("main"); const [note, setNote] = useState(""); const [shares, setShares] = useState(false);
   const { data: w, error, loading, reload } = useApi<Work>(`/staff/wipo/works/${id}/`);
   if (loading && !w) return <Loading />;
   if (error || !w) return <LoadError message={error ?? "Could not load this work."} retry={reload} />;
@@ -84,6 +86,9 @@ export default function MusicalWork() {
               <tfoot><tr><td colSpan={4}>Total</td>{w.right_types.map((rt) => <td data-label={`${rt} %`} key={rt} className={`num ${Number(w.totals[rt]) === 100 ? "" : "warn"}`}>{w.totals[rt]}</td>)}</tr></tfoot>
             </table></div>
           )}
+          {can && (shares ? <WorkForm only="shares" start={{ title: w.title, other_titles: w.other_titles, sharing: w.sharing }} label="Record the new shares" reasonHint="e.g. publisher agreement of 3 March" onCancel={() => setShares(false)}
+            onSave={async (c, reason) => { await post("/staff/wipo/edit/", { kind: "WORK", id: w.id, field: "shares", value: c.shares, reason }); setShares(false); saved("New writers and shares recorded. Make them in WIPO Connect, then mark them made under Corrections."); }} />
+            : <div><button className="btn small" onClick={() => setShares(true)}>Change writers and shares</button></div>)}
           <p className="small muted">Linked names are ZAMCOPS members; open one to see their record.</p>
         </section>
       )}
