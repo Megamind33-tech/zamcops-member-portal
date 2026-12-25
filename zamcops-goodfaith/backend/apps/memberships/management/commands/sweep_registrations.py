@@ -21,7 +21,7 @@ class Command(BaseCommand):
         from apps.memberships import details
         from apps.wipo import kyc
 
-        self.stdout.write(f"{kyc.fill_all()} member record(s) completed from the KYC forms")
+        self.stdout.write(f"{kyc.fill_all()} member record(s) completed from the KYC forms and WIPO Connect")
         self.stdout.write(f"{details.remind()} member(s) asked to complete their details")
         from apps.repertoire.credits import remind
 

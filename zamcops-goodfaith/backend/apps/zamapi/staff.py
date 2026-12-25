@@ -216,6 +216,20 @@ def _wipo_summary(m: Member) -> dict:
             "lines": agg["n"], "total": f"{agg['t'] or 0:.2f}", "open": agg["open"], "claimed": agg["claimed"]}
 
 
+def _sources(user, m: Member) -> dict | None:
+    """The member's details side by side. An officer whose WIPO Connect or KYC page is closed does not get that column."""
+    from apps.wipo.kyc import compare
+
+    out = compare(m)
+    if out:
+        out["wipo"], out["kyc"] = can_open(user, "wipo"), can_open(user, "kyc")
+        for r in out["rows"]:
+            for part in ("wipo", "kyc"):
+                if not out[part]:
+                    r[part], r["differ"] = "", False
+    return out if out and (out["wipo"] or out["kyc"]) else None
+
+
 def _get_member(request, pk) -> Member:
     return get_object_or_404(Member.objects.filter(_member_scope(request.user)), pk=pk)
 
@@ -234,7 +248,7 @@ def application_detail(request, pk):
          "needs_id_back": m.needs_id_back, "can_activate": ms.ready_to_activate(m), "fee_paid": bool(m.fee_paid_at),
          "works_to_review": [{"id": w.id, "title": w.title, "reference": w.reference} for w in Work.objects.filter(_work_scope(request.user), submitted_by=m, status="SUBMITTED").order_by("submitted_at", "id")[:10]] if can_open(request.user, "works") else [],
          "still_needed": [details.LABELS[k] for k in details.still_needed(m)] if m.status == "ACTIVE" else [],
-         "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m)}
+         "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m), "sources": _sources(request.user, m)}
     return Response(d)
 
 
