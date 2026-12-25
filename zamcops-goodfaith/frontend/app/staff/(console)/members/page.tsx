@@ -9,7 +9,7 @@ import { useStaff, type Page } from "@/lib/staff";
 import { WipoRegister } from "@/components/WipoBrowse";
 
 type Row = { id: number; name: string; stage_name: string; member_number: string | null; category_label: string; status: string; status_label: string;
-  ipi_number: string; phone: string; email: string; registered_on: string | null; expires_on: string | null; works: number; wipo_linked: boolean; waiting: string };
+  ipi_number: string; phone: string; email: string; registered_on: string | null; expires_on: string | null; works: number; wipo_works: number; wipo_linked: boolean; waiting: string };
 type Counts = { MEMBERS: number; WAITING: number; ACTIVE: number; SUSPENDED: number; LAPSED: number; DECEASED: number; REGISTERED: number; ALL: number; no_ipi: number };
 
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -21,9 +21,10 @@ export default function Members() {
   const [category, setCategory] = useState("");
   const [ipi, setIpi] = useState("");
   const [wipo, setWipo] = useState("");
+  const [details, setDetails] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const filters = `status=${status}&category=${category}&ipi=${ipi}&wipo=${wipo}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const filters = `status=${status}&category=${category}&ipi=${ipi}&wipo=${wipo}&details=${details}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
   const { data, error, loading, reload } = useApi<Page<Row> & { counts: Counts }>(`/staff/members/?${filters}&page=${page}`);
   const reset = <T,>(f: (v: T) => void) => (v: T) => { f(v); setPage(1); };
   const c = data?.counts;
@@ -50,6 +51,9 @@ export default function Members() {
           <select className="input" aria-label="WIPO Connect" value={wipo} onChange={(e) => reset(setWipo)(e.target.value)}>
             <option value="">Any WIPO link</option><option value="yes">Linked to WIPO Connect</option><option value="no">Not linked</option>
           </select>
+          <select className="input" aria-label="Details" value={details} onChange={(e) => reset(setDetails)(e.target.value)}>
+            <option value="">Any details</option><option value="missing">Details or documents missing</option>
+          </select>
         </div>
         <p className="muted small">New applications waiting for review are under <Link href="/staff/applications">Applications</Link>. See who has claimed their account, and who is stuck, under <Link href="/staff/claimed-accounts">Claimed accounts</Link>.</p>
         </>}
@@ -70,7 +74,7 @@ export default function Members() {
                     <div className="small muted"><span className="mono">{r.member_number ?? "—"}</span>{r.stage_name ? ` · ${r.stage_name}` : ""}{r.registered_on ? ` · since ${day(r.registered_on)}` : ""}</div></td>
                   <td data-label="Category">{r.category_label}</td>
                   <td data-label="IPI" className="mono">{r.ipi_number || <span className="muted">not issued</span>}</td>
-                  <td data-label="Works" className="num">{r.works}</td>
+                  <td data-label="Works" className="num">{r.wipo_linked ? <>{r.wipo_works.toLocaleString()} <span className="small muted">in WIPO Connect</span><div className="small muted">{r.works} in the portal</div></> : r.works}</td>
                   <td data-label="Status"><span className="row tight"><Badge status={r.waiting ? "PENDING" : r.status} label={r.waiting || r.status_label} />{r.wipo_linked && <Badge status="VERIFIED" label="WIPO" />}</span></td>
                 </tr>))}</tbody>
             </table>

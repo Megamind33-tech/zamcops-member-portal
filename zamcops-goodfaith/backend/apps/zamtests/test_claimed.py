@@ -61,6 +61,8 @@ class ClaimedTests(TestCase):
         self.assertEqual((m.status, m.standing, m.is_member, bool(m.member_number), m.full_member_on), ("ACTIVE", "Full member", True, True, None))
         d = self.members()
         self.assertEqual((d["total"], d["results"][0]["status_label"], d["results"][0]["waiting"], d["counts"]["WAITING"]), (1, "Full member", "", 0))
+        self.assertEqual((d["results"][0]["works"], d["results"][0]["wipo_works"]), (0, 3))  # their songs are in WIPO Connect
+        self.assertEqual(self.c.get(f"{S}/applications/{m.id}/").data["wipo"]["works"], 3)
         self.assertEqual((self.why("active", m), self.why("paid", m)), ("done", None))
         self.assertEqual(client_for(m.user).get(f"{API}/me/certificate.pdf").status_code, 200)
 

@@ -6,6 +6,7 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
+from apps.memberships import details
 from apps.memberships import services as ms
 from apps.memberships.models import Member
 from apps.payments.models import Payment
@@ -62,19 +63,22 @@ class EndedMembershipTests(TestCase):
         self.nightly()
         self.assertEqual(self.m.status, "ACTIVE")
 
+    def about_renewal(self):
+        return [m for m in mail.outbox if m.subject != details.TITLE]  # the same night also asks for missing details
+
     def test_each_reminder_goes_once(self):
         for days, words in ((25, "ends on"), (-3, "Renew your"), (-31, "ended on")):
             mail.outbox.clear()
             self.ends(days)
             self.nightly()
             self.nightly()
-            self.assertEqual(len(mail.outbox), 1, days)
-            self.assertIn(words, mail.outbox[0].subject)
+            self.assertEqual(len(self.about_renewal()), 1, days)
+            self.assertIn(words, self.about_renewal()[0].subject)
         mail.outbox.clear()
         Member.objects.filter(pk=self.m.pk).update(status="ACTIVE")
         self.ends(60)
         self.nightly()
-        self.assertEqual(mail.outbox, [])
+        self.assertEqual(self.about_renewal(), [])
 
     def test_paying_again_after_the_window_is_not_undone_the_next_night(self):
         Member.objects.filter(pk=self.m.pk).update(status="LAPSED", confirmed_at=None, existing_member=True)

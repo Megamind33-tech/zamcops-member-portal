@@ -10,6 +10,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.memberships import details
 from apps.memberships import services as ms
 from apps.memberships.models import Member, MemberDocument, SongDiscount
 from apps.memberships.normalize import normalize_name
@@ -206,11 +207,12 @@ def _wipo_summary(m: Member) -> dict:
     from django.db.models import Sum
 
     from apps.wipo.models import StatementLine, WipoName
+    from apps.wipo.services import works_of
 
     names = list(WipoName.objects.filter(member=m, match=WipoName.Match.CONFIRMED).values_list("name", "first_name", "ipi"))
     agg = StatementLine.objects.filter(wipo_name__member=m, wipo_name__match=WipoName.Match.CONFIRMED).aggregate(t=Sum("amount"), n=Count("id"),
                                                                                                                 open=Count("id", filter=Q(state="OPEN")), claimed=Count("id", filter=Q(state="CLAIMED")))
-    return {"linked": bool(names), "names": [" ".join(p for p in [f, n] if p) + (f" (IPI {i})" if i else "") for n, f, i in names],
+    return {"linked": bool(names), "works": works_of([m.pk]).get(m.pk, 0), "names": [" ".join(p for p in [f, n] if p) + (f" (IPI {i})" if i else "") for n, f, i in names],
             "lines": agg["n"], "total": f"{agg['t'] or 0:.2f}", "open": agg["open"], "claimed": agg["claimed"]}
 
 
@@ -231,6 +233,7 @@ def application_detail(request, pk):
          "possible_duplicates": [{"id": x.id, "name": x.legal_name, "member_number": x.member_number, "status": x.get_status_display()} for x in ms.find_duplicates(m)[:5]],
          "needs_id_back": m.needs_id_back, "can_activate": ms.ready_to_activate(m), "fee_paid": bool(m.fee_paid_at),
          "works_to_review": [{"id": w.id, "title": w.title, "reference": w.reference} for w in Work.objects.filter(_work_scope(request.user), submitted_by=m, status="SUBMITTED").order_by("submitted_at", "id")[:10]] if can_open(request.user, "works") else [],
+         "still_needed": [details.LABELS[k] for k in details.still_needed(m)] if m.status == "ACTIVE" else [],
          "works_count": m.submitted_works.count(), "can_issue_ipi": bool(m.ipi_number) or svc.has_approved_work(m), "wipo": _wipo_summary(m)}
     return Response(d)
 
@@ -245,6 +248,8 @@ def application_action(request, pk, action):
             ms.reopen(m, request.user, request)
         elif action == "ask-id-back":
             ms.ask_for_id_back(m, request.user, request)
+        elif action == "ask-details":
+            details.ask(m, request.user, request)
         else:
             return bad("Unknown action.", 404)
     except ms.MembershipError as e:

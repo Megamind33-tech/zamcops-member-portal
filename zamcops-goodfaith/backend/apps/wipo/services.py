@@ -403,6 +403,17 @@ def work_problems(works) -> dict[int, list[str]]:
     return out
 
 
+def works_of(member_ids) -> dict[int, int]:
+    """How many works each member has in WIPO Connect, through the records linked to them."""
+    from .models import WipoShare
+
+    member_of = dict(WipoName.objects.filter(member__in=member_ids, match=WipoName.Match.CONFIRMED).values_list("party_id", "member_id"))
+    works: dict[int, set] = {}
+    for party, work in WipoShare.objects.filter(party_id__in=member_of).order_by().values_list("party_id", "work_id").distinct():
+        works.setdefault(member_of[party], set()).add(work)
+    return {m: len(w) for m, w in works.items()}
+
+
 # ------------------------------------------------------------------ IPI on the member
 def copy_ipi(member, party_id: int) -> None:
     """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""
@@ -497,6 +508,7 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
     from apps.accounts.models import Role
     from apps.memberships import services as ms
     from apps.memberships.models import Category
+    from apps.memberships.normalize import normalize_phone
 
     from .models import WipoName
 
@@ -524,6 +536,8 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
             if User.objects.filter(email__iexact=email).exists():
                 raise WipoError("This email belongs to a staff account. Contact ZAMCOPS.")
             phone = next((c["value"] for c in party.contacts or [] if "@" not in (c.get("value") or "")), "")
+            if Member.objects.filter(phone_normalized=normalize_phone(phone)).exclude(phone_normalized="").exists():
+                phone = ""  # a number shared with another member must not stop them opening the account
             user = User(username=email, email=email, role=Role.MEMBER)
             user.set_unusable_password()
             user.save()
@@ -552,6 +566,9 @@ def finish_open_account(code: str, otp: str, password: str, request=None):
         WipoName.objects.filter(party_id=party.party_id).update(member=m, match=WipoName.Match.CONFIRMED, matched_by=m.user, matched_at=timezone.now(),
                                                                match_note=f"Opened the account with {code.strip()[:40]} and a code sent to the email in WIPO Connect")
         copy_ipi(m, party.party_id)
+        from .kyc import fill_member
+
+        fill_member(m, party)  # what they wrote on their KYC form, so nobody types it twice
         ms.record_consent(m)
         audit.log(m.user, "wipo.open_account", m, f"{m.legal_name} opened their account from WIPO Connect party {party.party_id}", request, party_id=party.party_id)
     cache.delete(_otp_key(party.party_id))

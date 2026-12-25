@@ -266,7 +266,7 @@ class DeclareTests(Base):
 
     def test_silence_is_reminded_twice_then_zamcops_goes_ahead(self):
         w = self.send(True)
-        sent = lambda: self.guest.user.zam_notifications.count()
+        sent = lambda: self.guest.user.zam_notifications.exclude(title="Complete your ZAMCOPS details").count()
         for day, total in ((1, 1), (3, 2), (3, 2), (5, 2), (6, 3), (6, 3)):
             self.told_days_ago(day)
             call_command("sweep_registrations", verbosity=0, stdout=open("/dev/null", "w"))

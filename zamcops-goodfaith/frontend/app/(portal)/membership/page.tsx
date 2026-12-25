@@ -37,11 +37,14 @@ const DOC_TYPES: Record<string, [string, string][]> = {
 
 const NRC_TYPES: [string, string][] = [["ID", "NRC, front"], ["ID_BACK", "NRC, back"], ["ADDRESS", "Proof of address"], ["OTHER", "Other"]];
 
+const NEEDED_DOCS: [string, string][] = [["ID", "NRC front, or passport"], ["ID_BACK", "NRC, back"], ["BUSINESS_REG", "Business registration"]];
+const DOC_KEYS: Record<string, string> = { ID: "id_document", ID_BACK: "id_back_document", BUSINESS_REG: "business_registration_document" };
+
 const MISSING: Record<string, string> = {
   privacy_consent_at: "privacy consent", representatives: "at least one representative", business_registration_document: "business registration document",
   id_document: "ID document", id_back_document: "the back of your NRC", legal_name: "legal name", phone: "mobile number", physical_address: "physical address", date_of_birth: "date of birth",
   national_id_type: "ID type", national_id_number: "ID number", nationality: "nationality", registration_number: "registration number", contact_person: "contact person",
-  author_category: "what you write",
+  author_category: "what you write", photo: "your photo", signature: "your signature",
 };
 const human = (k: string) => MISSING[k] ?? k.replace(/_/g, " ");
 
@@ -98,15 +101,19 @@ export default function Membership() {
   const sentBack = member.status === "REJECTED";
   const nrc = member.category !== "PUBLISHER" && !["PASSPORT", "OTHER"].includes(form.national_id_type ?? "");
   const has = (t: string) => (docs.data ?? []).some((x) => x.doc_type === t);
-  const lateBack = member.status === "ACTIVE" && nrc && !!docs.data && !has("ID_BACK");  // joined before the portal asked for both sides
-  const kind = lateBack ? "ID_BACK" : docType === "ID_BACK" && !nrc ? "ID" : docType;
+  const needed = member.still_needed ?? [];
+  const canFill = member.can_fill ?? [];  // an active member adds what is blank; ZAMCOPS changes the rest
+  const open = (k: string) => editable || canFill.includes(k);
+  const wanted = NEEDED_DOCS.filter(([v]) => needed.includes(DOC_KEYS[v]));
+  const late = member.status === "ACTIVE" && wanted.length > 0;
+  const kind = late ? (wanted.some(([v]) => v === docType) ? docType : wanted[0][0]) : docType === "ID_BACK" && !nrc ? "ID" : docType;
   const fields = fieldsFor(member.category);
 
   async function save(e?: React.FormEvent) {
     e?.preventDefault();
     setBusy(true); setErrs({}); setMsg(null);
     try {
-      const body: Record<string, unknown> = { ...form };
+      const body: Record<string, unknown> = Object.fromEntries(Object.entries(form).filter(([k, v]) => editable || (canFill.includes(k) && v.trim())));
       if (!body.date_of_birth) delete body.date_of_birth;
       await patch("/me/", body);
       await refresh();
@@ -212,24 +219,25 @@ export default function Membership() {
       </section>
 
       <section className="panel">
-      <form onSubmit={save} className="card">
+      <form onSubmit={save} className="card" id="details">
         <h2>Your details</h2>
         {member.missing.length > 0 && editable && <Alert>To apply you still need: <b>{member.missing.map(human).join(", ")}</b>.</Alert>}
+        {needed.length > 0 && <Alert>ZAMCOPS still needs: <b>{needed.map(human).join(", ")}</b>. Add them on this page.</Alert>}
         <div className="grid g2">
           {fields.map((f) => (
             <Field key={f.k} label={f.label} htmlFor={`f-${f.k}`} hint={f.hint} error={errs[f.k]}>
               {f.options ? (
-                <select id={`f-${f.k}`} className="input" disabled={!editable} value={form[f.k] ?? ""} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })}><option value="">Select…</option>{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                <select id={`f-${f.k}`} className="input" disabled={!open(f.k)} value={form[f.k] ?? ""} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })}><option value="">Select…</option>{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
               ) : f.area ? (
-                <textarea id={`f-${f.k}`} className="input" disabled={!editable} value={form[f.k] ?? ""} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })} />
+                <textarea id={`f-${f.k}`} className="input" disabled={!open(f.k)} value={form[f.k] ?? ""} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })} />
               ) : (
-                <input id={`f-${f.k}`} className="input" type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} disabled={!editable} value={form[f.k] ?? ""} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })} />
+                <input id={`f-${f.k}`} className="input" type={f.type ?? "text"} inputMode={f.type === "tel" ? "tel" : undefined} disabled={!open(f.k)} value={form[f.k] ?? ""} onChange={(e) => setForm({ ...form, [f.k]: e.target.value })} />
               )}
             </Field>
           ))}
         </div>
-        {editable && <button className="btn ghost" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>}
-        {!editable && <p className="muted small">To change these, contact ZAMCOPS.</p>}
+        {(editable || canFill.length > 0) && <button className="btn ghost" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>}
+        {!editable && <p className="muted small">{canFill.length > 0 ? "Fill in what is blank. To change anything already here, contact ZAMCOPS." : "To change these, contact ZAMCOPS."}</p>}
       </form>
 
       </section>
@@ -241,17 +249,17 @@ export default function Membership() {
         {docs.loading ? <Loading /> : docs.error ? <LoadError message={docs.error} retry={docs.reload} /> : (docs.data ?? []).length === 0 ? <p className="muted">Nothing uploaded yet.</p> : (
           <ul className="feed">{docs.data!.map((d) => <li key={d.id}><span className="dot" /><div><b>{d.doc_type_label}</b><div className="small muted">{date(d.uploaded_at)}</div></div><Badge status={d.review} /></li>)}</ul>
         )}
-        {(editable || member.status === "SUBMITTED" || lateBack) && (
+        {(editable || member.status === "SUBMITTED" || late) && (
           <div className="row above">
             <select className="input w-auto" aria-label="Document type" value={kind} onChange={(e) => setDocType(e.target.value)}>
-              {(lateBack ? NRC_TYPES.filter(([v]) => v === "ID_BACK") : nrc ? NRC_TYPES : DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {(late ? wanted : nrc ? NRC_TYPES : DOC_TYPES[member.category === "PUBLISHER" ? "PUBLISHER" : "PERSON"]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             <label className="btn ghost">Choose file<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={addDoc} /></label>
           </div>
         )}
       </section>
 
-      {member.category === "PUBLISHER" && <Representatives editable={editable} onChange={() => void refresh()} />}
+      {member.category === "PUBLISHER" && <Representatives editable={editable || needed.includes("representatives")} onChange={() => void refresh()} />}
 
       </section>
 

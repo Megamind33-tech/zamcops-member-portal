@@ -26,7 +26,8 @@ export default function Account() {
   }
   const idDoc = (docs.data ?? []).find((d) => d.doc_type === "ID");
   const kycLabel = !member.national_id_number ? "Not provided" : idDoc ? (idDoc.review === "VERIFIED" ? "Verified" : idDoc.review === "REJECTED" ? "Rejected" : "Under review") : "Document missing";
-  const locked = member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT" && member.status !== "REJECTED";
+  const adding = (member.still_needed ?? []).length > 0;
+  const locked = !adding && member.status !== "DRAFT" && member.status !== "PENDING_PAYMENT" && member.status !== "REJECTED";
   return (
     <div className="page">
       <section className="panel">
