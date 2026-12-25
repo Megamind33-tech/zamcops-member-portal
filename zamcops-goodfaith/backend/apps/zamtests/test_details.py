@@ -93,6 +93,10 @@ class DetailsTests(Base):
         self.assertEqual(ro.get(f"{S}/applications/{m.pk}/").data["joined_on"], date(1998, 3, 4))
         self.assertEqual(client_for(m.user).get(f"{API}/me/").data["joined_on"], date(1998, 3, 4))
         self.assertIn("1998-03-04", ro.get(f"{S}/members/export.csv").content.decode())
+        for wrong in (date(5201, 7, 12), date(1910, 12, 14)):  # still to come, and before they were born
+            WipoParty.objects.filter(pk=self.party.pk).update(affiliation_start=wrong, birth_date=date(1980, 5, 1))
+            d = ro.get(f"{S}/applications/{m.pk}/").data
+            self.assertEqual((d["joined_on"], d["joined_wrong"]), (None, wrong))
         WipoParty.objects.update(affiliation_start=None)  # their portal date is not passed off as the day they joined
         self.assertIsNone(ro.get(f"{S}/applications/{m.pk}/").data["joined_on"])
 
