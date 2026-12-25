@@ -321,7 +321,7 @@ def compare(member) -> dict | None:
             continue
         w, k, now = register.get(f), form.get(f), getattr(member, f)
         if w or k or now:
-            rows.append({"label": label, "wipo": w or "", "kyc": k or "", "now": now or "", "differ": bool(w and k and not _same(f, w, k) and not (f == "physical_address" and words(k) <= words(w)))})
+            rows.append({"label": label, "wipo": w or "", "wipo_keeps": f != "national_id_number", "kyc": k or "", "now": now or "", "differ": bool(w and k and not _same(f, w, k) and not (f == "physical_address" and words(k) <= words(w)))})
     return {"rows": rows, "kyc_on": rec.submitted_at if rec else None, "has_kyc": bool(rec), "synced_at": party.synced_at}
 
 

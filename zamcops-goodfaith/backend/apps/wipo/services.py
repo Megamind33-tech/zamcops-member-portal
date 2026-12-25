@@ -487,6 +487,39 @@ def works_of(member_ids) -> dict[int, int]:
     return {m: len(w) for m, w in works.items()}
 
 
+def _impossible(day, born) -> bool:
+    return day > timezone.localdate() or bool(born and day <= born)
+
+
+def joined_wrong(member):
+    """The registration date WIPO Connect holds for this member when it cannot be right, so an officer can have it corrected."""
+    from .models import WipoParty
+
+    parties = WipoName.objects.filter(member=member, match=WipoName.Match.CONFIRMED).values("party_id")
+    rows = WipoParty.objects.filter(party_id__in=parties).exclude(affiliation_start=None).values_list("affiliation_start", "birth_date")
+    return next((day for day, born in rows if _impossible(day, born)), None)
+
+
+def joined_on(members) -> dict:
+    """The day each member registered with ZAMCOPS: the start of their affiliation in WIPO Connect. Someone who joined through the portal, the day
+    they were given membership. Members ZAMCOPS already had, with no date in WIPO Connect, are left out: their portal date is only when they opened it.
+    A date that cannot be right (still to come, or not after they were born) is left out too; see joined_wrong."""
+    from .models import WipoParty
+
+    members = list(members)
+    member_of = dict(WipoName.objects.filter(member__in=[m.pk for m in members], match=WipoName.Match.CONFIRMED).values_list("party_id", "member_id"))
+    out = {}
+    for party, day, born in WipoParty.objects.filter(party_id__in=member_of).exclude(affiliation_start=None).values_list("party_id", "affiliation_start", "birth_date"):
+        m = member_of[party]
+        if _impossible(day, born):
+            continue
+        out[m] = min(day, out.get(m, day))
+    for m in members:
+        if m.registered_on and not m.existing_member:
+            out[m.pk] = min(m.registered_on, out.get(m.pk, m.registered_on))
+    return out
+
+
 # ------------------------------------------------------------------ IPI on the member
 def copy_ipi(member, party_id: int) -> None:
     """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""
