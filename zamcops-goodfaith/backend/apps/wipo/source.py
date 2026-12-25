@@ -3,6 +3,9 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from django.conf import settings
 
+# WIPO Connect gives a work one main title and any number of others, told apart by fk_type. The type nearly every title has is the main one.
+MAIN_TITLE_FIRST = "(fk_type = (SELECT m.fk_type FROM title m GROUP BY m.fk_type ORDER BY COUNT(*) DESC LIMIT 1)) DESC, id_title"
+
 
 class SourceError(Exception):
     pass

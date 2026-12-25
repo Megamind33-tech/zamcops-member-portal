@@ -229,6 +229,8 @@ def _apply_local(kind: str, obj, field: str, value: str) -> None:
 
     from .models import WipoName
 
+    from . import writer
+
     if kind == "PARTY":
         if field in ("birth_date", "death_date"):
             setattr(obj, field, _d.fromisoformat(value) if value else None)
@@ -259,7 +261,30 @@ def _apply_local(kind: str, obj, field: str, value: str) -> None:
                 if i["type"] == "ISWC":
                     i["value"] = value
                     break
+        elif field == "other_titles":
+            obj.other_titles = writer.split_titles(value)
+            obj.search_text = " ".join(obj.other_titles + [i["value"] for i in obj.identifiers]).upper()
         obj.save()
+
+
+def _write(kind: str, obj, field: str, cur: str, value: str, data=None) -> tuple[str, list | None]:
+    """Write one change into WIPO Connect and into the portal's copy. Returns what was stored."""
+    from . import writer
+    from .changes import keep_shares, link_people, shares_text
+
+    try:
+        if field == "shares":
+            rows = link_people(obj, data or [])
+            if shares_text(kind, rows) == cur:
+                raise WipoError("That is already what WIPO Connect has.")
+            writer.write_shares(obj, rows)
+            keep_shares(obj, rows)
+            return shares_text(kind, rows), rows
+        stored = writer.write(kind, obj, field, cur, value)
+    except writer.WriteError as e:
+        raise WipoError(str(e)) from e
+    _apply_local(kind, obj, field, stored)
+    return stored, data
 
 
 @transaction.atomic
@@ -283,16 +308,12 @@ def edit_field(actor, kind: str, obj, field: str, value: str, reason: str = "", 
         raise WipoError("That is already what WIPO Connect has.")
     if not (writer.enabled() and field in writer.writable(kind)):
         return raise_correction(actor, kind, obj, field, value, reason, request, data)
-    if not value and field not in ("death_date", "birth_place", "sex"):
+    if not value and field not in ("death_date", "birth_place", "sex", "other_titles"):
         raise WipoError("Write the new value.")
-    try:
-        stored = writer.write(kind, obj, field, cur, value)
-    except writer.WriteError as e:
-        raise WipoError(str(e)) from e
-    _apply_local(kind, obj, field, stored)
+    stored, data = _write(kind, obj, field, cur, value, data)
     now = timezone.now()
     c = WipoCorrection.objects.create(kind=kind, party=obj if kind == "PARTY" else None, work=obj if kind == "WORK" else None, field=field,
-                                      current_value=cur, proposed_value=stored, reason=(reason or "").strip(), raised_by=actor,
+                                      current_value=cur, proposed_value=stored or "(none)", data=data, reason=(reason or "").strip(), raised_by=actor,
                                       status=WipoCorrection.Status.DONE, closed_by=actor, closed_at=now, close_note="Written into WIPO Connect by the portal.", written=True)
     audit.log(actor, "wipo.write", obj, f"Wrote {fields[field]} into WIPO Connect: {cur!r} → {stored!r}", request, correction_id=c.id, field=field)
     return c
@@ -318,11 +339,14 @@ def apply_correction(c, actor, request=None):
         return c
     if not (writer.enabled() and c.field in writer.writable(kind)):
         raise WipoError("This field cannot be written from the portal; make it in WIPO Connect and mark it done.")
-    try:
-        stored = writer.write(kind, obj, c.field, current_value(kind, obj, c.field), c.proposed_value)
-    except writer.WriteError as e:
-        raise WipoError(str(e)) from e
-    _apply_local(kind, obj, c.field, stored)
+    cur = current_value(kind, obj, c.field)
+    if c.field in ("shares", "other_titles") and cur != c.current_value:
+        raise WipoError("This work has changed since this was asked for. Open the work and check it before changing it.")
+    if c.field == "shares" and not c.data:
+        raise WipoError("This was written as text only. Open the work and use Change writers and shares.")
+    stored, data = _write(kind, obj, c.field, cur, c.proposed_value, c.data)
+    if c.field == "shares":
+        c.data, c.proposed_value = data, stored
     c.status, c.closed_by, c.closed_at, c.written = WipoCorrection.Status.DONE, actor, timezone.now(), True
     c.close_note = "Written into WIPO Connect by the portal."
     c.save()

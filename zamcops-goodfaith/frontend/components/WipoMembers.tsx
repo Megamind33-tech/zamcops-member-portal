@@ -10,7 +10,7 @@ import { day } from "@/components/WipoBrowse";
 
 export type Field = { code: string; label: string };
 export type Correction = {
-  written?: boolean; writable?: boolean; asked?: boolean; song?: { id: number; title: string; reference: string } | null;
+  written?: boolean; recalculating?: boolean; writable?: boolean; asked?: boolean; song?: { id: number; title: string; reference: string } | null;
   id: number; kind: "PARTY" | "WORK" | "SONG"; field: string; field_label: string; current_value: string; proposed_value: string; reason: string;
   status: string; status_label: string; raised_by: string; raised_at: string; closed_by: string; closed_at: string | null; close_note: string;
   party: { id: number; name: string; main_id: string } | null; work: { id: number; title: string; main_id: string; iswc: string } | null;
@@ -108,7 +108,7 @@ export function CorrectionsTable({ rows, canAct, onChanged, showTarget }: { rows
               <td data-label="Should be"><b>{c.proposed_value}</b></td>
               <td data-label="Reason" className="full">{c.reason || <span className="muted">—</span>}</td>
               <td data-label="Recorded">{day(c.raised_at)}<span className="sub">{c.asked ? `Asked by ${c.raised_by}` : c.raised_by}</span></td>
-              <td data-label="Status"><Badge status={CTONE[c.status] ?? "DRAFT"} label={c.song ? c.status_label : c.written ? "Written by portal" : c.status === "OPEN" ? "To make" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
+              <td data-label="Status"><Badge status={c.recalculating ? "PENDING" : CTONE[c.status] ?? "DRAFT"} label={c.song ? c.status_label : c.recalculating ? "Written, WIPO Connect is recalculating" : c.written ? "Written by portal" : c.status === "OPEN" ? "To make" : c.status_label} />{c.closed_at && <span className="sub">{c.closed_by} · {day(c.closed_at)}{c.close_note ? ` · ${c.close_note}` : ""}</span>}</td>
               {canAct && c.status !== "OPEN" && <td />}{canAct && c.status === "OPEN" && <td className="acts"><div className="acts-row">
                 {c.writable && <button className="btn small" onClick={() => window.confirm(c.song ? `Change it to “${c.proposed_value}” now?` : `Write “${c.proposed_value}” into WIPO Connect now?`) && apply(c)}>{c.song ? "Make this change" : "Write it now"}</button>}
                 {(!c.song || c.field === "other") && <ReasonButton label="Mark made" kind="" required={false} prompt="Note (optional)" onSubmit={(t) => act(c, "done", t)} />}
@@ -151,7 +151,7 @@ export function CorrectionsDesk({ canAct }: { canAct: boolean }) {
   return (
     <div className="desk">
       <div className="desk-head"><div><h1>Corrections</h1><div className="sub">What members asked for and what officers found wrong. Where there is no button to write it, make the change in WIPO Connect, then mark it made.</div></div></div>
-      <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["ASKED", "Asked by members"], ["OPEN", "All waiting"], ["DONE", "Made"], ["REJECTED", "Not made"], ["ALL", "All"]]} />
+      <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[["ASKED", "Asked by members"], ["OPEN", "All waiting"], ["LATE", "Not recalculated"], ["DONE", "Made"], ["REJECTED", "Not made"], ["ALL", "All"]]} />
       {loading && !data ? <Loading /> : error || !data ? <LoadError message={error} retry={reload} /> : (
         <>
           <CorrectionsTable rows={data.results} canAct={canAct} onChanged={reload} showTarget />

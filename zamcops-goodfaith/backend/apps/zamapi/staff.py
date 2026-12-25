@@ -108,7 +108,7 @@ def staff_me(request):
 # each figure on the overview, and the page it belongs to
 FIGURES = {"applications_waiting": "applications", "imports_ready_to_activate": "members", "works_waiting": "works", "works_disputed": "works", "disputes_open": "disputes",
            "disputes_overdue": "disputes", "transfers_waiting": "transfers", "iswc_requests": "iswc", "catalogues_waiting": "catalogues", "payments_pending": "payments",
-           "payments_failed": "payments", "payouts_waiting": "pay_members", "changes_asked": "wipo"}
+           "payments_failed": "payments", "payouts_waiting": "pay_members", "changes_asked": "wipo", "shares_late": "wipo"}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER, REPERTOIRE, FINANCE, DISTRIBUTION)
@@ -131,8 +131,8 @@ def overview(request):
         out["disputes_open"] = live.count()
         out["disputes_overdue"] = live.filter(deadline__lt=timezone.localdate()).count()
     if _can(u, MEMBERSHIP, PUBLISHER, REPERTOIRE):
-        from .wipo import asked_for
-        out["changes_asked"] = asked_for(u).count()
+        from .wipo import asked_for, late_shares
+        out["changes_asked"], out["shares_late"] = asked_for(u).count(), late_shares(u).count()
     if _can(u, PUBLISHER):
         from apps.repertoire.models import PublisherTransfer
         out["transfers_waiting"] = PublisherTransfer.objects.filter(status="AWAITING_STAFF").count()

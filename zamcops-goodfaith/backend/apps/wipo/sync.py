@@ -12,7 +12,7 @@ from apps.memberships.models import Member
 from apps.zcore.identifiers import clean_ipi
 
 from .models import StatementLine, SyncRun, WipoDistribution, WipoName, WipoParty, WipoShare, WipoWork
-from .source import Source
+from .source import MAIN_TITLE_FIRST, Source
 
 NOT_DELETED = "COALESCE({t}.deleted, 0) = 0"
 
@@ -268,7 +268,7 @@ WORK_IDENTIFIERS_SQL = (
     "SELECT wi.fk_work, i.code, wi.value FROM work_identifier wi JOIN identifier i ON i.id_identifier = wi.fk_identifier WHERE wi.fk_work IN ({ids})"
 )
 WORK_DATES_SQL = "SELECT fk_work, code, date_value FROM work_date WHERE fk_work IN ({ids})"
-ALL_TITLES_SQL = "SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, fk_type, id_title"
+ALL_TITLES_SQL = "SELECT fk_work, description FROM title WHERE fk_work IN ({ids}) ORDER BY fk_work, " + MAIN_TITLE_FIRST
 
 
 def _bool(v) -> bool:
@@ -460,6 +460,17 @@ def sync_members(src: Source) -> tuple[int, int]:
     return len(keep), len(works)
 
 
+def check_recalculated(src: Source) -> None:
+    """After the portal changes shares, WIPO Connect works out again who is paid. Note when that is done; until then officers see it as waiting."""
+    from .models import WipoCorrection
+    from .writer import recalculated
+
+    waiting = WipoCorrection.objects.filter(kind="WORK", field="shares", written=True, recalculated_at=None)
+    ids = list(waiting.values_list("work__work_id", flat=True))
+    for part in _chunks(ids, 500):
+        waiting.filter(work__work_id__in=recalculated(src, part)).update(recalculated_at=timezone.now())
+
+
 def run(src: Source, actor=None) -> SyncRun:
     run_ = SyncRun.objects.create(started_by=actor if getattr(actor, "pk", None) else None)
     try:
@@ -473,6 +484,7 @@ def run(src: Source, actor=None) -> SyncRun:
         # after members: matching by date of birth needs their WIPO Connect details
         run_.suggested = suggest_matches()
         run_.ok = True
+        check_recalculated(src)
     except Exception as e:
         run_.error = f"{e.__class__.__name__}: {e}"[:2000]
     run_.finished_at = timezone.now()

@@ -12,7 +12,7 @@ import { day, money } from "@/components/WipoBrowse";
 import { CorrectionForm, CorrectionsTable, DeskTabs, ROLE, type Correction, type Field } from "@/components/WipoMembers";
 
 type Work = { id: number; work_id: number; main_id: string; title: string; other_titles: string[]; iswc: string; identifiers: { type: string; value: string }[];
-  dates: { type: string; date: string }[]; status: string; registration_date: string | null; synced_at: string; right_types: string[]; sharing: Sharing;
+  dates: { type: string; date: string }[]; status: string; registration_date: string | null; synced_at: string; right_types: string[]; sharing: Sharing; shares_direct: boolean;
   ownership: { holder: string; name_number: string; role: string; is_publisher: boolean; member_id: number | null; shares: Record<string, string> }[];
   totals: Record<string, string>; history: { code: string; name: string; closed_date: string | null; lines: number; total: string }[];
   corrections: Correction[]; fields: Field[]; write_enabled: boolean; editable: Editable[] };
@@ -86,8 +86,8 @@ export default function MusicalWork() {
               <tfoot><tr><td colSpan={4}>Total</td>{w.right_types.map((rt) => <td data-label={`${rt} %`} key={rt} className={`num ${Number(w.totals[rt]) === 100 ? "" : "warn"}`}>{w.totals[rt]}</td>)}</tr></tfoot>
             </table></div>
           )}
-          {can && (shares ? <WorkForm only="shares" start={{ title: w.title, other_titles: w.other_titles, sharing: w.sharing }} label="Record the new shares" reasonHint="e.g. publisher agreement of 3 March" onCancel={() => setShares(false)}
-            onSave={async (c, reason) => { await post("/staff/wipo/edit/", { kind: "WORK", id: w.id, field: "shares", value: c.shares, reason }); setShares(false); saved("New writers and shares recorded. Make them in WIPO Connect, then mark them made under Corrections."); }} />
+          {can && (shares ? <WorkForm only="shares" start={{ title: w.title, other_titles: w.other_titles, sharing: w.sharing }} label={w.shares_direct ? "Save to WIPO Connect" : "Record the new shares"} reasonHint="e.g. publisher agreement of 3 March" onCancel={() => setShares(false)}
+            onSave={async (c, reason) => { const r = await post<{ written: boolean }>("/staff/wipo/edit/", { kind: "WORK", id: w.id, field: "shares", value: c.shares, reason }); setShares(false); saved(r.written ? "Writers and shares saved in WIPO Connect. It now recalculates who is paid." : "New writers and shares recorded. Make them in WIPO Connect, then mark them made under Corrections."); }} />
             : <div><button className="btn small" onClick={() => setShares(true)}>Change writers and shares</button></div>)}
           <p className="small muted">Linked names are ZAMCOPS members; open one to see their record.</p>
         </section>

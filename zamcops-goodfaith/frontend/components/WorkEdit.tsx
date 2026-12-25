@@ -7,7 +7,7 @@ import { post } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
-export type Person = { party?: number; number?: string; name: string; role: string; shares: Record<string, string> };
+export type Person = { party?: number; name_id?: number; number?: string; name: string; role: string; shares: Record<string, string> };
 export type Sharing = { rights: string[]; rows: Person[]; total: string; roles: { code: string; label: string }[] };
 export type Request = { id: number; field_label: string; proposed_value: string; status: string; raised_at: string; close_note: string };
 type Start = { title: string; other_titles: string[]; iswc?: string; language?: string; sharing: Sharing };
@@ -28,6 +28,7 @@ export function Holders({ s }: { s: Sharing }) {
 }
 
 function People({ s, rows, setRows, song }: { s: Sharing; rows: Person[]; setRows: (r: Person[]) => void; song: boolean }) {
+  const fixed = (p: Person) => !!(p.party || p.name_id);
   const put = (i: number, p: Partial<Person>) => setRows(rows.map((x, k) => (k === i ? { ...x, ...p } : x)));
   return (
     <fieldset className="field">
@@ -35,10 +36,10 @@ function People({ s, rows, setRows, song }: { s: Sharing; rows: Person[]; setRow
       <div className="stack">
         {rows.map((p, i) => (
           <div key={i} className="card stack tight">
-            <div className="row spread">{p.party ? <b>{p.name}</b> : <b>{p.name || `Person ${i + 1}`}</b>}<button type="button" className="btn small ghost" aria-label={`Remove ${p.name || `person ${i + 1}`}`} onClick={() => setRows(rows.filter((_, k) => k !== i))}>Remove</button></div>
+            <div className="row spread"><b>{p.name || `Person ${i + 1}`}</b><button type="button" className="btn small ghost" aria-label={`Remove ${p.name || `person ${i + 1}`}`} onClick={() => setRows(rows.filter((_, k) => k !== i))}>Remove</button></div>
             <div className="g3">
-              {!p.party && <label className="field"><span>Full name</span><input className="input" value={p.name} onChange={(e) => put(i, { name: e.target.value })} /></label>}
-              {song && !p.party && <label className="field"><span>ZAMCOPS member number, if they have one</span><input className="input" value={p.number ?? ""} onChange={(e) => put(i, { number: e.target.value })} /></label>}
+              {!fixed(p) && <label className="field"><span>Full name</span><input className="input" value={p.name} onChange={(e) => put(i, { name: e.target.value })} /></label>}
+              {!fixed(p) && <label className="field"><span>{song ? "ZAMCOPS member number, if they have one" : "Name number, IPI number or member number"}</span><input className="input" value={p.number ?? ""} onChange={(e) => put(i, { number: e.target.value })} /></label>}
               <label className="field"><span>Role</span><select className="input" value={p.role} onChange={(e) => put(i, { role: e.target.value })}>
                 {!s.roles.some((x) => x.code === p.role) && <option value={p.role}>{p.role || "Choose"}</option>}{s.roles.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select></label>
               {s.rights.map((r) => <label key={r} className="field"><span>{right(r)}</span><input className="input" inputMode="decimal" value={p.shares[r] ?? ""} onChange={(e) => put(i, { shares: { ...p.shares, [r]: e.target.value.replace(/[^\d.]/g, "") } })} /></label>)}
