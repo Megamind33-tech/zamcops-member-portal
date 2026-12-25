@@ -83,6 +83,19 @@ class DetailsTests(Base):
         self.party.save()
         self.assertEqual(self.claim().phone, "")
 
+    def test_officers_and_the_member_see_when_they_registered_with_zamcops(self):
+        self.party.affiliation_start = date(1998, 3, 4)
+        self.party.save()
+        m, ro = self.active(), self.c
+        new = other(status="ACTIVE", registered_on=date(2026, 7, 1))
+        rows = {r["id"]: r for r in ro.get(f"{S}/members/").data["results"]}
+        self.assertEqual((rows[m.pk]["joined_on"], rows[m.pk]["registered_on"], rows[new.pk]["joined_on"]), (date(1998, 3, 4), timezone.localdate(), date(2026, 7, 1)))
+        self.assertEqual(ro.get(f"{S}/applications/{m.pk}/").data["joined_on"], date(1998, 3, 4))
+        self.assertEqual(client_for(m.user).get(f"{API}/me/").data["joined_on"], date(1998, 3, 4))
+        self.assertIn("1998-03-04", ro.get(f"{S}/members/export.csv").content.decode())
+        WipoParty.objects.update(affiliation_start=None)  # their portal date is not passed off as the day they joined
+        self.assertIsNone(ro.get(f"{S}/applications/{m.pk}/").data["joined_on"])
+
     def register(self, address="Plot 1, Ndola", phone="0966000111"):
         self.party.addresses = [{"type": "", "text": address}]
         self.party.contacts = [{"type": "EMAIL", "value": "chanda@example.zm"}, {"type": "TEL", "value": phone}]

@@ -174,7 +174,8 @@ export default function Membership() {
         </div>
         <div className="stats">
           <div><span>Status</span><b><Badge status={member.status} label={member.status_label} /></b></div>
-          {issued && member.registered_on && <div><span>Registered</span><b className="num">{date(member.registered_on)}</b></div>}
+          {member.joined_on && <div><span>Registered with ZAMCOPS</span><b className="num">{date(member.joined_on)}</b></div>}
+          {issued && member.registered_on && member.registered_on !== member.joined_on && <div><span>On the portal since</span><b className="num">{date(member.registered_on)}</b></div>}
           {issued && member.expires_on && <div><span>Valid until</span><b className="num">{date(member.expires_on)}</b></div>}
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}

@@ -14,7 +14,7 @@ type D = {
   needs_id_back: boolean; sources: { rows: { label: string; wipo: string; kyc: string; now: string; differ: boolean }[]; wipo: boolean; kyc: boolean; has_kyc: boolean; kyc_on: string | null } | null; still_needed: string[]; fee_paid: boolean; can_activate: boolean; works_to_review: { id: number; title: string; reference: string }[];
   id: number; name: string; category: string; category_label: string; status: string; status_label: string; member_number: string | null; email: string; phone: string; physical_address: string;
   postal_address: string; nationality: string; date_of_birth: string | null; national_id_type: string; national_id_number: string; ipi_number: string; can_issue_ipi: boolean; biography: string; author_category: string;
-  registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
+  registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; joined_on: string | null; registered_on: string | null; expires_on: string | null;
   has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
   works_count?: number; wipo?: { linked: boolean; works: number; names: string[]; lines: number; total: string; open: number; claimed: number };
@@ -127,6 +127,8 @@ export default function Application() {
         <div className="panel-head"><h2>Identity (KYC)</h2></div>
         <div className="grid g3">
           <KV k="Legal name">{d.name}</KV>
+          <KV k="Registered with ZAMCOPS">{d.joined_on ? date(d.joined_on) : <span className="muted">{d.wipo?.linked ? "No date in WIPO Connect" : "Not recorded"}</span>}</KV>
+          {d.registered_on && d.registered_on !== d.joined_on && <KV k="On the portal since">{date(d.registered_on)}</KV>}
           {person && <KV k="Date of birth">{date(d.date_of_birth)}</KV>}
           {person && <KV k={`${d.national_id_type || "ID"} number`}>{d.national_id_number && <span className="num">{d.national_id_number}</span>}</KV>}
           {!person && <KV k="Registration number">{d.registration_number}</KV>}

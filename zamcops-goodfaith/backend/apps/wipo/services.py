@@ -487,6 +487,23 @@ def works_of(member_ids) -> dict[int, int]:
     return {m: len(w) for m, w in works.items()}
 
 
+def joined_on(members) -> dict:
+    """The day each member registered with ZAMCOPS: the start of their affiliation in WIPO Connect. Someone who joined through the portal, the day
+    they were given membership. Members ZAMCOPS already had, with no date in WIPO Connect, are left out: their portal date is only when they opened it."""
+    from .models import WipoParty
+
+    members = list(members)
+    member_of = dict(WipoName.objects.filter(member__in=[m.pk for m in members], match=WipoName.Match.CONFIRMED).values_list("party_id", "member_id"))
+    out = {}
+    for party, day in WipoParty.objects.filter(party_id__in=member_of).exclude(affiliation_start=None).values_list("party_id", "affiliation_start"):
+        m = member_of[party]
+        out[m] = min(day, out.get(m, day))
+    for m in members:
+        if m.registered_on and not m.existing_member:
+            out[m.pk] = min(m.registered_on, out.get(m.pk, m.registered_on))
+    return out
+
+
 # ------------------------------------------------------------------ IPI on the member
 def copy_ipi(member, party_id: int) -> None:
     """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""

@@ -65,9 +65,15 @@ class MemberSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
     status_label = serializers.CharField(source="standing", read_only=True)
     full_member_on = serializers.DateField(read_only=True)
+    joined_on = serializers.SerializerMethodField()
     has_photo = serializers.SerializerMethodField()
     has_signature = serializers.SerializerMethodField()
     two_factor = serializers.BooleanField(source="user.is_2fa_enabled", read_only=True)
+
+    def get_joined_on(self, obj):
+        from apps.wipo.services import joined_on
+
+        return joined_on([obj]).get(obj.pk)
 
     def get_has_signature(self, obj):
         return bool(obj.signature)
@@ -77,7 +83,7 @@ class MemberSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Member
-        fields = ["has_photo", "has_signature", "two_factor", "id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "expires_on",
+        fields = ["has_photo", "has_signature", "two_factor", "id", "category", "category_label", "status", "status_label", "member_number", "email", "registered_on", "joined_on", "expires_on",
                   "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "full_member_on"] + sorted(set(COMMON + PERSON + AUTHOR + PUBLISHER)) + ["ipi_number", "ipi_issued_at"]
         read_only_fields = ["id", "category", "status", "member_number", "email", "registered_on", "expires_on", "rejection_reason", "duplicate_flag", "legacy_import", "existing_member", "registration_deadline", "fee_paid_at", "confirmed_at", "has_photo", "has_signature", "ipi_number", "ipi_issued_at"]
 

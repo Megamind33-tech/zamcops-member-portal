@@ -5,7 +5,7 @@ export type Member = {
   has_photo: boolean; has_signature: boolean; two_factor: boolean;
   legacy_import: boolean; full_member_on?: string | null; existing_member?: boolean; fee_paid_at?: string | null; confirmed_at?: string | null; registration_deadline?: string | null;
   id: number; category: Category; category_label: string; status: string; status_label: string;
-  member_number: string | null; email: string; registered_on: string | null; expires_on: string | null;
+  member_number: string | null; email: string; registered_on: string | null; joined_on?: string | null; expires_on: string | null;
   rejection_reason: string; duplicate_flag: boolean; phase: string; missing: string[]; still_needed?: string[]; can_fill?: string[];
   legal_name: string; stage_name: string; phone: string; physical_address: string; postal_address: string;
   nationality: string; biography: string; ipi_number: string; ipi_issued_at?: string | null; date_of_birth: string | null;
