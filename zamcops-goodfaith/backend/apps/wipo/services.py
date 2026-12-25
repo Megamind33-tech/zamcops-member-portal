@@ -403,6 +403,17 @@ def work_problems(works) -> dict[int, list[str]]:
     return out
 
 
+def works_of(member_ids) -> dict[int, int]:
+    """How many works each member has in WIPO Connect, through the records linked to them."""
+    from .models import WipoShare
+
+    member_of = dict(WipoName.objects.filter(member__in=member_ids, match=WipoName.Match.CONFIRMED).values_list("party_id", "member_id"))
+    works: dict[int, set] = {}
+    for party, work in WipoShare.objects.filter(party_id__in=member_of).order_by().values_list("party_id", "work_id").distinct():
+        works.setdefault(member_of[party], set()).add(work)
+    return {m: len(w) for m, w in works.items()}
+
+
 # ------------------------------------------------------------------ IPI on the member
 def copy_ipi(member, party_id: int) -> None:
     """Once a member is linked to WIPO Connect, the portal holds their IPI name number too (the main name's first)."""

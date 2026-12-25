@@ -206,11 +206,12 @@ def _wipo_summary(m: Member) -> dict:
     from django.db.models import Sum
 
     from apps.wipo.models import StatementLine, WipoName
+    from apps.wipo.services import works_of
 
     names = list(WipoName.objects.filter(member=m, match=WipoName.Match.CONFIRMED).values_list("name", "first_name", "ipi"))
     agg = StatementLine.objects.filter(wipo_name__member=m, wipo_name__match=WipoName.Match.CONFIRMED).aggregate(t=Sum("amount"), n=Count("id"),
                                                                                                                 open=Count("id", filter=Q(state="OPEN")), claimed=Count("id", filter=Q(state="CLAIMED")))
-    return {"linked": bool(names), "names": [" ".join(p for p in [f, n] if p) + (f" (IPI {i})" if i else "") for n, f, i in names],
+    return {"linked": bool(names), "works": works_of([m.pk]).get(m.pk, 0), "names": [" ".join(p for p in [f, n] if p) + (f" (IPI {i})" if i else "") for n, f, i in names],
             "lines": agg["n"], "total": f"{agg['t'] or 0:.2f}", "open": agg["open"], "claimed": agg["claimed"]}
 
 

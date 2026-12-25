@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from apps.memberships.models import Member
 from apps.wipo.models import WipoName
+from apps.wipo.services import works_of
 from apps.zcore import audit
 
 from .claimed import paid_and_waiting, waiting_marks
@@ -41,10 +42,10 @@ def _qs(request):
     return qs.order_by("legal_name", "id")
 
 
-def _row(m, waiting=""):
+def _row(m, waiting="", wipo_works=0):
     return {"id": m.id, "name": m.legal_name, "stage_name": m.stage_name, "member_number": m.member_number, "category": m.category, "category_label": m.get_category_display(),
             "status": m.status, "status_label": m.standing, "ipi_number": m.ipi_number, "phone": m.phone, "email": m.email,
-            "registered_on": m.registered_on, "expires_on": m.expires_on, "works": m.works, "wipo_linked": m.wipo, "waiting": waiting}
+            "registered_on": m.registered_on, "expires_on": m.expires_on, "works": m.works, "wipo_works": wipo_works, "wipo_linked": m.wipo, "waiting": waiting}
 
 
 @staff_only(MEMBERSHIP, PUBLISHER)
@@ -53,7 +54,8 @@ def members(request):
     counts = dict(scope.values_list("status").annotate(n=Count("id")))
     r = _page(request, _qs(request), lambda m: m)
     marks = waiting_marks([m.id for m in r.data["results"]])
-    r.data["results"] = [_row(m, marks.get(m.id, "")) for m in r.data["results"]]
+    held = works_of([m.id for m in r.data["results"]])
+    r.data["results"] = [_row(m, marks.get(m.id, ""), held.get(m.id, 0)) for m in r.data["results"]]
     waiting = paid_and_waiting(scope).count()
     r.data["counts"] = {"MEMBERS": counts.get("ACTIVE", 0) + waiting, "WAITING": waiting, "ACTIVE": counts.get("ACTIVE", 0), "SUSPENDED": counts.get("SUSPENDED", 0), "LAPSED": counts.get("LAPSED", 0), "DECEASED": counts.get("DECEASED", 0),
                         "REGISTERED": sum(counts.get(s, 0) for s in REGISTERED) + waiting, "ALL": sum(counts.values()),
@@ -66,13 +68,14 @@ def members_export(request):
     resp = HttpResponse(content_type="text/csv")
     resp["Content-Disposition"] = 'attachment; filename="zamcops-members.csv"'
     w = csv.writer(resp)
-    w.writerow(["Member number", "Legal name", "Stage name", "Category", "Status", "IPI", "Phone", "Email", "Registered", "Expires", "Works", "WIPO Connect linked"])
+    w.writerow(["Member number", "Legal name", "Stage name", "Category", "Status", "IPI", "Phone", "Email", "Registered", "Expires", "Works in the portal", "Works in WIPO Connect", "WIPO Connect linked"])
     n = 0
     rows = list(_qs(request))
     marks = waiting_marks([m.id for m in rows])
+    held = works_of([m.id for m in rows])
     for m in rows:
         w.writerow([m.member_number or "", m.legal_name, m.stage_name, m.get_category_display(), marks.get(m.id) or m.standing, m.ipi_number, m.phone, m.email,
-                    m.registered_on or "", m.expires_on or "", m.works, "yes" if m.wipo else "no"])
+                    m.registered_on or "", m.expires_on or "", m.works, held.get(m.id, 0), "yes" if m.wipo else "no"])
         n += 1
     audit.log(request.user, "member.export", None, f"Exported {n} members", request)
     return resp

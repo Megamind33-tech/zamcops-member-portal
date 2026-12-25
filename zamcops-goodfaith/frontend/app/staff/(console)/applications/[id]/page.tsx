@@ -16,7 +16,7 @@ type D = {
   registration_number: string; contact_person: string; stage_name: string; rejection_reason: string; missing: string[]; works_waiting: number; expires_on: string | null;
   has_photo: boolean; has_signature: boolean; documents: { id: number; type_label: string; review: string; uploaded_at: string }[]; representatives: { name: string; position: string; phone: string }[];
   payments: { reference: string; purpose: string; amount: string; status: string; status_label: string }[]; possible_duplicates: { id: number; name: string; member_number: string | null; status: string }[];
-  works_count?: number; wipo?: { linked: boolean; names: string[]; lines: number; total: string; open: number; claimed: number };
+  works_count?: number; wipo?: { linked: boolean; works: number; names: string[]; lines: number; total: string; open: number; claimed: number };
 };
 
 /** ZAMCOPS issues IPI numbers; members never type their own. Replacing an issued number needs a reason. */
@@ -144,7 +144,7 @@ export default function Application() {
               <p className="small muted">{d.wipo.lines} past statement line(s) · K{d.wipo.total}{d.wipo.open ? ` · ${d.wipo.open} not answered` : ""}{d.wipo.claimed ? ` · ${d.wipo.claimed} claimed` : ""}</p>
             </div>
           ) : <p className="small muted">Not linked yet. Link this member under <Link href="/staff/wipo">WIPO Connect</Link> so they see their past statements.</p>}
-          {typeof d.works_count === "number" && <p className="small muted">{d.works_count} work(s) registered in the portal.</p>}
+          {typeof d.works_count === "number" && <p className="small muted">{d.wipo.linked ? `${d.wipo.works.toLocaleString()} work(s) in WIPO Connect · ` : ""}{d.works_count} work(s) registered in the portal.</p>}
         </section>
       )}
 
