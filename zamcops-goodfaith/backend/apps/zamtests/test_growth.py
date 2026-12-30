@@ -72,3 +72,16 @@ class GrowthTests(TestCase):
         self.assertEqual((Decimal(d["now"]), d["change"], d["parts"][0]["label"]), (70, None, "Paid to members"))
         self.assertNotIn("fee", str(d).lower())
         self.assertEqual(cl(officer("MEMBERSHIP_OFFICER")).get(f"{S}/payments/summary/").status_code, 403)
+
+    def test_the_service_fee_is_not_counted_as_money_in(self):
+        a = self.pay("237", 2026, 3, 2)
+        Payment.objects.filter(pk=a.pk).update(service_fee=37)
+        part = self.pay("237", 2026, 3, 3, status="PARTIALLY_REFUNDED")
+        full = self.pay("237", 2026, 3, 4, status="REFUNDED")
+        Payment.objects.filter(pk__in=[part.pk, full.pk]).update(service_fee=37)
+        for p, amount in ((part, 50), (full, 100), (full, 137)):
+            Refund.objects.filter(pk=Refund.objects.create(payment=p, amount=amount, reason="x").pk).update(created_at=NOW)
+        d = self.get(months=6)
+        # 200 kept from the first, 150 from the part refund, nothing from the full one
+        self.assertEqual((Decimal(d["now"]), Decimal(d["all_time"]), Decimal(d["period"]), Decimal(d["parts"][0]["amount"])), (350, 350, 350, 600))
+        self.assertEqual(Decimal(self.c.get(f"{S}/overview/pulse/").data["money"]["now"]), 350)
