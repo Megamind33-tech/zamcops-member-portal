@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { KV, Pager, SlideOver } from "@/components/StaffUi";
 import { Alert, Badge, Empty, Field, LoadError, Loading } from "@/components/ui";
@@ -36,6 +37,9 @@ const BLANK = "Dear {name},\n\n";
 /** Badge colour for where someone stands. Anything not here is a reason they cannot be emailed. */
 const STANDS: Record<string, string> = { invite: "DRAFT", remind: "PENDING", sent: "PENDING", queued: "PENDING", opened: "VERIFIED", WAITING: "PENDING", TAKEN: "PENDING", SENT: "VERIFIED", FAILED: "REJECTED", SKIPPED: "DRAFT" };
 
+/** Reasons an officer can clear by writing a better email address on the rights owner's page. */
+const FIXABLE = ["no_email", "failed", "shared", "taken"];
+
 /** The people themselves, with a search. `query` says which: a group, one sending, or rights owners by where they stand. `pick` adds tick boxes. */
 function PeopleList({ query, picked, onPick, onCounts, empty = "Nobody is in this group." }: { query: Record<string, string>; picked?: Person[]; onPick?: (p: Person[]) => void; onCounts?: (c: Record<string, number>) => void; empty?: string }) {
   const [typed, setTyped] = useState(""); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
@@ -47,6 +51,7 @@ function PeopleList({ query, picked, onPick, onCounts, empty = "Nobody is in thi
     <>
       <span className="min-w-0"><b>{p.name}</b>{p.email && <small>{p.email}</small>}{(p.number || !!p.times) && <small>{[p.number, p.times ? `${p.times} ${p.times === 1 ? "email" : "emails"}, last on ${when(p.last!)}` : ""].filter(Boolean).join(". ")}</small>}</span>
       {p.label && !onPick && <Badge status={STANDS[p.state!] ?? "REJECTED"} label={p.label} />}
+      {query.show && FIXABLE.includes(p.state!) && <Link className="btn small ghost justify-self-start" href={`/staff/rights-owners/${p.id}`}>{p.state === "no_email" ? "Add email" : "Change email"}</Link>}
     </>
   );
   return (
@@ -131,7 +136,7 @@ function Compose({ first, start, list, onChange, onSent }: { first: Mailing | nu
   );
 }
 
-const SHOW: [string, string][] = [["invite", "Can be invited"], ["remind", "Can be reminded"], ["sent", "Invited"], ["opened", "Account opened"], ["cannot", "Cannot be invited"], ["all", "All"]];
+const SHOW: [string, string][] = [["invite", "Can be invited"], ["remind", "Can be reminded"], ["sent", "Invited"], ["opened", "Account opened"], ["no_email", "No email"], ["cannot", "Cannot be invited"], ["all", "All"]];
 const NOBODY: Record<string, string> = { invite: "Everyone who can be invited has been. Look under “Cannot be invited” for the rest.", remind: "People appear here 7 days after their invitation.", sent: "People appear here once you send an invitation." };
 
 function Invitations({ onInvite }: { onInvite: (s: Start) => void }) {
@@ -145,7 +150,7 @@ function Invitations({ onInvite }: { onInvite: (s: Start) => void }) {
       <div className="filters" role="group" aria-label="Filter rights owners">
         {SHOW.map(([k, l]) => <button key={k} aria-pressed={show === k} onClick={() => { setShow(k); setPicked([]); }}>{l}{counts[k] !== undefined && ` (${counts[k].toLocaleString("en-GB")})`}</button>)}
       </div>
-      {show === "cannot" && <p className="small muted">Someone whose email is corrected under Rights owners can be invited.</p>}
+      {(show === "cannot" || show === "no_email") && <p className="small muted">Someone whose email is added or corrected can then be invited.</p>}
       <PeopleList key={show} query={{ show }} onCounts={setCounts} empty={NOBODY[show]} {...(can && { picked, onPick: setPicked })} />
     </section>
   );
