@@ -1,9 +1,10 @@
-"""How money in and money out change from month to month, for the Payments page. Months follow the Lusaka clock."""
+"""How money in and money out change from month to month, for the Payments page. Months follow the Lusaka clock.
+Money in is ZAMCOPS's money: the portal service fee inside a payment is not counted (it has its own statement)."""
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Case, Count, DecimalField, Exists, F, OuterRef, Sum, Value, When
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
@@ -28,11 +29,14 @@ def _back(month: date, n: int) -> date:
 
 def _flows():
     """(rows, date field, sign) for each side. A refund lowers the month it was made in, so past months never change."""
+    money_field = DecimalField(max_digits=10, decimal_places=2)
+    # a refund in full gives the fee back too, so the last refund of such a payment takes off that much less
+    last_of_full = When(~Exists(Refund.objects.filter(payment=OuterRef("payment"), pk__gt=OuterRef("pk"))), payment__status="REFUNDED", then=F("payment__service_fee"))
     return {
-        "in": [(Payment.objects.filter(status__in=PAID, verified_at__isnull=False).exclude(provider=PRETEND), "verified_at", 1),
-               (Refund.objects.exclude(payment__provider=PRETEND), "created_at", -1)],
-        "out": [(PayoutRequest.objects.filter(status="PAID", processed_at__isnull=False), "processed_at", 1),
-                (BankTransfer.objects.filter(state="PAID", finished_at__isnull=False), "finished_at", 1)],
+        "in": [(Payment.objects.filter(status__in=PAID, verified_at__isnull=False).exclude(provider=PRETEND).annotate(net=F("amount") - F("service_fee")), "verified_at", 1),
+               (Refund.objects.exclude(payment__provider=PRETEND).annotate(net=F("amount") - Case(last_of_full, default=Value(ZERO), output_field=money_field)), "created_at", -1)],
+        "out": [(PayoutRequest.objects.filter(status="PAID", processed_at__isnull=False).annotate(net=F("amount")), "processed_at", 1),
+                (BankTransfer.objects.filter(state="PAID", finished_at__isnull=False).annotate(net=F("amount")), "finished_at", 1)],
     }
 
 
@@ -43,7 +47,7 @@ def _sum(flows, start=None, end=None, of=None) -> Decimal:
             qs = qs.filter(**{f"{field}__gte": start})
         if end:
             qs = qs.filter(**{f"{field}__lt": end})
-        total += sign * (qs.aggregate(t=of or Sum("amount"))["t"] or ZERO)
+        total += sign * (qs.aggregate(t=of or Sum("net"))["t"] or ZERO)
     return total
 
 
@@ -58,7 +62,7 @@ def trend(flows, months: int, of=None) -> dict:
     first, last = _back(this, months - 1), _back(this, 1)
     amounts, counts = {}, {}
     for qs, field, sign in flows:
-        rows = qs.filter(**{f"{field}__gte": _start(first)}).order_by().annotate(m=TruncMonth(field, tzinfo=LUSAKA)).values("m").annotate(n=Count("id"), t=of or Sum("amount"))
+        rows = qs.filter(**{f"{field}__gte": _start(first)}).order_by().annotate(m=TruncMonth(field, tzinfo=LUSAKA)).values("m").annotate(n=Count("id"), t=of or Sum("net"))
         for r in rows:
             key = r["m"].date().replace(day=1)
             amounts[key] = amounts.get(key, ZERO) + sign * r["t"]
@@ -90,10 +94,10 @@ def summary(side: str, months: int) -> dict:
     if side == "in":
         labels = dict(Payment.Purpose.choices)
         parts = [{"label": labels[r["purpose"]], "count": r["n"], "amount": r["t"]}
-                 for r in flows[0][0].filter(verified_at__gte=start).order_by().values("purpose").annotate(n=Count("id"), t=Sum("amount"))]
-        back = flows[1][0].filter(created_at__gte=start).aggregate(n=Count("id"), t=Sum("amount"))
+                 for r in flows[0][0].filter(verified_at__gte=start).order_by().values("purpose").annotate(n=Count("id"), t=Sum("net"))]
+        back = flows[1][0].filter(created_at__gte=start).aggregate(n=Count("id"), t=Sum("net"))
         refunded = {"count": back["n"], "amount": str(back["t"] or ZERO)}
     else:
         parts = [{"label": name, "count": r["n"], "amount": r["t"]} for (qs, f, _), name in zip(flows, ("Paid to members", "Sent to the ZAMCOPS bank account"))
-                 if (r := qs.filter(**{f"{f}__gte": start}).aggregate(n=Count("id"), t=Sum("amount")))["n"]]
+                 if (r := qs.filter(**{f"{f}__gte": start}).aggregate(n=Count("id"), t=Sum("net")))["n"]]
     return {**trend(flows, months), "period": str(_sum(flows, start)), "parts": [{**p, "amount": str(p["amount"])} for p in sorted(parts, key=lambda p: -p["amount"])], "refunded": refunded}
