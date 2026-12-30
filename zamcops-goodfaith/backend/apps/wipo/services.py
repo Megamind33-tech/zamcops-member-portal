@@ -251,6 +251,8 @@ def _apply_local(kind: str, obj, field: str, value: str) -> None:
                 if (want == "MAIL" and "MAIL" in t) or (want == "TEL" and any(k in t for k in ("TEL", "PHONE", "CELL", "MOB"))):
                     c["value"] = value
                     break
+            else:
+                obj.contacts = [*obj.contacts, {"type": "EMAIL" if field == "email" else "TEL", "value": value, "name": ""}]
         obj.save()
     else:
         if field == "title":

@@ -68,7 +68,7 @@ def mailings(request):
 
 
 # what the page groups the rights owners into; the rest cannot be emailed, each with its reason
-SHOW = {"invite": ("invite",), "remind": ("remind",), "sent": ("sent", "queued", "remind", "enough"), "opened": ("opened",), "cannot": ("no_email", "shared", "taken", "failed", "stopped", "no_number")}
+SHOW = {"invite": ("invite",), "remind": ("remind",), "sent": ("sent", "queued", "remind", "enough"), "opened": ("opened",), "no_email": ("no_email",), "cannot": ("no_email", "shared", "taken", "failed", "stopped", "no_number")}
 
 
 @staff_only(MEMBERSHIP)

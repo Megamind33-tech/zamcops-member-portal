@@ -8,6 +8,8 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 from .source import MAIN_TITLE_FIRST, SourceError, open_source
 
@@ -92,6 +94,12 @@ def _parse(field: str, value: str):
         if v not in ("M", "F", ""):
             raise WriteError("Sex is M or F.")
         return v or None
+    if field == "email" and value:
+        value = value.lower()
+        try:
+            validate_email(value)
+        except ValidationError as e:
+            raise WriteError("Write one email address, like name@example.com.") from e
     return value
 
 
@@ -151,6 +159,10 @@ def write(kind: str, obj, field: str, expected: str, value: str) -> str:
         if field == "other_titles":
             stored = _write_other_titles(cur, obj, expected, new)
             _touch_work(cur, obj.work_id)
+            src.conn.commit()
+            return stored
+        if kind == "PARTY" and field in ("phone", "email"):  # adds the contact when this person has none yet
+            stored = upsert_contact(cur, obj.party_id, field, new)[1]
             src.conn.commit()
             return stored
         table, key, kval, col = _locate(cur, kind, obj, field)

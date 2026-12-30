@@ -32,6 +32,8 @@ TABLES = {
     "ownership_view_name": "id_ownership_view_name {pk}, fk_ownership_view bigint, fk_name bigint, fk_role bigint, is_publisher bit(1), creator_ref_index bigint, ref_index bigint NOT NULL",
     "ownership_view_name_share": "id_ownership_view_name_share {pk}, fk_ownership_view_name bigint, fk_right_type bigint, share_value decimal(26,6)",
     "interested_party": "id_interested_party {pk}, type varchar(1)",
+    "contact": "id_contact {pk}, contact_type varchar(20), value varchar(255), phone_number varchar(255), email varchar(255), contact_name varchar(255)",
+    "interested_party_contact": "fk_interested_party bigint, fk_contact bigint",
     "territory": "id_territory {pk}, code varchar(20) NOT NULL, fk_type bigint, start_date date, end_date date, managed_by_cmo bit(1)",
     "interested_party_territory": "id_interested_party_territory {pk}, fk_interested_party bigint NOT NULL, fk_territory bigint NOT NULL, start_date datetime, end_date datetime, "
                                   "user_insert varchar(255), date_insert datetime, user_update varchar(255), date_update datetime",
@@ -48,6 +50,8 @@ INSERT INTO interested_party VALUES (10,'N'),(11,'N'),(12,'N');
 INSERT INTO territory (id_territory, code) VALUES (245,'0894'),(246,'0716');
 INSERT INTO interested_party_territory (id_interested_party_territory, fk_interested_party, fk_territory) VALUES (1,11,246);
 INSERT INTO identifier VALUES (1,'ISWC');
+INSERT INTO contact VALUES (1,'HEMAIL','other@example.zm',NULL,NULL,NULL);
+INSERT INTO interested_party_contact VALUES (11,1);
 INSERT INTO name VALUES (100,10,'SAMPLE',0),(110,11,'TESTER',0),(120,12,'WRITER',0),(130,13,'GONE',1);
 INSERT INTO role VALUES (1,'A'),(6,'C'),(7,'CA'),(8,'E');
 INSERT INTO right_type VALUES (1,'MEC'),(2,'PER');
@@ -131,6 +135,20 @@ class WipoWorkWriteTests(TestCase):
         for nid, holder, role, pct in ((100, "Chanda Sample", "C", "72.5"), (110, "Bwalya Tester", "A", "27.5")):
             for right in ("MEC", "PER"):
                 WipoShare.objects.create(work=self.w, name_id=nid, party_id=nid // 10, holder=holder, role=role, right_type=right, share=Decimal(pct))
+
+    def test_an_officer_adds_an_email_to_someone_who_has_none(self):
+        p = WipoParty.objects.get(party_id=10)
+        mo = cl(officer("MEMBERSHIP_OFFICER", email="mo@example.zm"))
+        edit = lambda v: mo.post(f"{S}/wipo/edit/", {"kind": "PARTY", "id": p.id, "field": "email", "value": v}, format="json")  # noqa: E731
+        self.assertEqual(edit("not an address").status_code, 409)
+        sql = "SELECT c.email FROM interested_party_contact i JOIN contact c ON c.id_contact = i.fk_contact WHERE i.fk_interested_party = 10"
+        for address in ("New@Example.zm", "newer@example.zm"):  # added, then changed in place
+            r = edit(address)
+            self.assertEqual((r.status_code, r.data["written"]), (201, True), r.data)
+            self.assertEqual([x[0] for x in self.rows(sql)], [address.lower()])
+        p.refresh_from_db()
+        self.assertEqual([c["value"] for c in p.contacts], ["newer@example.zm"])
+        self.assertNotIn(p.id, [x["id"] for x in mo.get(f"{S}/mailings/people/", {"show": "no_email"}).data["results"]])
 
     def rows(self, sql):
         src = self.opened()
