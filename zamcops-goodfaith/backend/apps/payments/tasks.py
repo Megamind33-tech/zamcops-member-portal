@@ -7,7 +7,8 @@ def check_payment(payment_id: int):
     from .models import Payment
     from .services import verify_and_confirm
 
-    p = Payment.objects.filter(pk=payment_id, status=Payment.Status.PENDING).first()
+    # FAILED too: an unanswered message that was replaced can still be approved late
+    p = Payment.objects.filter(pk=payment_id, status__in=[Payment.Status.PENDING, Payment.Status.FAILED], charge_sent_at__isnull=False).first()
     if p:
         verify_and_confirm(p)
 

@@ -104,6 +104,36 @@ class LencoTests(TestCase):
         self.assertEqual((again["status"], again["amount"], again["reference"] != p.reference), ("PENDING", "105.00", True))
         self.assertEqual(self.c.post(f"{API}/payments/{p.reference}/retry/").data["reference"], again["reference"])
 
+    def test_an_unanswered_prompt_can_be_sent_again(self):
+        p = self.new()
+        self.ask(p)
+        resend = lambda x: self.c.post(f"{API}/payments/{x.reference}/resend/")  # noqa: E731
+        self.assertEqual(resend(p).status_code, 409)  # too soon
+        Payment.objects.update(charge_sent_at=timezone.now() - timedelta(minutes=4))
+        new = resend(p).data
+        self.assertEqual((new["status"], new["waiting"], new["amount"], new["reference"] != p.reference), ("PENDING", False, "105.00", True))
+        self.assertEqual(resend(p).data["reference"], new["reference"])  # a second tap makes no third payment
+        self.assertEqual(len(self.sent), 1)  # nothing is charged until the member presses Pay
+        self.books[p.reference]["status"] = "successful"  # the first one is approved late: still counted
+        self.assertEqual(self.verify(p), "SUCCEEDED")
+        self.assertEqual(Payment.objects.get(reference=new["reference"]).status, "PENDING")
+
+    def test_money_already_taken_is_never_asked_for_again(self):
+        p = self.new()
+        self.ask(p)
+        Payment.objects.update(charge_sent_at=timezone.now() - timedelta(minutes=4))
+        self.books[p.reference]["status"] = "successful"
+        r = self.c.post(f"{API}/payments/{p.reference}/resend/").data
+        self.assertEqual((r["status"], r["reference"], Payment.objects.count()), ("SUCCEEDED", p.reference, 1))
+
+    def test_a_prompt_lenco_never_got_is_sent_on_the_same_payment(self):
+        p = self.new()
+        self.ask(p)
+        self.books.clear()
+        Payment.objects.update(charge_sent_at=timezone.now() - timedelta(minutes=4))
+        r = self.c.post(f"{API}/payments/{p.reference}/resend/").data
+        self.assertEqual((r["reference"], r["waiting"]), (p.reference, False))
+
     def test_wrong_amount_is_never_charged_again(self):
         p = self.new()
         self.ask(p)
