@@ -191,7 +191,8 @@ export default function Application() {
             <div className="row tight">
               <Badge status={x.review} />
               <button className="btn small ghost" onClick={() => openFile(`/staff/files/member-document/${x.id}/`, undefined, files)}>View</button>
-              {(canDecide || (d.status === "ACTIVE" && x.review === "PENDING" && !!me?.areas.applications)) && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
+              {(canDecide || (x.review === "PENDING" && !!me?.areas.applications)) && <><button className="btn small ghost" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "VERIFIED" }), "Marked verified.")}>Verify</button><button className="btn small danger" onClick={() => run(() => post(`/staff/documents/${x.id}/review/`, { review: "REJECTED" }), "Marked rejected.")}>Reject</button></>}
+              {x.review !== "VERIFIED" && !!me?.areas.applications && <button className="btn small ghost" onClick={() => { if (window.confirm(`Delete ${x.type_label}? The file is removed for good and the member is asked for a new one.`)) void run(() => post(`/staff/documents/${x.id}/delete/`), "Deleted. The member has been told to add a new one."); }}>Delete</button>}
             </div>
           </div>))}
       </section>

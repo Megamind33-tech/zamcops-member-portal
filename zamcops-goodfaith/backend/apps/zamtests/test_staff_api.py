@@ -237,6 +237,27 @@ class ApplicationTests(TestCase):
         self.assertEqual(ro.post(f"{S}/works/{w.id}/approve/", {}, format="json").status_code, 200)
         self.assertEqual(c.post(f"{S}/documents/{doc}/review/", {"review": "NOPE"}, format="json").status_code, 400)
 
+    def test_a_wrong_document_can_be_deleted_and_sent_again(self):
+        m = submitted()
+        c = cl(officer("MEMBERSHIP_OFFICER"))
+        doc = m.documents.order_by("id").first()
+        url, kind = f"{S}/documents/{doc.id}/delete/", doc.doc_type
+        self.assertEqual(c.get(url).status_code, 405)
+        self.assertEqual(cl(officer("FINANCE_OFFICER", email="f@example.zm")).post(url).status_code, 403)
+        doc.review = "VERIFIED"
+        doc.save()
+        self.assertEqual(c.post(url).status_code, 409)
+        doc.review = "PENDING"
+        doc.save()
+        stored = doc.file.name
+        self.assertEqual(c.post(url).status_code, 200)
+        self.assertFalse(m.documents.filter(pk=doc.pk).exists())
+        self.assertFalse(doc.file.storage.exists(stored))
+        self.assertTrue(m.user.zam_notifications.filter(title="A document was removed").exists())
+        self.assertTrue(AuditLog.objects.filter(action="member_document.delete").exists())
+        up = cl(m.user).post("/api/zam/me/documents/", {"doc_type": kind, "file": SimpleUploadedFile("n.pdf", b"%PDF-1.4 n")}, format="multipart")
+        self.assertEqual(up.status_code, 201, up.data)
+
     def test_unpaid_application_cannot_be_approved(self):
         m = make_member("COMPOSER", Member.Status.DRAFT)
         complete_application(m)

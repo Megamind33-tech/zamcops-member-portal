@@ -141,6 +141,7 @@ urlpatterns = [
     path("staff/applications/<int:pk>/", st.application_detail),
     path("staff/applications/<int:pk>/<str:action>/", st.application_action),
     path("staff/documents/<int:pk>/review/", st.document_review),
+    path("staff/documents/<int:pk>/delete/", st.document_delete),
     path("staff/imports/template.csv", st.import_template),
     path("staff/imports/errors.csv", st.import_errors),
     path("staff/imports/awaiting/", st.import_awaiting),

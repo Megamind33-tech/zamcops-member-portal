@@ -329,6 +329,25 @@ def document_review(request, pk):
     return Response({"id": d.id, "review": d.review})
 
 
+@staff_only(MEMBERSHIP, PUBLISHER)
+def document_delete(request, pk):
+    """Take away a wrong or unreadable document so the member can add a new one. A verified one stays."""
+    from apps.zcore.models import Notification
+
+    if request.method != "POST":
+        return bad("POST only.", 405)
+    d = get_object_or_404(MemberDocument.objects.select_related("member"), pk=pk)
+    _get_member(request, d.member_id)
+    if d.review == "VERIFIED":
+        return bad("This document is verified. It cannot be deleted.", 409)
+    label, member, stored = d.get_doc_type_display(), d.member, d.file
+    audit.log(request.user, "member_document.delete", member, f"Deleted: {label} (document {d.pk})", request)
+    d.delete()
+    stored.delete(save=False)
+    Notification.objects.create(user=member.user, title="A document was removed", body=f"ZAMCOPS removed your {label}. Add a new one under My Membership.")
+    return Response({"deleted": True})
+
+
 # ------------------------------------------------------------------ works
 def _work_row(w: Work):
     disputed = w.claims.filter(verification="DISPUTED", superseded_at__isnull=True).exists()
