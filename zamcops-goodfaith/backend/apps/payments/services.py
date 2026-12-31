@@ -257,6 +257,58 @@ def retry_payment(p: Payment) -> Payment:
     return start_payment(p.member, p.purpose, amount=None if fresh else p.amount, years=p.years, blocks=p.blocks, **about)[0]
 
 
+RESEND_AFTER = timedelta(minutes=3)
+NO_ANSWER = "No answer to the message. A new one was asked for."
+
+
+def resend_payment(p: Payment) -> Payment:
+    """For a prompt that got no answer: hand back a payment the member can send again.
+
+    The provider is asked first, so money already taken is counted and never asked for twice. The unanswered
+    payment is closed as failed, which a late approval still turns into a success."""
+    if p.status == Payment.Status.FAILED:
+        return retry_payment(p)
+    if p.status != Payment.Status.PENDING or not p.charge_sent_at:
+        return p
+    if not payments_open(p.member):
+        raise PaymentError("Mobile money is not open yet.")
+    about = {"catalogue": p.catalogue, "work": p.work, "album": p.album}
+    same = Payment.objects.filter(member=p.member, purpose=p.purpose, **about)
+    later = same.filter(pk__gt=p.pk, status__in=[Payment.Status.PENDING, Payment.Status.SUCCEEDED]).order_by("-pk").first()
+    if later:
+        return later
+    v = get_provider().verify(p)
+    now_ = confirm_payment(p.pk, v)
+    if now_.status == Payment.Status.FAILED:
+        return retry_payment(now_)
+    if now_.status != Payment.Status.PENDING:
+        return now_
+    if timezone.now() - p.charge_sent_at < RESEND_AFTER:
+        raise PaymentError("The first message may still arrive. Wait 3 minutes, then send it again.")
+    if v.raw.get("not_found"):  # the provider never got it: the same payment can be sent again
+        Payment.objects.filter(pk=p.pk).update(charge_sent_at=None)
+        now_.charge_sent_at = None
+        return now_
+    if not v.raw.get("status"):
+        raise PaymentError("We could not check your first payment just now. Wait a minute and try again.")
+    for old in same.filter(status=Payment.Status.FAILED, failure_reason=NO_ANSWER, pk__lt=p.pk):
+        if confirm_payment(old.pk, get_provider().verify(old)).status == Payment.Status.SUCCEEDED:
+            raise PaymentError("An earlier payment has just been confirmed. Do not pay again. Look under Payments.")
+    with transaction.atomic():
+        old = Payment.objects.select_for_update().get(pk=p.pk)  # two taps make one new payment
+        if old.status == Payment.Status.PENDING:
+            old.status, old.failure_reason = Payment.Status.FAILED, NO_ANSWER
+            old.save(update_fields=["status", "failure_reason"])
+        fresh = same.filter(pk__gt=p.pk, status=Payment.Status.PENDING).first()
+        if not fresh:
+            fresh = Payment.objects.create(member=p.member, purpose=p.purpose, amount=p.amount, currency=p.currency, years=p.years, blocks=p.blocks,
+                                           service_fee=p.service_fee, provider=p.provider, **about)
+            fresh.provider_reference = fresh.reference
+            fresh.save(update_fields=["provider_reference"])
+            audit.log(p.member.user, "payment.resend", fresh, f"New prompt after no answer to {p.reference}")
+    return fresh
+
+
 def handle_webhook(body: bytes, headers) -> bool:
     """True when the notice is genuine, even if it is not about a payment here: otherwise the provider keeps resending it."""
     parsed = get_provider().parse_webhook(body, headers)

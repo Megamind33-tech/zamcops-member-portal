@@ -33,7 +33,7 @@ function Pay({ first, phone: known }: { first: Payment; phone: string }) {
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(""); try { await fn(); } catch (x) { setErr(message(x)); } finally { setBusy(false); } };
   const send = (e: React.FormEvent) => { e.preventDefault(); void run(async () => setP(await post<Payment>(`/payments/${reference}/mobile-money/`, { phone, operator: network }))); };
-  const again = () => run(async () => { const n = await post<Payment>(`/payments/${reference}/retry/`); if (n.reference === reference) setP(n); else router.replace(`/pay/${n.reference}`); });
+  const move = (path: "retry" | "resend") => run(async () => { const n = await post<Payment>(`/payments/${reference}/${path}/`); if (n.reference === reference) setP(n); else router.replace(`/pay/${n.reference}`); });
 
   return (
     <div className="page">
@@ -52,6 +52,8 @@ function Pay({ first, phone: known }: { first: Payment; phone: string }) {
             <p>A message is on its way to your phone. Enter your mobile money PIN there to pay. This page moves on by itself.</p>
             <p className="muted">No message? It can take a minute. You can leave this page: your payment is kept under Payments.</p>
             <Loading />
+            <p className="small muted">Did the message not come, or did it fail on your phone? After 3 minutes you can send it again. Do not send it again if money has left your account.</p>
+            <button className="btn ghost" disabled={busy} onClick={() => void move("resend")}>{busy ? "Checking…" : "Send the message again"}</button>
           </>
         ) : status === "PENDING" ? (
           <form onSubmit={send}>
@@ -67,7 +69,7 @@ function Pay({ first, phone: known }: { first: Payment; phone: string }) {
           <>
             <h2 className="panel-title">The payment did not go through</h2>
             <p>{p.failure_reason || "The network gave no reason."}</p>
-            <button className="btn" disabled={busy} onClick={again}>{busy ? "One moment…" : "Try again"}</button>
+            <button className="btn" disabled={busy} onClick={() => void move("retry")}>{busy ? "One moment…" : "Try again"}</button>
           </>
         ) : status === "SUCCEEDED" ? <Loading /> : <p>This payment is closed. <Link href="/payments">See your payments</Link></p>}
       </section>

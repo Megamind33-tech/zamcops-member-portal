@@ -439,6 +439,16 @@ def payment_retry(request, reference):
 
 @api_view(["POST"])
 @permission_classes([IsMember])
+def payment_resend(request, reference):
+    """No answer on the phone: a payment the member can send again. It charges nothing by itself."""
+    try:
+        return Response(payment_dict(pay.resend_payment(_own_payment(request, reference))))
+    except pay.PaymentError as e:
+        return bad(str(e), 409)
+
+
+@api_view(["POST"])
+@permission_classes([IsMember])
 def payment_mock_settle(request, reference):
     """Development only: stand in for the gateway's own page."""
     if not settings.MOCK_PROVIDER_ENABLED:
