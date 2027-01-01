@@ -1,7 +1,7 @@
 """ZAMCOPS's official papers: the letter of clearance for one song or a whole album, the certificate of membership and the payment receipt.
 
 One look for all of them: silver paper with the ZAMCOPS print, a silver edge with fine lettering, and a silver seal carrying the logo's own mark.
-The Board Secretary signs the letters and the certificate."""
+The General Manager signs the letters of clearance, the Board Secretary the certificate."""
 import base64
 import io
 import json
@@ -16,6 +16,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.graphics.barcode import code128
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
@@ -231,11 +232,12 @@ def _headline(c, small, big, under, y, size=27):
     return y - 6 * mm
 
 
-def _sign(c, x, y, width):
+def _sign(c, x, y, width, office="BOARD_SECRETARY"):
     """The Board Secretary's signature and name when a super administrator has uploaded them. Until then an empty line: never invented."""
     from apps.memberships.models import OfficialSignature
 
-    o = OfficialSignature.get(OfficialSignature.Office.BOARD_SECRETARY)
+    o = OfficialSignature.get(office)
+    role = OfficialSignature.Office(office).label
     if o:
         img = ImageReader(io.BytesIO(base64.b64decode(o.image.split(",", 1)[-1])))
         iw, ih = img.getSize()
@@ -244,8 +246,8 @@ def _sign(c, x, y, width):
     c.setStrokeColor(INK)
     c.setLineWidth(0.4)
     c.line(x, y, x + width, y)
-    title = (o and o.officer_title) or "Board Secretary"
-    lines = [(o.officer_name, "Barlow-Bold", 10, INK), (f"{title}, ZAMCOPS", "Barlow", 9, GREY)] if o else [("Board Secretary", "Barlow-Bold", 10, INK), ("ZAMCOPS", "Barlow", 9, GREY)]
+    title = (o and o.officer_title) or role
+    lines = [(o.officer_name, "Barlow-Bold", 10, INK), (f"{title}, ZAMCOPS", "Barlow", 9, GREY)] if o else [(role, "Barlow-Bold", 10, INK), ("ZAMCOPS", "Barlow", 9, GREY)]
     for n, (text, font, size, tone) in enumerate(lines):
         text, font, size = pdfs._fit_text(c, text, font, size, width, 6)
         c.setFillColor(tone)
@@ -300,113 +302,124 @@ def _writers(work):
     return out
 
 
+NAVY = H("#14396E")
+AFFILIATION = ["(Non-profit making, affiliated to the International Confederation of Societies of Authors and Composers (CISAC)",
+               "and the Ministry of Commerce, Trade and Industry)"]
+NOTES = ["This letter does not in any way guarantee air play. All music users, including broadcasting stations, have the right to play what they want to play.",
+         "All CDs, tapes etc. must have the required copyright information (i.e. names of composers, publisher/producer, performers, arrangers etc.) "
+         "inscribed before they are submitted to broadcasting stations."]
+
+
+def _letterhead(c):
+    pdfs._logo(c, L, HT - 27 * mm, 38 * mm)
+    x, width = L + 42 * mm, FULL - 42 * mm
+    c.setFillColor(NAVY)
+    size = 20
+    while c.stringWidth("ZAMBIAN MUSIC COPYRIGHT PROTECTION SOCIETY", "Black", size) > width:
+        size -= 0.25
+    c.setFont("Black", size)
+    c.drawString(x, HT - 19 * mm, "ZAMBIAN MUSIC COPYRIGHT PROTECTION SOCIETY")
+    c.setFont("Barlow-SemiBold", 7.6)
+    for n, line in enumerate(AFFILIATION):
+        c.drawString(x, HT - (23.6 + n * 3.4) * mm, line)
+    c.setFillColor(pdfs.ORANGE)
+    c.rect(L, HT - 33 * mm, FULL, 1.1 * mm, stroke=0, fill=1)
+    c.setFillColor(NAVY)
+    c.setFont("Barlow-SemiBold", 9)
+    for n, line in enumerate(["Tel: +260 211 229270", "Cell: +260 762 319506 / +260 776 5555564", "Email: info@zamcops.org", "www.zamcops.org.zm"]):
+        c.drawString(L, HT - (38.5 + n * 4.1) * mm, line)
+    for n, line in enumerate(["Anchor House, 3rd Floor,", "Cairo Road, Lusaka", "P.O. Box 51259, Lusaka, Zambia"]):
+        c.drawRightString(R, HT - (38.5 + n * 4.1) * mm, line)
+
+
+def _letterfoot(c, number, url, page, pages_note):
+    """The slogan and logo of the Society's letterhead, with the code to scan, the bar code and the seal."""
+    c.setFillColor(pdfs.ORANGE)
+    c.rect(L, 40 * mm, FULL, 1.1 * mm, stroke=0, fill=1)
+    c.setFillColor(NAVY)
+    c.setFont("Barlow-Bold", 11.5)
+    c.drawString(L, 34.5 * mm, "“Protecting the creator through copyright”")
+    pdfs._logo(c, R - 34 * mm, 27 * mm, 34 * mm)
+    c.drawImage(pdfs._qr(url), L, 8 * mm, 22 * mm, 22 * mm)
+    c.setFillColor(INK)
+    bar = code128.Code128(number, barHeight=11 * mm, barWidth=0.235 * mm, quiet=0)
+    bar.drawOn(c, L + 27 * mm, 15 * mm)
+    c.setFillColor(GREY)
+    c.setFont("PlexMono", 7.2)
+    c.drawString(L + 27 * mm, 11.6 * mm, number)
+    c.setFont("Barlow", 7.2)
+    c.drawString(L + 27 * mm, 8 * mm, "Scan the code to check this letter")
+    seal(c, R - 17 * mm, 16.5 * mm, 10.5 * mm)
+    if pages_note:
+        c.drawRightString(R - 32 * mm, 8 * mm, f"Page {page}. {pages_note}")
+
+
+def _people(work):
+    """Each person who was declared on the song, with the part they played."""
+    parts = [f"{escape(name)} ({roles.replace(' (music)', '').replace(' (lyrics)', '')})" for name, roles, *_ in _writers(work)]
+    parts += [f"{escape(str(p))} (Performer)" for p in (getattr(work, "performers", None) or [])]
+    return ", ".join(parts)
+
+
 def clearance_letter(works, number, url, holder, member_number, when, album="", declared=True, on_behalf="", note="") -> bytes:
-    """One letter for one registration: a single song, or an album with every approved song on it."""
+    """One letter for one registration, worded as the Society's own letter: a single song, or an album with every approved song."""
     pdfs._fonts()
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"ZAMCOPS letter of clearance {number}")
-    page = 1
-    count = f"{pdfs._words(len(works))} ({len(works)}) musical work{'s' if len(works) != 1 else ''}"
+    page, many = 1, len(works) > 1
+    left, width = L + 6 * mm, FULL - 12 * mm
 
-    _paper(c)
-    _head(c)
-    _title(c, "Letter of Clearance", number, when, HT - 49 * mm)
-    c.setFillColor(INK)
-    c.setFont("Barlow-SemiBold", 9.5)
-    c.drawString(L, HT - 63 * mm, "This letter is issued to")
-    _script(c, holder, HT - 75.5 * mm)
-    c.setFont("Barlow-Bold", 10.5)
-    c.drawString(L, HT - 85.5 * mm, f"ZAMCOPS member number {member_number}" if member_number else "ZAMCOPS")
-    behalf = f" on behalf of {_strong(on_behalf)}" if on_behalf else ""
-    y = _para(c, f"To whom it may concern. It is certified that the {'album' if album else 'musical work'} named below, submitted by {_strong(holder)}{behalf}, was examined by ZAMCOPS and that "
-              f"{f'its {count} are' if album else 'it is'} registered in the ZAMCOPS repertoire, with the writers and ownership shares declared in this letter.", HT - 88.5 * mm)
-    small, big = (f"Registered album, {len(works)} song{'s' if len(works) != 1 else ''}", album) if album else ("Registered song" if works[0].get_work_type_display().startswith("Song") else "Registered work", works[0].title)
-    y = _headline(c, small, big, "" if album else works[0].reference + note, y - (8 if album else 10) * mm, size=24 if album else 27)
+    def para(text, y, **kw):
+        return _para(c, text, y, size=11, lead=15, x=kw.pop("x", left), width=kw.pop("width", width), align=0)
 
-    # one row per song, the same table for one song and for ten
-    roomy = 1.4 if len(works) <= 3 else 1.15 if len(works) <= 6 else 1.0
-    text, lead, pad = 8.2 * roomy, 3.7 * mm * roomy, 1.05 * mm * roomy ** 2
-    cols = [L, L + 7 * mm, L + 59 * mm, L + 99 * mm, L + 121 * mm, R]
-    end = 64 * mm  # the declaration and the signature need this much
-
-    def head(y):
-        c.setFillColor(INK)
-        c.rect(L, y - 6 * mm, FULL, 6 * mm, stroke=0, fill=1)
-        c.setFillColor(colors.white)
-        c.setFont("Barlow-SemiBold", 8)
-        for x, word in zip(cols, ["No.", "Song and reference", "Writer", "Role", "Member number"], strict=False):
-            c.drawString(x + 1.2 * mm, y - 4.1 * mm, word)
-        c.drawRightString(R - 1.2 * mm, y - 4.1 * mm, "Share")
-        return y - 6 * mm
-
-    def new_page():
+    def room(y, need):
         nonlocal page
-        c.setFillColor(GREY)
-        c.setFont("Barlow", 7.5)
-        c.drawRightString(R, 7 * mm, f"No. {number}, page {page}. Continues on page {page + 1}.")
+        if y - need >= 45 * mm:
+            return y
+        _letterfoot(c, number, url, page, "Continues on the next page.")
         c.showPage()
         page += 1
         _paper(c)
-        pdfs._logo(c, L, HT - 27 * mm, 34 * mm)
-        c.setFillColor(INK)
-        c.setFont("Barlow-Bold", 10)
-        c.drawRightString(R, HT - 22 * mm, f"Letter of Clearance No. {number}")
-        return head(HT - 33 * mm)
+        _letterhead(c)
+        return HT - 62 * mm
 
-    y = head(y - (4 if album else 8) * mm)
-    rows = []
-    for i, w in enumerate(works, 1):
-        people = _writers(w)
-        for k in range(0, max(len(people), 1), 20):  # a song with very many writers may cross a page
-            rows.append((i, w, people[k:k + 20], k > 0))
-    for at, (i, w, people, more) in enumerate(rows):
-        tall = max(2, len(people)) * lead + 2 * pad
-        last = at == len(rows) - 1
-        if y - tall < (end if last else 14 * mm):
-            y = new_page()
-        if at % 2 == 1:
-            c.setFillColor(H("#EDEFF1"))
-            c.setFillAlpha(0.7)
-            c.rect(L, y - tall, FULL, tall, stroke=0, fill=1)
-            c.setFillAlpha(1)
-        line = y - pad - lead * 0.74
-        c.setFillColor(INK)
-        c.setFont("Barlow-Bold", text)
-        c.drawString(cols[0] + 1.2 * mm, line, "" if more else str(i))
-        t, f, z = pdfs._fit_text(c, w.title, "Barlow-Bold", text * 1.08, cols[2] - cols[1] - 3 * mm, 6)
-        c.setFont(f, z)
-        c.drawString(cols[1] + 1.2 * mm, line, t)
-        c.setFillColor(GREY)
-        c.setFont("Barlow", text * 0.92)
-        iswc = getattr(w, "iswc", None)
-        c.drawString(cols[1] + 1.2 * mm, line - lead, "continued" if more else f"{w.reference}{f', ISWC {iswc.iswc}' if iswc and iswc.iswc else ''}")
-        for n, (name, role, num, share) in enumerate(people):
-            at_y = line - n * lead
-            for x, x2, value, face in ((cols[2], cols[3], name, "Barlow-SemiBold"), (cols[3], cols[4], role, "Barlow"), (cols[4], cols[5] - 13 * mm, num, "Barlow-SemiBold")):
-                v, f, z = pdfs._fit_text(c, value, face, text, x2 - x - 2 * mm, 5)
-                c.setFillColor(INK)
-                c.setFont(f, z)
-                c.drawString(x + 1.2 * mm, at_y, v)
-            c.setFont("Barlow-Bold", text * 1.05)
-            c.drawRightString(R - 1.2 * mm, at_y, share)
-        y -= tall
-        c.setStrokeColor(RULE)
-        c.setLineWidth(0.4)
-        c.line(L, y, R, y)
-
-    # what the member confirmed, and where ZAMCOPS's responsibility ends
-    top = 60.5 * mm
+    _paper(c)
+    _letterhead(c)
+    day = when.day
+    end = "th" if 11 <= day % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+    y = para(f"{day}<super>{end}</super> {when:%B, %Y}", HT - 60 * mm)
     c.setFillColor(INK)
-    c.setFont("Barlow-Bold", 9)
-    c.drawString(L + (5.2 * mm if declared else 0), top, "Declaration by the member")
-    if declared:
-        _tick(c, L, top - 0.6 * mm)
-    said = (f"When registering, {_strong(holder)} confirmed that everything submitted is true, accurate and complete, and that nobody else's rights were left out." if declared
-            else f"This registration rests on the information that {_strong(holder)} gave to ZAMCOPS.")
-    _para(c, f"{said} ZAMCOPS relied on this and is not responsible for any claim, dispute or loss that comes from information that was false, incomplete or left out. "
-          "This letter confirms registration only. It is not a licence to use the music, and it does not transfer any right. The code below shows whether it is still valid.", top - 1.8 * mm, size=8, lead=10.4, color=H("#33373B"))
-    _foot(c, url, "Scan to check this letter", f"No. {number}, page {page} of {page}" if page > 1 else "")
+    c.setFont("Barlow-Bold", 13.5)
+    mid = (L + R) / 2
+    y -= 8 * mm
+    c.drawCentredString(mid, y, "TO WHOM IT MAY CONCERN")
+    half = c.stringWidth("TO WHOM IT MAY CONCERN", "Barlow-Bold", 13.5) / 2
+    c.setLineWidth(0.9)
+    c.setStrokeColor(INK)
+    c.line(mid - half, y - 1.6 * mm, mid + half, y - 1.6 * mm)
+    behalf = f" on behalf of {_strong(on_behalf)}" if on_behalf else ""
+    member = f" (member number {escape(member_number)})," if member_number else ""
+    what = f"songs on the album {_strong(album)} listed below" if album else f"song{'s' if many else ''} listed below"
+    y = para(f"{_strong(holder)}, a ZAMCOPS member{member} has officially registered{behalf} as the Composer/Author/Arranger of the {what}.", y - 7 * mm)
+    y -= 5 * mm
+    for i, w in enumerate(works, 1):
+        who = _people(w)
+        y = room(y, 14 * mm)
+        y = para(f"{i}.&nbsp;&nbsp;{_strong(w.title)}", y, x=left + 5 * mm, width=width - 5 * mm)
+        y = _para(c, who, y - 0.3 * mm, size=9.5, lead=12.4, color=H("#33373B"), x=left + 10 * mm, width=width - 10 * mm, align=0) - 2.4 * mm
+
+    y = room(y, 100 * mm)
+    y -= 2 * mm
+    y = para(_strong("Notes"), y)
+    for text in NOTES:
+        c.setFillColor(INK)
+        c.circle(left + 7 * mm, y - 4.8 * mm, 0.8 * mm, stroke=0, fill=1)
+        y = para(text, y - 1.5 * mm, x=left + 13 * mm, width=width - 13 * mm)
+    y = para("Any assistance rendered to this member will be appreciated.", y - 5 * mm)
+    y = para("Yours faithfully,", y - 4 * mm)
+    _sign(c, left, y - 19 * mm, 55 * mm, "GENERAL_MANAGER")
+    _letterfoot(c, number, url, page, "End of letter." if page > 1 else "")
     c.showPage()
     c.save()
     return buf.getvalue()

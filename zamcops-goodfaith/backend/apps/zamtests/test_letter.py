@@ -1,4 +1,4 @@
-"""The letter of clearance: every writer, member number and share is on it, however many there are."""
+"""The letter of clearance: every declared writer and their part is on it, however many there are."""
 import io
 from decimal import Decimal
 from types import SimpleNamespace as N
@@ -35,19 +35,19 @@ class LetterTests(TestCase):
     def pages(self, *args):
         return [p.extract_text() for p in PdfReader(io.BytesIO(papers.song_letter(work(*args)))).pages]
 
-    def test_names_numbers_and_shares(self):
+    def test_names_and_parts(self):
         text = self.pages([("Test Writer", "ZAMC-CO-00001", "62.50"), ("Other <Writer>", "", "37.50")])
         self.assertEqual(len(text), 1)
-        for part in ("Letter of Clearance", "River Song", "ZAMC-CO-00001", "62.5%", "Other <Writer>", "Not a member", "37.5%"):
+        for part in ("TO WHOM IT MAY CONCERN", "River Song", "ZAMC-CO-00001", "Test Writer (Composer)", "Other <Writer> (Composer)", "General Manager"):
             self.assertIn(part, text[0])
 
     def test_no_writer_is_lost_on_a_long_list(self):
         for n in (4, 5, 6, 7, 8, 9, 10, 25, 40):
             text = self.pages([(f"Writer {i:02} End", f"ZAMC-CO-{i:05}", "2.50") for i in range(n)], "A long title " * 19)
             for i in range(n):
-                self.assertEqual(sum(t.count(f"Writer {i:02} End") for t in text), 1, (n, i))
-            self.assertIn("Writer", text[-1])  # the signature never stands on a page alone
-            self.assertIn("Board Secretary", text[-1])
+                self.assertEqual(" ".join(" ".join(text).split()).count(f"Writer {i:02} End"), 1, (n, i))
+            self.assertIn("Notes", text[-1])  # the signature never stands on a page alone
+            self.assertIn("General Manager", text[-1])
 
 
 class AlbumLetterTests(TestCase):
@@ -111,7 +111,7 @@ class AlbumLetterTests(TestCase):
         self.assertTrue(self.c.get(f"{self.u}/").data["letter"])
         self.assertTrue(Notification.objects.filter(user=self.m.user, title="Album letter ready").exists())
         text = self.text(self.c.get(letter))
-        for part in ("Songs of the Kafue", "First Song", "Second Song", self.m.member_number, f"ZAMCOPS/CL/{self.a.reference}", "two (2) musical works", "confirmed that everything submitted is true", "Board Secretary"):
+        for part in ("Songs of the Kafue", "First Song", "Second Song", self.m.member_number, f"ZAMCOPS/CL/{self.a.reference}", "songs on the album", "Composer", "General Manager"):
             self.assertIn(part, text)
         self.assertNotIn("Third Song", text)
         self.assertEqual([s["title"] for s in APIClient().get(check).data["songs"]], ["First Song", "Second Song"])
@@ -125,12 +125,3 @@ class AlbumLetterTests(TestCase):
         for w in self.a.tracks.all():
             svc.reject_work(w, self.officer, "No")
         self.assertEqual(self.c.get(f"{self.u}/clearance.pdf").status_code, 409)
-
-    def test_an_older_song_never_claims_a_tick(self):
-        self.submit(declared=True)
-        w = self.a.tracks.first()
-        svc.approve_work(w, self.officer)
-        Work.objects.filter(pk=w.pk).update(declared_at=None)
-        text = self.text(self.c.get(f"{API}/works/{w.pk}/clearance.pdf"))
-        self.assertNotIn("confirmed that everything", text)
-        self.assertIn("rests on the information", text)
